@@ -13,6 +13,10 @@ add_nopeui_base_test(strings_test base/strings_test.cpp)
 add_nopeui_base_test(version_test base/version_test.cpp)
 add_nopeui_base_test(diagnostic_test base/diagnostic_test.cpp)
 
+add_executable(nopeui_theme_theme_test theme/theme_test.cpp)
+target_link_libraries(nopeui_theme_theme_test PRIVATE nopeui_theme)
+add_test(NAME nopeui_theme.theme_test COMMAND nopeui_theme_theme_test)
+
 add_executable(nopeui_platform_window_test platform/window_test.cpp)
 target_link_libraries(nopeui_platform_window_test PRIVATE nopeui_platform)
 add_test(NAME nopeui_platform.window_test COMMAND nopeui_platform_window_test)
@@ -28,6 +32,10 @@ add_test(NAME nopeui_platform.popup_test COMMAND nopeui_platform_popup_test)
 add_executable(nopeui_platform_dpi_test platform/dpi_test.cpp)
 target_link_libraries(nopeui_platform_dpi_test PRIVATE nopeui_platform)
 add_test(NAME nopeui_platform.dpi_test COMMAND nopeui_platform_dpi_test)
+
+add_executable(nopeui_platform_window_paths_test platform/window_paths_test.cpp)
+target_link_libraries(nopeui_platform_window_paths_test PRIVATE nopeui_platform nopeui_controls)
+add_test(NAME nopeui_platform.window_paths_test COMMAND nopeui_platform_window_paths_test)
 
 add_executable(nopeui_layout_property_style_test layout/property_style_test.cpp)
 target_link_libraries(nopeui_layout_property_style_test PRIVATE nopeui_controls nopeui_layout)
