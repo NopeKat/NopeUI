@@ -73,6 +73,9 @@ target_compile_features(nopeui_a11y PUBLIC cxx_std_20)
 add_library(nopeui_platform STATIC
     src/platform/host/loop.cpp
     src/platform/present/window_graphics.cpp
+    src/platform/present/window_graphics_commit.cpp
+    src/platform/present/window_graphics_render.cpp
+    src/platform/present/window_graphics_state.cpp
     src/platform/window.cpp
     src/platform/window_input.cpp
     src/platform/window_render.cpp
