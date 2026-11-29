@@ -58,12 +58,10 @@ $env:NOPEUI_COVERAGE_CONFIG = $configuration
 
 $testExit = 0
 try {
-    # The accessibility layer drives the UI Automation host, which no unit test
-    # can stand up, so it stays outside the ratio. It used to be the single
-    # automation source file under platform and is now its own module.
+    # The accessibility layer provides its own automation host in the tests, so
+    # it counts toward the ratio like every other module.
     & $tool `
         --sources (Join-Path $repoRoot "src") `
-        --excluded_sources (Join-Path $repoRoot "src\a11y") `
         --modules "*nopeui*" `
         --export_type "html:$html" `
         --export_type "cobertura:$xml" `
