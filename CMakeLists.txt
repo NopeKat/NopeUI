@@ -52,6 +52,7 @@ target_compile_features(nopeui_layout PUBLIC cxx_std_20)
 
 add_library(nopeui_platform STATIC
     src/platform/automation.cpp
+    src/platform/host/loop.cpp
     src/platform/window.cpp
 )
 
