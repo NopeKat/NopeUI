@@ -44,9 +44,11 @@ nopeui_add_test(nopeui_platform.dpi_test nopeui_platform_dpi_test)
 add_executable(nopeui_platform_window_paths_test platform/window_paths_test.cpp)
 target_link_libraries(nopeui_platform_window_paths_test PRIVATE nopeui_platform nopeui_controls)
 nopeui_add_test(nopeui_platform.window_paths_test nopeui_platform_window_paths_test)
-# Creating the first device and window can take minutes on a cold machine, so
-# this case keeps a dedicated budget instead of the shared default.
-set_tests_properties(nopeui_platform.window_paths_test PROPERTIES TIMEOUT 240)
+# This case creates a real window, a composition device and the popup layer, so
+# a freshly linked binary on a loaded desktop can take minutes before the first
+# frame settles. Measured cold runs have reached 362 s while warm runs finish in
+# seconds, so the budget stays generous instead of racing the machine.
+set_tests_properties(nopeui_platform.window_paths_test PROPERTIES TIMEOUT 600)
 
 add_executable(nopeui_layout_property_style_test layout/property_style_test.cpp)
 target_link_libraries(nopeui_layout_property_style_test PRIVATE nopeui_controls nopeui_layout)

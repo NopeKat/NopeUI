@@ -102,6 +102,10 @@ RECT WindowRectOf(HWND hwnd, int grow) {
 }  // namespace
 
 int main() {
+    // A freshly linked binary pays the first device, composition and glyph
+    // setup again, which is what the generous ctest budget covers. Printing the
+    // elapsed time keeps that cost visible in the test log.
+    const ULONGLONG started = GetTickCount64();
     auto created = nopeui::Window::Create(800, 600, u"NopeUI Window Paths Test");
     if (!created.ok()) {
         return 1;
@@ -369,6 +373,8 @@ int main() {
         return 1;
     }
     NOPEUI_CHECK(loop.value() == 0);
+    std::fprintf(stderr, "window paths: %llu ms\n",
+        static_cast<unsigned long long>(GetTickCount64() - started));
     return 0;
 }
 
