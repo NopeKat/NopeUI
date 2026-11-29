@@ -65,6 +65,10 @@ add_executable(nopeui_markup_xaml_test markup/xaml_test.cpp)
 target_link_libraries(nopeui_markup_xaml_test PRIVATE nopeui_markup nopeui_controls)
 add_test(NAME nopeui_markup.xaml_test COMMAND nopeui_markup_xaml_test)
 
+add_executable(nopeui_markup_xaml_value_test markup/xaml_value_test.cpp)
+target_link_libraries(nopeui_markup_xaml_value_test PRIVATE nopeui_markup nopeui_controls)
+add_test(NAME nopeui_markup.xaml_value_test COMMAND nopeui_markup_xaml_value_test)
+
 add_executable(nopeui_markup_fuzz_test markup/fuzz_test.cpp)
 target_link_libraries(nopeui_markup_fuzz_test PRIVATE nopeui_markup nopeui_controls nopeui_base)
 add_test(NAME nopeui_markup.fuzz_test COMMAND nopeui_markup_fuzz_test)
