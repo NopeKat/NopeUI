@@ -6,10 +6,19 @@ is a violation unless it is listed in $baseline with a reason.
 The check reads #include lines only, so it runs in a second and needs no build.
 #>
 [CmdletBinding()]
-param()
+param(
+    # Tree to check. The default is this repository; tests point it at a
+    # throwaway fixture so the check itself can be verified.
+    [string]$Root = ""
+)
 
 $ErrorActionPreference = 'Stop'
-$repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$repoRoot = if ([string]::IsNullOrWhiteSpace($Root)) {
+    Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+}
+else {
+    (Resolve-Path -LiteralPath $Root).Path
+}
 
 # Allowed edges, bottom-up. A module may include what it lists here.
 $allowed = @{

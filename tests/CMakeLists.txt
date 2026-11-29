@@ -95,3 +95,15 @@ nopeui_add_test(nopeui_controls.controls_test nopeui_controls_controls_test)
 add_executable(nopeui_graphics_graphics_test graphics/graphics_test.cpp)
 target_link_libraries(nopeui_graphics_graphics_test PRIVATE nopeui_graphics)
 nopeui_add_test(nopeui_graphics.graphics_test nopeui_graphics_graphics_test)
+
+# Script driven checks live in tools/scripts next to the code they guard.
+find_program(NOPEUI_PWSH_EXECUTABLE pwsh)
+if(NOPEUI_PWSH_EXECUTABLE)
+    nopeui_add_test(nopeui_tools.deps_guard
+        ${NOPEUI_PWSH_EXECUTABLE} -NoProfile -File
+        ${CMAKE_SOURCE_DIR}/tools/scripts/deps_test.ps1)
+    set_tests_properties(nopeui_tools.deps_guard PROPERTIES LABELS "tools")
+else()
+    message(STATUS "pwsh not found: the script driven checks are not registered")
+endif()
+
