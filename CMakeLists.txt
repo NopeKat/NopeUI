@@ -54,6 +54,9 @@ add_library(nopeui_platform STATIC
     src/platform/automation.cpp
     src/platform/host/loop.cpp
     src/platform/window.cpp
+    src/platform/window_input.cpp
+    src/platform/window_render.cpp
+    src/platform/window_resize.cpp
 )
 
 target_link_libraries(nopeui_platform
