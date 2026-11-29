@@ -29,7 +29,7 @@
 #include "nopeui/layout/element.h"
 #include "nopeui/layout/style.h"
 #include "nopeui/markup/xaml.h"
-#include "nopeui/theme/control_template.h"
+#include "nopeui/layout/control_template.h"
 #include "nopeui/theme/theme.h"
 
 namespace {

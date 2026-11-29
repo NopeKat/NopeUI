@@ -4,7 +4,7 @@
 #include "nopeui/controls/check_box.h"
 #include "nopeui/controls/label.h"
 #include "nopeui/layout/style.h"
-#include "nopeui/theme/control_template.h"
+#include "nopeui/layout/control_template.h"
 
 namespace {
 

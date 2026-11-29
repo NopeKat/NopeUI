@@ -10,7 +10,7 @@
 #include "nopeui/base/event.h"
 #include "nopeui/base/ref.h"
 #include "nopeui/layout/element.h"
-#include "nopeui/theme/control_template.h"
+#include "nopeui/layout/control_template.h"
 
 namespace nopeui {
 namespace graphics {

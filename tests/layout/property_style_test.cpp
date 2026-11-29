@@ -7,7 +7,7 @@
 #include "nopeui/controls/label.h"
 #include "nopeui/controls/stack_panel.h"
 #include "nopeui/layout/style.h"
-#include "nopeui/theme/control_template.h"
+#include "nopeui/layout/control_template.h"
 
 int main() {
     auto button = nopeui::Button::Create(L"Apply");

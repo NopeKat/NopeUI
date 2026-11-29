@@ -26,9 +26,7 @@ $allowed = @{
 
 # Edges that predate this check. Each one needs a reason, and the line has to
 # go once the edge is gone so it cannot come back unnoticed.
-$baseline = @(
-    'theme>layout'   # control_template.h includes layout/element.h
-)
+$baseline = @()
 
 $edges = @{}
 foreach ($root in @('src', 'include')) {

@@ -17,7 +17,7 @@
 
 #include "nopeui/controls/control_state.h"
 #include "nopeui/graphics/text.h"
-#include "nopeui/theme/control_template.h"
+#include "nopeui/layout/control_template.h"
 #include "nopeui/theme/theme.h"
 
 namespace nopeui {

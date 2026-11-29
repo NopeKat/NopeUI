@@ -39,7 +39,7 @@
 #include "nopeui/controls/tooltip.h"
 #include "nopeui/layout/attached.h"
 #include "nopeui/layout/style.h"
-#include "nopeui/theme/control_template.h"
+#include "nopeui/layout/control_template.h"
 
 
 #include "xaml_internal.h"

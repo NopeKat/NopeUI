@@ -1,5 +1,5 @@
-#ifndef NOPEUI_THEME_CONTROL_TEMPLATE_H_
-#define NOPEUI_THEME_CONTROL_TEMPLATE_H_
+#ifndef NOPEUI_LAYOUT_CONTROL_TEMPLATE_H_
+#define NOPEUI_LAYOUT_CONTROL_TEMPLATE_H_
 
 #include <cstdint>
 #include <functional>
@@ -153,4 +153,4 @@ private:
 
 }  // namespace nopeui
 
-#endif  // NOPEUI_THEME_CONTROL_TEMPLATE_H_
+#endif  // NOPEUI_LAYOUT_CONTROL_TEMPLATE_H_

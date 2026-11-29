@@ -10,7 +10,7 @@
 #include "nopeui/properties/property_value.h"
 #include "nopeui/base/ref.h"
 #include "nopeui/layout/property_trigger.h"
-#include "nopeui/theme/control_template.h"
+#include "nopeui/layout/control_template.h"
 
 namespace nopeui {
 

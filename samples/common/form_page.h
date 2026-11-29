@@ -23,7 +23,7 @@
 #include "nopeui/layout/attached.h"
 #include "nopeui/layout/layout_types.h"
 #include "nopeui/layout/style.h"
-#include "nopeui/theme/control_template.h"
+#include "nopeui/layout/control_template.h"
 
 namespace nopeui::samples {
 
