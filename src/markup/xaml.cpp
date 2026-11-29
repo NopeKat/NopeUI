@@ -42,1424 +42,1371 @@
 #include "nopeui/layout/control_template.h"
 
 #include "xaml_internal.h"
+#include "xaml_loader.h"
 
 namespace nopeui {
 namespace xaml {
-namespace {
 using namespace detail;
 
-struct LocalAttributes {
-    Element* element = nullptr;
-    const Node* node = nullptr;
-};
+namespace detail {
 
-struct ResourceScope {
-    Element* owner = nullptr;
-    const Node* block = nullptr;
-    ResourceScope* parent = nullptr;
-    Ref<StyleSheet> styles;
-    std::unordered_map<std::wstring, Ref<ControlTemplate>> templates;
-    std::unordered_map<std::wstring, Ref<Style>> styles_by_key;
-    std::unordered_map<std::wstring, PropertyValue> values;
-};
+Result<LoadResult> Loader::Load(){
+    Ref<Element> element = BuildElement(root_);
+    if (!element) {
+        return Failure();
+    }
+    if (!BuildResourceObjects()) {
+        return Failure();
+    }
 
-struct DirectTemplate {
-    Element* element = nullptr;
-    const Node* node = nullptr;
-    std::wstring key;
-    ResourceScope* scope = nullptr;
-};
-
-struct DirectStyle {
-    Element* element = nullptr;
-    const Node* node = nullptr;
-    std::wstring key;
-    ResourceScope* scope = nullptr;
-};
-
-class Loader {
-public:
-    Loader(const LoadContext& context, const Node& root)
-        : context_(context), root_(root) {}
-
-    Result<LoadResult> Load() {
-        Ref<Element> element = BuildElement(root_);
-        if (!element) {
-            return Failure();
-        }
-        if (!BuildResourceObjects()) {
-            return Failure();
-        }
-
-        ApplyStyles(*element);
-        for (const DirectStyle& direct : direct_styles_) {
-            if (direct.element != nullptr) {
-                if (Ref<Style> style = FindStyle(direct.scope, direct.key)) {
-                    style->Apply(*direct.element);
-                } else if (direct.node != nullptr) {
-                    Fail(*direct.node, "Style references an unknown resource");
-                    return Failure();
-                }
-            }
-        }
-        for (const DirectTemplate& direct : direct_templates_) {
-            if (direct.element != nullptr) {
-                if (Ref<ControlTemplate> control_template =
-                        FindTemplate(direct.scope, direct.key)) {
-                    direct.element->ApplyControlTemplate(*control_template);
-                } else if (direct.node != nullptr) {
-                    Fail(*direct.node, "Template references an unknown resource");
-                    return Failure();
-                }
-            }
-        }
-        for (const LocalAttributes& local : locals_) {
-            if (!ApplyProperties(*local.element, *local.node, true)) {
+    ApplyStyles(*element);
+    for (const DirectStyle& direct : direct_styles_) {
+        if (direct.element != nullptr) {
+            if (Ref<Style> style = FindStyle(direct.scope, direct.key)) {
+                style->Apply(*direct.element);
+            } else if (direct.node != nullptr) {
+                Fail(*direct.node, "Style references an unknown resource");
                 return Failure();
             }
         }
-
-        // Bindings recorded before their resource existed resolve here, once the
-        // whole tree and every Resources block are in place.
-        if (!element->RefreshThemeResources()) {
-            Fail(root_, "ThemeResource key is unknown or its type does not match");
+    }
+    for (const DirectTemplate& direct : direct_templates_) {
+        if (direct.element != nullptr) {
+            if (Ref<ControlTemplate> control_template =
+                    FindTemplate(direct.scope, direct.key)) {
+                direct.element->ApplyControlTemplate(*control_template);
+            } else if (direct.node != nullptr) {
+                Fail(*direct.node, "Template references an unknown resource");
+                return Failure();
+            }
+        }
+    }
+    for (const LocalAttributes& local : locals_) {
+        if (!ApplyProperties(*local.element, *local.node, true)) {
             return Failure();
         }
-
-        LoadResult result;
-        result.root = std::move(element);
-        result.names = std::move(names_);
-        return Result<LoadResult>::Ok(std::move(result));
     }
 
-private:
-    Result<LoadResult> Failure() {
-        if (error_.code == ErrorCode::None) {
-            error_ = Error{ErrorCode::InvalidState, "xaml loader failed"};
-        }
-        return Result<LoadResult>::Fail(error_);
+    // Bindings recorded before their resource existed resolve here, once the
+    // whole tree and every Resources block are in place.
+    if (!element->RefreshThemeResources()) {
+        Fail(root_, "ThemeResource key is unknown or its type does not match");
+        return Failure();
     }
 
-    bool Fail(const Node& node, std::string message) {
-        if (error_.code == ErrorCode::None) {
-            error_.code = ErrorCode::ParseFailure;
-            error_.message = "xaml " + std::to_string(node.line) + ":" +
-                             std::to_string(node.column) + ": " + std::move(message);
-        }
-        return false;
+    LoadResult result;
+    result.root = std::move(element);
+    result.names = std::move(names_);
+    return Result<LoadResult>::Ok(std::move(result));
+}
+
+Result<LoadResult> Loader::Failure(){
+    if (error_.code == ErrorCode::None) {
+        error_ = Error{ErrorCode::InvalidState, "xaml loader failed"};
     }
+    return Result<LoadResult>::Fail(error_);
+}
 
-    bool FindResourceBlock(const Node& node, const Node** block) {
-        for (const Node& child : node.children) {
-            const std::wstring local = LocalName(child.name);
-            if (!EndsWith(local, L".Resources") && local != L"Resources") {
-                continue;
-            }
-            if (*block != nullptr) {
-                return Fail(child, "element has more than one Resources block");
-            }
-            *block = &child;
-        }
-        return true;
+bool Loader::Fail(const Node& node, std::string message){
+    if (error_.code == ErrorCode::None) {
+        error_.code = ErrorCode::ParseFailure;
+        error_.message = "xaml " + std::to_string(node.line) + ":" +
+                         std::to_string(node.column) + ": " + std::move(message);
     }
+    return false;
+}
 
-    ResourceScope* CreateScope(
-        Element& owner,
-        const Node& block,
-        ResourceScope* parent) {
-        scopes_.emplace_back();
-        ResourceScope* scope = &scopes_.back();
-        scope->owner = &owner;
-        scope->block = &block;
-        scope->parent = parent;
-        return scope;
+bool Loader::FindResourceBlock(const Node& node, const Node** block){
+    for (const Node& child : node.children) {
+        const std::wstring local = LocalName(child.name);
+        if (!EndsWith(local, L".Resources") && local != L"Resources") {
+            continue;
+        }
+        if (*block != nullptr) {
+            return Fail(child, "element has more than one Resources block");
+        }
+        *block = &child;
     }
+    return true;
+}
 
-    Ref<ControlTemplate> FindTemplate(
-        ResourceScope* scope,
-        std::wstring_view key) const {
-        const std::wstring name(key);
-        for (ResourceScope* current = scope; current != nullptr;
-             current = current->parent) {
-            if (const auto found = current->templates.find(name);
-                found != current->templates.end()) {
-                return found->second;
-            }
-        }
-        return {};
-    }
+ResourceScope* Loader::CreateScope(
+    Element& owner,
+    const Node& block,
+    ResourceScope* parent){
+    scopes_.emplace_back();
+    ResourceScope* scope = &scopes_.back();
+    scope->owner = &owner;
+    scope->block = &block;
+    scope->parent = parent;
+    return scope;
+}
 
-    Ref<Style> FindStyle(
-        ResourceScope* scope,
-        std::wstring_view key) const {
-        const std::wstring name(key);
-        for (ResourceScope* current = scope; current != nullptr;
-             current = current->parent) {
-            if (const auto found = current->styles_by_key.find(name);
-                found != current->styles_by_key.end()) {
-                return found->second;
-            }
-        }
-        return {};
-    }
-
-    bool FindResourceValue(
-        ResourceScope* scope,
-        std::wstring_view key,
-        PropertyValue* value) const {
-        const std::wstring name(key);
-        for (ResourceScope* current = scope; current != nullptr;
-             current = current->parent) {
-            if (const auto found = current->values.find(name);
-                found != current->values.end()) {
-                *value = found->second;
-                return true;
-            }
-        }
-        return false;
-    }
-
-    // Plain values stored in Resources: <Color Key="AccentBrush">#0067C0</Color>
-    // and the Number, Thickness and String siblings.
-    bool AddValueResource(const Node& node, ResourceScope* scope) {
-        const std::wstring local = LocalName(node.name);
-        PropertyValueType type = PropertyValueType::String;
-        if (local == L"Color") {
-            type = PropertyValueType::Color;
-        } else if (local == L"Number") {
-            type = PropertyValueType::Float;
-        } else if (local == L"Thickness") {
-            type = PropertyValueType::Thickness;
-        } else if (local != L"String") {
-            return Fail(node, "Resources expects Style, ControlTemplate, Color, Number, Thickness or String");
-        }
-        const std::wstring key = AttributeValue(node, L"Key");
-        if (key.empty()) {
-            return Fail(node, "resource requires Key");
-        }
-        std::wstring raw;
-        if (const Attribute* attribute = FindAttribute(node, L"Value"); attribute != nullptr) {
-            raw = attribute->value;
-        } else {
-            raw = Trim(node.text);
-        }
-        if (raw.empty()) {
-            return Fail(node, "resource requires a value");
-        }
-        PropertyValue value;
-        if (!ConvertPropertyValue(type, raw, &value)) {
-            return Fail(node, "invalid resource value");
-        }
-        scope->values[key] = value;
-        if (scope->owner != nullptr) {
-            scope->owner->SetResource(key, value);
-        }
-        return true;
-    }
-
-    bool AddTemplate(const Node& node, ResourceScope* scope) {
-        const std::wstring key = AttributeValue(node, L"Key");
-        if (key.empty()) {
-            return Fail(node, "ControlTemplate requires Key");
-        }
-        if (scope->templates.find(key) != scope->templates.end()) {
-            return Fail(node, "duplicate ControlTemplate Key");
-        }
-        const std::wstring target_type =
-            LocalName(AttributeValue(node, L"TargetType"));
-        bool has_parts = false;
-        bool has_visual = false;
-        bool has_states = false;
-        std::vector<const Node*> visual_children;
-        for (const Node& child : node.children) {
-            const std::wstring local = LocalName(child.name);
-            if (local == L"Part") {
-                has_parts = true;
-            } else if (local == L"VisualStateGroup") {
-                has_states = true;
-            } else {
-                has_visual = true;
-                visual_children.push_back(&child);
-            }
-        }
-        if (has_parts && has_visual) {
-            return Fail(node, "ControlTemplate cannot mix Part and visual content");
-        }
-        if (!has_parts && !has_visual) {
-            return Fail(node, "ControlTemplate requires Part, visual content or VisualStateGroup");
-        }
-        if (has_states && has_visual) {
-            return Fail(node, "visual states are only supported on Part templates");
-        }
-        if (has_visual && target_type.empty()) {
-            return Fail(node, "visual ControlTemplate requires TargetType");
-        }
-        if (has_visual && visual_children.size() != 1) {
-            return Fail(node, "visual ControlTemplate requires one root element");
-        }
-
-        Ref<ControlTemplate> control_template = ControlTemplate::Create();
-        control_template->SetTargetType(target_type);
-        if (has_parts) {
-            for (const Node& child : node.children) {
-                if (LocalName(child.name) == L"VisualStateGroup") {
-                    continue;
-                }
-                if (!AddPart(child, control_template.Get())) {
-                    return false;
-                }
-            }
-            for (const Node& child : node.children) {
-                if (LocalName(child.name) == L"VisualStateGroup" &&
-                    !AddVisualStates(child, control_template.Get())) {
-                    return false;
-                }
-            }
-        } else {
-            Ref<Element> source_probe = ProbeFor(target_type);
-            if (!source_probe) {
-                return Fail(node, "unknown ControlTemplate TargetType");
-            }
-            std::shared_ptr<Node> root_node =
-                std::make_shared<Node>(*visual_children.front());
-            TemplateInstance prototype =
-                BuildTemplateInstance(*root_node, source_probe.Get());
-            if (!prototype.root) {
-                return false;
-            }
-            control_template->SetFactory(
-                [this, root_node, source_probe] {
-                    return BuildTemplateInstance(*root_node, source_probe.Get());
-                });
-        }
-        scope->templates.emplace(key, std::move(control_template));
-        return true;
-    }
-
-    bool ParsePartAttributes(const Node& node, TemplatePart* part) {
-        for (const Attribute& attribute : node.attributes) {
-            const std::wstring local = LocalName(attribute.name);
-            if (local == L"Name" || local == L"Part" || local == L"xmlns") {
-                continue;
-            }
-            if (local == L"Background") {
-                if (!ParseColor(attribute.value, &part->background)) {
-                    return Fail(node, "invalid Part Background");
-                }
-            } else if (local == L"Foreground") {
-                if (!ParseColor(attribute.value, &part->foreground)) {
-                    return Fail(node, "invalid Part Foreground");
-                }
-            } else if (local == L"Border") {
-                if (!ParseColor(attribute.value, &part->border)) {
-                    return Fail(node, "invalid Part Border");
-                }
-            } else if (local == L"CornerRadius") {
-                if (!ParseFloat(attribute.value, &part->corner_radius)) {
-                    return Fail(node, "invalid Part CornerRadius");
-                }
-            } else if (local == L"Padding") {
-                if (!ParseThickness(attribute.value, &part->padding)) {
-                    return Fail(node, "invalid Part Padding");
-                }
-            } else {
-                return Fail(node, "unknown Part attribute");
-            }
-        }
-        return true;
-    }
-
-    // <VisualStateGroup Name="CommonStates"><VisualState Name="PointerOver">
-    //   <StateSetter Part="Background" Background="#005BA8"/>
-    bool AddVisualStates(const Node& node, ControlTemplate* control_template) {
-        const std::wstring group = AttributeValue(node, L"Name");
-        if (group.empty()) {
-            return Fail(node, "VisualStateGroup requires Name");
-        }
-        for (const Node& state : node.children) {
-            if (LocalName(state.name) != L"VisualState") {
-                return Fail(state, "VisualStateGroup expects VisualState elements");
-            }
-            const std::wstring name = AttributeValue(state, L"Name");
-            if (name.empty()) {
-                return Fail(state, "VisualState requires Name");
-            }
-            for (const Node& setter : state.children) {
-                if (LocalName(setter.name) != L"StateSetter") {
-                    return Fail(setter, "VisualState expects StateSetter elements");
-                }
-                const std::wstring part = AttributeValue(setter, L"Part");
-                if (part.empty()) {
-                    return Fail(setter, "StateSetter requires Part");
-                }
-                TemplatePart patch;
-                if (!ParsePartAttributes(setter, &patch)) {
-                    return false;
-                }
-                control_template->SetStatePart(group, name, part, patch);
-            }
-        }
-        return true;
-    }
-
-    bool AddPart(const Node& node, ControlTemplate* control_template) {
-        const std::wstring name = AttributeValue(node, L"Name");
-        if (name.empty()) {
-            return Fail(node, "Part requires Name");
-        }
-        TemplatePart part;
-        if (!ParsePartAttributes(node, &part)) {
-            return false;
-        }
-        control_template->SetPart(name, part);
-        return true;
-    }
-
-    TemplateInstance BuildTemplateInstance(const Node& node, Element* source_probe) {
-        TemplateInstance instance;
-        instance.root = BuildTemplateElement(node, &instance.bindings, source_probe);
-        return instance;
-    }
-
-    Ref<Element> BuildTemplateElement(
-        const Node& node,
-        std::vector<TemplateBinding>* bindings,
-        Element* source_probe) {
-        const std::wstring local = LocalName(node.name);
-        if (local.find(L'.') != std::wstring::npos) {
-            Fail(node, "unsupported property element in ControlTemplate");
-            return {};
-        }
-        Ref<Element> element = CreateControl(node);
-        if (!element) {
-            return {};
-        }
-        if (auto* presenter = dynamic_cast<ContentPresenter*>(element.Get())) {
-            const std::wstring text = DefaultText(node);
-            if (!text.empty()) {
-                presenter->SetText(text);
-            }
-        }
-        if (!ApplyTemplateProperties(element, node, bindings, source_probe)) {
-            return {};
-        }
-        if (!AttachTemplateChildren(node, *element, bindings, source_probe)) {
-            return {};
-        }
-        const std::wstring trimmed = Trim(node.text);
-        if (!trimmed.empty() && !ConsumesText(local)) {
-            Fail(node, "element does not accept text content");
-            return {};
-        }
-        return element;
-    }
-
-    bool ApplyTemplateProperties(
-        Ref<Element>& element,
-        const Node& node,
-        std::vector<TemplateBinding>* bindings,
-        Element* source_probe) {
-        const std::wstring tag = LocalName(node.name);
-        for (const Attribute& attribute : node.attributes) {
-            const std::wstring local = LocalName(attribute.name);
-            if (attribute.name == L"xmlns" || StartsWith(attribute.name, L"xmlns:")) {
-                continue;
-            }
-            if (IsStructuralAttribute(local)) {
-                continue;
-            }
-            if (local == L"Style" || local == L"Template" || local == L"ToolTip" ||
-                local == L"Click" || local == L"Submit" ||
-                local == L"CheckedChanged" || local == L"ValueChanged") {
-                return Fail(node, "attribute is not supported in ControlTemplate");
-            }
-
-            std::wstring source_property;
-            if (TemplateBindingKey(attribute.value, &source_property)) {
-                PropertyValueType target_type = PropertyValueType::String;
-                if (!PropertyTypeFor(*element, local, &target_type)) {
-                    return Fail(node, "TemplateBinding target property is unknown");
-                }
-                if (source_probe != nullptr) {
-                    PropertyValueType source_type = PropertyValueType::String;
-                    if (!PropertyTypeFor(*source_probe, source_property, &source_type)) {
-                        return Fail(node, "TemplateBinding source property is unknown");
-                    }
-                    if (source_type != target_type) {
-                        return Fail(node, "TemplateBinding property types differ");
-                    }
-                }
-                TemplateBinding binding;
-                binding.target = element;
-                binding.target_property = local;
-                binding.source_property = std::move(source_property);
-                bindings->push_back(std::move(binding));
-                continue;
-            }
-
-            if (!ApplyAttribute(*element, node, tag, local, attribute.value, false)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    bool AttachTemplateChildren(
-        const Node& node,
-        Element& element,
-        std::vector<TemplateBinding>* bindings,
-        Element* source_probe) {
-        const std::wstring tag = LocalName(node.name);
-        if (tag == L"ContentPresenter" && !node.children.empty()) {
-            return Fail(node, "ContentPresenter does not accept child elements");
-        }
-
-        std::vector<Ref<Element>> children;
-        for (const Node& child : node.children) {
-            const std::wstring local = LocalName(child.name);
-            if (local.find(L'.') != std::wstring::npos) {
-                return Fail(child, "property elements are not supported in ControlTemplate");
-            }
-            Ref<Element> child_element =
-                BuildTemplateElement(child, bindings, source_probe);
-            if (!child_element) {
-                return false;
-            }
-            children.push_back(std::move(child_element));
-        }
-        if (children.empty()) {
-            return true;
-        }
-        if (tag == L"StackPanel") {
-            auto* panel = dynamic_cast<StackPanel*>(&element);
-            if (panel == nullptr) {
-                return Fail(node, "internal StackPanel mismatch");
-            }
-            for (Ref<Element>& child : children) {
-                panel->Add(std::move(child));
-            }
-            return true;
-        }
-        if (tag == L"Border" || tag == L"ScrollViewer" || tag == L"Flyout") {
-            if (children.size() != 1) {
-                return Fail(node, "template container accepts one child");
-            }
-            if (tag == L"Border") {
-                static_cast<Border*>(&element)->SetChild(std::move(children.front()));
-            } else if (tag == L"ScrollViewer") {
-                static_cast<ScrollViewer*>(&element)->SetChild(std::move(children.front()));
-            } else {
-                static_cast<Flyout*>(&element)->SetContent(std::move(children.front()));
-            }
-            return true;
-        }
-        return Fail(node, "element does not accept child elements in ControlTemplate");
-    }
-
-    bool BuildResourceObjects() {
-        for (ResourceScope& scope : scopes_) {
-            scope.styles = StyleSheet::Create();
-            for (const Node& child : scope.block->children) {
-                if (LocalName(child.name) != L"ControlTemplate") {
-                    continue;
-                }
-                if (!AddTemplate(child, &scope)) {
-                    return false;
-                }
-            }
-            for (const Node& child : scope.block->children) {
-                const std::wstring local = LocalName(child.name);
-                if (local == L"ControlTemplate") {
-                    continue;
-                }
-                if (local == L"Style") {
-                    if (!BuildStyle(child, &scope)) {
-                        return false;
-                    }
-                    continue;
-                }
-                if (!AddValueResource(child, &scope)) {
-                    return false;
-                }
-            }
-        }
-        return true;
-    }
-
-    Ref<Element> ProbeFor(std::wstring_view target_type) {
-        const std::wstring key(target_type);
-        if (const auto found = probes_.find(key); found != probes_.end()) {
+Ref<ControlTemplate> Loader::FindTemplate(
+    ResourceScope* scope,
+    std::wstring_view key) const{
+    const std::wstring name(key);
+    for (ResourceScope* current = scope; current != nullptr;
+         current = current->parent) {
+        if (const auto found = current->templates.find(name);
+            found != current->templates.end()) {
             return found->second;
         }
-        Node probe_node;
-        probe_node.name = key;
-        Ref<Element> probe = CreateControl(probe_node);
-        if (probe) {
-            probes_.emplace(key, probe);
+    }
+    return {};
+}
+
+Ref<Style> Loader::FindStyle(
+    ResourceScope* scope,
+    std::wstring_view key) const{
+    const std::wstring name(key);
+    for (ResourceScope* current = scope; current != nullptr;
+         current = current->parent) {
+        if (const auto found = current->styles_by_key.find(name);
+            found != current->styles_by_key.end()) {
+            return found->second;
         }
-        return probe;
+    }
+    return {};
+}
+
+bool Loader::FindResourceValue(
+    ResourceScope* scope,
+    std::wstring_view key,
+    PropertyValue* value) const{
+    const std::wstring name(key);
+    for (ResourceScope* current = scope; current != nullptr;
+         current = current->parent) {
+        if (const auto found = current->values.find(name);
+            found != current->values.end()) {
+            *value = found->second;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool Loader::AddValueResource(const Node& node, ResourceScope* scope){
+    const std::wstring local = LocalName(node.name);
+    PropertyValueType type = PropertyValueType::String;
+    if (local == L"Color") {
+        type = PropertyValueType::Color;
+    } else if (local == L"Number") {
+        type = PropertyValueType::Float;
+    } else if (local == L"Thickness") {
+        type = PropertyValueType::Thickness;
+    } else if (local != L"String") {
+        return Fail(node, "Resources expects Style, ControlTemplate, Color, Number, Thickness or String");
+    }
+    const std::wstring key = AttributeValue(node, L"Key");
+    if (key.empty()) {
+        return Fail(node, "resource requires Key");
+    }
+    std::wstring raw;
+    if (const Attribute* attribute = FindAttribute(node, L"Value"); attribute != nullptr) {
+        raw = attribute->value;
+    } else {
+        raw = Trim(node.text);
+    }
+    if (raw.empty()) {
+        return Fail(node, "resource requires a value");
+    }
+    PropertyValue value;
+    if (!ConvertPropertyValue(type, raw, &value)) {
+        return Fail(node, "invalid resource value");
+    }
+    scope->values[key] = value;
+    if (scope->owner != nullptr) {
+        scope->owner->SetResource(key, value);
+    }
+    return true;
+}
+
+bool Loader::AddTemplate(const Node& node, ResourceScope* scope){
+    const std::wstring key = AttributeValue(node, L"Key");
+    if (key.empty()) {
+        return Fail(node, "ControlTemplate requires Key");
+    }
+    if (scope->templates.find(key) != scope->templates.end()) {
+        return Fail(node, "duplicate ControlTemplate Key");
+    }
+    const std::wstring target_type =
+        LocalName(AttributeValue(node, L"TargetType"));
+    bool has_parts = false;
+    bool has_visual = false;
+    bool has_states = false;
+    std::vector<const Node*> visual_children;
+    for (const Node& child : node.children) {
+        const std::wstring local = LocalName(child.name);
+        if (local == L"Part") {
+            has_parts = true;
+        } else if (local == L"VisualStateGroup") {
+            has_states = true;
+        } else {
+            has_visual = true;
+            visual_children.push_back(&child);
+        }
+    }
+    if (has_parts && has_visual) {
+        return Fail(node, "ControlTemplate cannot mix Part and visual content");
+    }
+    if (!has_parts && !has_visual) {
+        return Fail(node, "ControlTemplate requires Part, visual content or VisualStateGroup");
+    }
+    if (has_states && has_visual) {
+        return Fail(node, "visual states are only supported on Part templates");
+    }
+    if (has_visual && target_type.empty()) {
+        return Fail(node, "visual ControlTemplate requires TargetType");
+    }
+    if (has_visual && visual_children.size() != 1) {
+        return Fail(node, "visual ControlTemplate requires one root element");
     }
 
-    bool BuildStyle(const Node& node, ResourceScope* scope) {
-        const std::wstring target_type = LocalName(AttributeValue(node, L"TargetType"));
-        if (target_type.empty()) {
-            return Fail(node, "Style requires TargetType");
-        }
-        Ref<Style> style = Style::Create();
-        const std::wstring key = AttributeValue(node, L"Key");
-        if (!key.empty()) {
-            style->SetTargetKey(key);
-            if (scope->styles_by_key.find(key) != scope->styles_by_key.end()) {
-                return Fail(node, "duplicate Style Key");
-            }
-        }
-        style->SetTargetType(target_type);
-        Ref<Element> probe = ProbeFor(target_type);
-        if (!probe) {
-            return Fail(node, "unknown Style TargetType");
-        }
+    Ref<ControlTemplate> control_template = ControlTemplate::Create();
+    control_template->SetTargetType(target_type);
+    if (has_parts) {
         for (const Node& child : node.children) {
-            const std::wstring local = LocalName(child.name);
-            if (local == L"Setter") {
-                if (!AddSetter(child, *probe, style.Get(), scope)) {
-                    return false;
-                }
-            } else if (local == L"Trigger") {
-                if (!AddTrigger(child, *probe, style.Get())) {
-                    return false;
-                }
-            } else {
-                return Fail(child, "Style expects Setter or Trigger elements");
-            }
-        }
-        scope->styles->Add(style);
-        if (!key.empty()) {
-            scope->styles_by_key.emplace(key, std::move(style));
-        }
-        return true;
-    }
-
-    bool AddSetter(
-        const Node& node,
-        Element& probe,
-        Style* style,
-        ResourceScope* scope) {
-        const std::wstring property = AttributeValue(node, L"Property");
-        if (property.empty()) {
-            return Fail(node, "Setter requires Property");
-        }
-        const std::wstring raw = AttributeValue(node, L"Value");
-        if (property == L"Template") {
-            const std::wstring key = ResourceKey(raw);
-            if (key.empty()) {
-                return Fail(node, "Template Setter requires a resource key");
-            }
-            if (Ref<ControlTemplate> found = FindTemplate(scope, key)) {
-                style->SetTemplate(std::move(found));
-                return true;
-            }
-            return Fail(node, "Template Setter references an unknown template");
-        }
-        PropertyValueType type = PropertyValueType::String;
-        if (!PropertyTypeFor(probe, property, &type)) {
-            return Fail(node, "unknown Style property");
-        }
-        PropertyValue value;
-        if (!ConvertPropertyValue(type, raw, &value)) {
-            return Fail(node, "invalid Style value");
-        }
-        style->Set(property, std::move(value));
-        return true;
-    }
-
-    // <Trigger Property="IsEnabled" Value="False">
-    //   <Setter Property="Foreground" Value="#9A9A9A"/>
-    bool AddTrigger(const Node& node, Element& probe, Style* style) {
-        const std::wstring property = AttributeValue(node, L"Property");
-        const std::wstring raw = AttributeValue(node, L"Value");
-        if (property.empty() || raw.empty()) {
-            return Fail(node, "Trigger requires Property and Value");
-        }
-        PropertyValueType type = PropertyValueType::String;
-        if (!PropertyTypeFor(probe, property, &type)) {
-            return Fail(node, "unknown Trigger property");
-        }
-        PropertyTrigger trigger;
-        trigger.property = property;
-        if (!ConvertPropertyValue(type, raw, &trigger.value)) {
-            return Fail(node, "invalid Trigger value");
-        }
-        if (node.children.empty()) {
-            return Fail(node, "Trigger requires Setter elements");
-        }
-        for (const Node& child : node.children) {
-            if (LocalName(child.name) != L"Setter") {
-                return Fail(child, "Trigger expects Setter elements");
-            }
-            const std::wstring target = AttributeValue(child, L"Property");
-            const std::wstring target_raw = AttributeValue(child, L"Value");
-            PropertyValueType target_type = PropertyValueType::String;
-            if (target.empty() || !PropertyTypeFor(probe, target, &target_type)) {
-                return Fail(child, "unknown Trigger Setter property");
-            }
-            PropertyValue value;
-            if (!ConvertPropertyValue(target_type, target_raw, &value)) {
-                return Fail(child, "invalid Trigger Setter value");
-            }
-            trigger.setters.emplace_back(target, std::move(value));
-        }
-        style->AddTrigger(std::move(trigger));
-        return true;
-    }
-
-    Ref<Element> BuildElement(const Node& node) {
-        ResourceScope* saved_scope = current_scope_;
-        Ref<Element> element = BuildElementInternal(node);
-        current_scope_ = saved_scope;
-        return element;
-    }
-
-    Ref<Element> BuildElementInternal(const Node& node) {
-        const std::wstring local = LocalName(node.name);
-        if (local.find(L'.') != std::wstring::npos) {
-            Fail(node, "unsupported property element");
-            return {};
-        }
-        Ref<Element> element = CreateControl(node);
-        if (!element) {
-            return {};
-        }
-
-        const Node* resource_block = nullptr;
-        if (!FindResourceBlock(node, &resource_block)) {
-            return {};
-        }
-        ResourceScope* scope = current_scope_;
-        if (resource_block != nullptr) {
-            scope = CreateScope(*element, *resource_block, current_scope_);
-            current_scope_ = scope;
-        }
-        element_scopes_.emplace(element.Get(), scope);
-
-        const std::wstring key = AttributeValue(node, L"Key");
-        if (!key.empty()) {
-            element->SetKey(key);
-        }
-        const std::wstring name = AttributeValue(node, L"Name");
-        if (!name.empty()) {
-            if (names_.find(name) != names_.end()) {
-                Fail(node, "duplicate Name");
-                return {};
-            }
-            names_.emplace(name, element);
-        }
-
-        if (!ApplyProperties(*element, node, false)) {
-            return {};
-        }
-        const Attribute* tooltip = FindAttribute(node, L"ToolTip");
-        if (tooltip != nullptr) {
-            ToolTipService::SetToolTip(element.Get(), tooltip->value);
-        }
-        const Attribute* template_attribute = FindAttribute(node, L"Template");
-        if (template_attribute != nullptr) {
-            const std::wstring template_key = ResourceKey(template_attribute->value);
-            if (template_key.empty()) {
-                Fail(node, "Template requires a resource key");
-                return {};
-            }
-            direct_templates_.push_back(
-                DirectTemplate{element.Get(), &node, template_key, scope});
-        }
-        const Attribute* style_attribute = FindAttribute(node, L"Style");
-        if (style_attribute != nullptr) {
-            const std::wstring style_key = ResourceKey(style_attribute->value);
-            if (style_key.empty()) {
-                Fail(node, "Style requires a resource key");
-                return {};
-            }
-            direct_styles_.push_back(
-                DirectStyle{element.Get(), &node, style_key, scope});
-        }
-
-        if (local == L"ContextMenu") {
-            if (!BuildMenuItems(node, *element)) {
-                return {};
-            }
-        } else if (!AttachChildren(node, *element)) {
-            return {};
-        }
-
-        const std::wstring trimmed = Trim(node.text);
-        if (!trimmed.empty() && !ConsumesText(local)) {
-            Fail(node, "element does not accept text content");
-            return {};
-        }
-        locals_.push_back(LocalAttributes{element.Get(), &node});
-        return element;
-    }
-
-    bool ConsumesText(std::wstring_view tag) const noexcept {
-        return tag == L"Label" || tag == L"Button" || tag == L"CheckBox" ||
-               tag == L"RadioButton" || tag == L"ToggleButton" ||
-               tag == L"ToggleSwitch" || tag == L"TextBox" || tag == L"ToolTip" ||
-               tag == L"ContentPresenter";
-    }
-
-    bool AttachChildren(const Node& node, Element& element) {
-        const std::wstring tag = LocalName(node.name);
-        if (tag == L"MenuBar") {
-            return BuildMenuBar(node, element);
-        }
-        std::vector<Ref<Element>> children;
-        for (const Node& child : node.children) {
-            const std::wstring local = LocalName(child.name);
-            if (EndsWith(local, L".Resources") || local == L"Resources") {
+            if (LocalName(child.name) == L"VisualStateGroup") {
                 continue;
             }
-            if (EndsWith(local, L".ColumnDefinitions") || EndsWith(local, L".RowDefinitions")) {
-                if (tag != L"Grid") {
-                    return Fail(child, "grid definitions require a Grid");
-                }
-                if (!ApplyGridDefinitions(child, element, EndsWith(local, L".ColumnDefinitions"))) {
-                    return false;
-                }
-                continue;
-            }
-            if (EndsWith(local, L".ContextMenu")) {
-                if (child.children.size() != 1) {
-                    return Fail(child, "ContextMenu property expects one element");
-                }
-                Ref<Element> menu = BuildElement(child.children.front());
-                if (!menu) {
-                    return false;
-                }
-                element.SetContextMenu(std::move(menu));
-                continue;
-            }
-            if (EndsWith(local, L".Content")) {
-                if (child.children.size() != 1) {
-                    return Fail(child, "Content property expects one element");
-                }
-                Ref<Element> content = BuildElement(child.children.front());
-                if (!content) {
-                    return false;
-                }
-                children.push_back(std::move(content));
-                continue;
-            }
-            if (local.find(L'.') != std::wstring::npos) {
-                return Fail(child, "unsupported property element");
-            }
-            Ref<Element> child_element = BuildElement(child);
-            if (!child_element) {
+            if (!AddPart(child, control_template.Get())) {
                 return false;
             }
-            children.push_back(std::move(child_element));
+        }
+        for (const Node& child : node.children) {
+            if (LocalName(child.name) == L"VisualStateGroup" &&
+                !AddVisualStates(child, control_template.Get())) {
+                return false;
+            }
+        }
+    } else {
+        Ref<Element> source_probe = ProbeFor(target_type);
+        if (!source_probe) {
+            return Fail(node, "unknown ControlTemplate TargetType");
+        }
+        std::shared_ptr<Node> root_node =
+            std::make_shared<Node>(*visual_children.front());
+        TemplateInstance prototype =
+            BuildTemplateInstance(*root_node, source_probe.Get());
+        if (!prototype.root) {
+            return false;
+        }
+        control_template->SetFactory(
+            [this, root_node, source_probe] {
+                return BuildTemplateInstance(*root_node, source_probe.Get());
+            });
+    }
+    scope->templates.emplace(key, std::move(control_template));
+    return true;
+}
+
+bool Loader::ParsePartAttributes(const Node& node, TemplatePart* part){
+    for (const Attribute& attribute : node.attributes) {
+        const std::wstring local = LocalName(attribute.name);
+        if (local == L"Name" || local == L"Part" || local == L"xmlns") {
+            continue;
+        }
+        if (local == L"Background") {
+            if (!ParseColor(attribute.value, &part->background)) {
+                return Fail(node, "invalid Part Background");
+            }
+        } else if (local == L"Foreground") {
+            if (!ParseColor(attribute.value, &part->foreground)) {
+                return Fail(node, "invalid Part Foreground");
+            }
+        } else if (local == L"Border") {
+            if (!ParseColor(attribute.value, &part->border)) {
+                return Fail(node, "invalid Part Border");
+            }
+        } else if (local == L"CornerRadius") {
+            if (!ParseFloat(attribute.value, &part->corner_radius)) {
+                return Fail(node, "invalid Part CornerRadius");
+            }
+        } else if (local == L"Padding") {
+            if (!ParseThickness(attribute.value, &part->padding)) {
+                return Fail(node, "invalid Part Padding");
+            }
+        } else {
+            return Fail(node, "unknown Part attribute");
+        }
+    }
+    return true;
+}
+
+bool Loader::AddVisualStates(const Node& node, ControlTemplate* control_template){
+    const std::wstring group = AttributeValue(node, L"Name");
+    if (group.empty()) {
+        return Fail(node, "VisualStateGroup requires Name");
+    }
+    for (const Node& state : node.children) {
+        if (LocalName(state.name) != L"VisualState") {
+            return Fail(state, "VisualStateGroup expects VisualState elements");
+        }
+        const std::wstring name = AttributeValue(state, L"Name");
+        if (name.empty()) {
+            return Fail(state, "VisualState requires Name");
+        }
+        for (const Node& setter : state.children) {
+            if (LocalName(setter.name) != L"StateSetter") {
+                return Fail(setter, "VisualState expects StateSetter elements");
+            }
+            const std::wstring part = AttributeValue(setter, L"Part");
+            if (part.empty()) {
+                return Fail(setter, "StateSetter requires Part");
+            }
+            TemplatePart patch;
+            if (!ParsePartAttributes(setter, &patch)) {
+                return false;
+            }
+            control_template->SetStatePart(group, name, part, patch);
+        }
+    }
+    return true;
+}
+
+bool Loader::AddPart(const Node& node, ControlTemplate* control_template){
+    const std::wstring name = AttributeValue(node, L"Name");
+    if (name.empty()) {
+        return Fail(node, "Part requires Name");
+    }
+    TemplatePart part;
+    if (!ParsePartAttributes(node, &part)) {
+        return false;
+    }
+    control_template->SetPart(name, part);
+    return true;
+}
+
+TemplateInstance Loader::BuildTemplateInstance(const Node& node, Element* source_probe){
+    TemplateInstance instance;
+    instance.root = BuildTemplateElement(node, &instance.bindings, source_probe);
+    return instance;
+}
+
+Ref<Element> Loader::BuildTemplateElement(
+    const Node& node,
+    std::vector<TemplateBinding>* bindings,
+    Element* source_probe){
+    const std::wstring local = LocalName(node.name);
+    if (local.find(L'.') != std::wstring::npos) {
+        Fail(node, "unsupported property element in ControlTemplate");
+        return {};
+    }
+    Ref<Element> element = CreateControl(node);
+    if (!element) {
+        return {};
+    }
+    if (auto* presenter = dynamic_cast<ContentPresenter*>(element.Get())) {
+        const std::wstring text = DefaultText(node);
+        if (!text.empty()) {
+            presenter->SetText(text);
+        }
+    }
+    if (!ApplyTemplateProperties(element, node, bindings, source_probe)) {
+        return {};
+    }
+    if (!AttachTemplateChildren(node, *element, bindings, source_probe)) {
+        return {};
+    }
+    const std::wstring trimmed = Trim(node.text);
+    if (!trimmed.empty() && !ConsumesText(local)) {
+        Fail(node, "element does not accept text content");
+        return {};
+    }
+    return element;
+}
+
+bool Loader::ApplyTemplateProperties(
+    Ref<Element>& element,
+    const Node& node,
+    std::vector<TemplateBinding>* bindings,
+    Element* source_probe){
+    const std::wstring tag = LocalName(node.name);
+    for (const Attribute& attribute : node.attributes) {
+        const std::wstring local = LocalName(attribute.name);
+        if (attribute.name == L"xmlns" || StartsWith(attribute.name, L"xmlns:")) {
+            continue;
+        }
+        if (IsStructuralAttribute(local)) {
+            continue;
+        }
+        if (local == L"Style" || local == L"Template" || local == L"ToolTip" ||
+            local == L"Click" || local == L"Submit" ||
+            local == L"CheckedChanged" || local == L"ValueChanged") {
+            return Fail(node, "attribute is not supported in ControlTemplate");
         }
 
-        if (tag == L"StackPanel") {
-            auto* panel = dynamic_cast<StackPanel*>(&element);
-            if (panel == nullptr) {
-                return Fail(node, "internal StackPanel mismatch");
+        std::wstring source_property;
+        if (TemplateBindingKey(attribute.value, &source_property)) {
+            PropertyValueType target_type = PropertyValueType::String;
+            if (!PropertyTypeFor(*element, local, &target_type)) {
+                return Fail(node, "TemplateBinding target property is unknown");
             }
-            for (Ref<Element>& child : children) {
-                panel->Add(std::move(child));
+            if (source_probe != nullptr) {
+                PropertyValueType source_type = PropertyValueType::String;
+                if (!PropertyTypeFor(*source_probe, source_property, &source_type)) {
+                    return Fail(node, "TemplateBinding source property is unknown");
+                }
+                if (source_type != target_type) {
+                    return Fail(node, "TemplateBinding property types differ");
+                }
             }
-            return true;
+            TemplateBinding binding;
+            binding.target = element;
+            binding.target_property = local;
+            binding.source_property = std::move(source_property);
+            bindings->push_back(std::move(binding));
+            continue;
         }
-        if (tag == L"Grid") {
-            auto* grid = dynamic_cast<Grid*>(&element);
-            if (grid == nullptr) {
-                return Fail(node, "internal Grid mismatch");
-            }
-            for (Ref<Element>& child : children) {
-                grid->Add(std::move(child));
-            }
-            return true;
+
+        if (!ApplyAttribute(*element, node, tag, local, attribute.value, false)) {
+            return false;
         }
-        if (tag == L"Canvas") {
-            auto* canvas = dynamic_cast<Canvas*>(&element);
-            if (canvas == nullptr) {
-                return Fail(node, "internal Canvas mismatch");
-            }
-            for (Ref<Element>& child : children) {
-                canvas->Add(std::move(child));
-            }
-            return true;
-        }
-        if (tag == L"DockPanel") {
-            auto* panel = dynamic_cast<DockPanel*>(&element);
-            if (panel == nullptr) {
-                return Fail(node, "internal DockPanel mismatch");
-            }
-            for (Ref<Element>& child : children) {
-                panel->Add(std::move(child));
-            }
-            return true;
-        }
-        if (tag == L"FlexPanel") {
-            auto* flex = dynamic_cast<FlexPanel*>(&element);
-            if (flex == nullptr) {
-                return Fail(node, "internal FlexPanel mismatch");
-            }
-            for (Ref<Element>& child : children) {
-                flex->Add(std::move(child));
-            }
-            return true;
-        }
-        if (children.empty()) {
-            return true;
-        }
-        if (tag == L"Border") {
-            if (children.size() != 1) {
-                return Fail(node, "Border accepts one child");
-            }
-            static_cast<Border*>(&element)->SetChild(std::move(children.front()));
-            return true;
-        }
-        if (tag == L"ScrollViewer") {
-            if (children.size() != 1) {
-                return Fail(node, "ScrollViewer accepts one child");
-            }
-            static_cast<ScrollViewer*>(&element)->SetChild(std::move(children.front()));
-            return true;
-        }
-        if (tag == L"Flyout") {
-            if (children.size() != 1) {
-                return Fail(node, "Flyout accepts one child");
-            }
-            static_cast<Flyout*>(&element)->SetContent(std::move(children.front()));
-            return true;
-        }
-        return Fail(node, "element does not accept child elements");
+    }
+    return true;
+}
+
+bool Loader::AttachTemplateChildren(
+    const Node& node,
+    Element& element,
+    std::vector<TemplateBinding>* bindings,
+    Element* source_probe){
+    const std::wstring tag = LocalName(node.name);
+    if (tag == L"ContentPresenter" && !node.children.empty()) {
+        return Fail(node, "ContentPresenter does not accept child elements");
     }
 
-    bool ApplyGridDefinitions(const Node& node, Element& element, bool columns) {
+    std::vector<Ref<Element>> children;
+    for (const Node& child : node.children) {
+        const std::wstring local = LocalName(child.name);
+        if (local.find(L'.') != std::wstring::npos) {
+            return Fail(child, "property elements are not supported in ControlTemplate");
+        }
+        Ref<Element> child_element =
+            BuildTemplateElement(child, bindings, source_probe);
+        if (!child_element) {
+            return false;
+        }
+        children.push_back(std::move(child_element));
+    }
+    if (children.empty()) {
+        return true;
+    }
+    if (tag == L"StackPanel") {
+        auto* panel = dynamic_cast<StackPanel*>(&element);
+        if (panel == nullptr) {
+            return Fail(node, "internal StackPanel mismatch");
+        }
+        for (Ref<Element>& child : children) {
+            panel->Add(std::move(child));
+        }
+        return true;
+    }
+    if (tag == L"Border" || tag == L"ScrollViewer" || tag == L"Flyout") {
+        if (children.size() != 1) {
+            return Fail(node, "template container accepts one child");
+        }
+        if (tag == L"Border") {
+            static_cast<Border*>(&element)->SetChild(std::move(children.front()));
+        } else if (tag == L"ScrollViewer") {
+            static_cast<ScrollViewer*>(&element)->SetChild(std::move(children.front()));
+        } else {
+            static_cast<Flyout*>(&element)->SetContent(std::move(children.front()));
+        }
+        return true;
+    }
+    return Fail(node, "element does not accept child elements in ControlTemplate");
+}
+
+bool Loader::BuildResourceObjects(){
+    for (ResourceScope& scope : scopes_) {
+        scope.styles = StyleSheet::Create();
+        for (const Node& child : scope.block->children) {
+            if (LocalName(child.name) != L"ControlTemplate") {
+                continue;
+            }
+            if (!AddTemplate(child, &scope)) {
+                return false;
+            }
+        }
+        for (const Node& child : scope.block->children) {
+            const std::wstring local = LocalName(child.name);
+            if (local == L"ControlTemplate") {
+                continue;
+            }
+            if (local == L"Style") {
+                if (!BuildStyle(child, &scope)) {
+                    return false;
+                }
+                continue;
+            }
+            if (!AddValueResource(child, &scope)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+Ref<Element> Loader::ProbeFor(std::wstring_view target_type){
+    const std::wstring key(target_type);
+    if (const auto found = probes_.find(key); found != probes_.end()) {
+        return found->second;
+    }
+    Node probe_node;
+    probe_node.name = key;
+    Ref<Element> probe = CreateControl(probe_node);
+    if (probe) {
+        probes_.emplace(key, probe);
+    }
+    return probe;
+}
+
+bool Loader::BuildStyle(const Node& node, ResourceScope* scope){
+    const std::wstring target_type = LocalName(AttributeValue(node, L"TargetType"));
+    if (target_type.empty()) {
+        return Fail(node, "Style requires TargetType");
+    }
+    Ref<Style> style = Style::Create();
+    const std::wstring key = AttributeValue(node, L"Key");
+    if (!key.empty()) {
+        style->SetTargetKey(key);
+        if (scope->styles_by_key.find(key) != scope->styles_by_key.end()) {
+            return Fail(node, "duplicate Style Key");
+        }
+    }
+    style->SetTargetType(target_type);
+    Ref<Element> probe = ProbeFor(target_type);
+    if (!probe) {
+        return Fail(node, "unknown Style TargetType");
+    }
+    for (const Node& child : node.children) {
+        const std::wstring local = LocalName(child.name);
+        if (local == L"Setter") {
+            if (!AddSetter(child, *probe, style.Get(), scope)) {
+                return false;
+            }
+        } else if (local == L"Trigger") {
+            if (!AddTrigger(child, *probe, style.Get())) {
+                return false;
+            }
+        } else {
+            return Fail(child, "Style expects Setter or Trigger elements");
+        }
+    }
+    scope->styles->Add(style);
+    if (!key.empty()) {
+        scope->styles_by_key.emplace(key, std::move(style));
+    }
+    return true;
+}
+
+bool Loader::AddSetter(
+    const Node& node,
+    Element& probe,
+    Style* style,
+    ResourceScope* scope){
+    const std::wstring property = AttributeValue(node, L"Property");
+    if (property.empty()) {
+        return Fail(node, "Setter requires Property");
+    }
+    const std::wstring raw = AttributeValue(node, L"Value");
+    if (property == L"Template") {
+        const std::wstring key = ResourceKey(raw);
+        if (key.empty()) {
+            return Fail(node, "Template Setter requires a resource key");
+        }
+        if (Ref<ControlTemplate> found = FindTemplate(scope, key)) {
+            style->SetTemplate(std::move(found));
+            return true;
+        }
+        return Fail(node, "Template Setter references an unknown template");
+    }
+    PropertyValueType type = PropertyValueType::String;
+    if (!PropertyTypeFor(probe, property, &type)) {
+        return Fail(node, "unknown Style property");
+    }
+    PropertyValue value;
+    if (!ConvertPropertyValue(type, raw, &value)) {
+        return Fail(node, "invalid Style value");
+    }
+    style->Set(property, std::move(value));
+    return true;
+}
+
+bool Loader::AddTrigger(const Node& node, Element& probe, Style* style){
+    const std::wstring property = AttributeValue(node, L"Property");
+    const std::wstring raw = AttributeValue(node, L"Value");
+    if (property.empty() || raw.empty()) {
+        return Fail(node, "Trigger requires Property and Value");
+    }
+    PropertyValueType type = PropertyValueType::String;
+    if (!PropertyTypeFor(probe, property, &type)) {
+        return Fail(node, "unknown Trigger property");
+    }
+    PropertyTrigger trigger;
+    trigger.property = property;
+    if (!ConvertPropertyValue(type, raw, &trigger.value)) {
+        return Fail(node, "invalid Trigger value");
+    }
+    if (node.children.empty()) {
+        return Fail(node, "Trigger requires Setter elements");
+    }
+    for (const Node& child : node.children) {
+        if (LocalName(child.name) != L"Setter") {
+            return Fail(child, "Trigger expects Setter elements");
+        }
+        const std::wstring target = AttributeValue(child, L"Property");
+        const std::wstring target_raw = AttributeValue(child, L"Value");
+        PropertyValueType target_type = PropertyValueType::String;
+        if (target.empty() || !PropertyTypeFor(probe, target, &target_type)) {
+            return Fail(child, "unknown Trigger Setter property");
+        }
+        PropertyValue value;
+        if (!ConvertPropertyValue(target_type, target_raw, &value)) {
+            return Fail(child, "invalid Trigger Setter value");
+        }
+        trigger.setters.emplace_back(target, std::move(value));
+    }
+    style->AddTrigger(std::move(trigger));
+    return true;
+}
+
+Ref<Element> Loader::BuildElement(const Node& node){
+    ResourceScope* saved_scope = current_scope_;
+    Ref<Element> element = BuildElementInternal(node);
+    current_scope_ = saved_scope;
+    return element;
+}
+
+Ref<Element> Loader::BuildElementInternal(const Node& node){
+    const std::wstring local = LocalName(node.name);
+    if (local.find(L'.') != std::wstring::npos) {
+        Fail(node, "unsupported property element");
+        return {};
+    }
+    Ref<Element> element = CreateControl(node);
+    if (!element) {
+        return {};
+    }
+
+    const Node* resource_block = nullptr;
+    if (!FindResourceBlock(node, &resource_block)) {
+        return {};
+    }
+    ResourceScope* scope = current_scope_;
+    if (resource_block != nullptr) {
+        scope = CreateScope(*element, *resource_block, current_scope_);
+        current_scope_ = scope;
+    }
+    element_scopes_.emplace(element.Get(), scope);
+
+    const std::wstring key = AttributeValue(node, L"Key");
+    if (!key.empty()) {
+        element->SetKey(key);
+    }
+    const std::wstring name = AttributeValue(node, L"Name");
+    if (!name.empty()) {
+        if (names_.find(name) != names_.end()) {
+            Fail(node, "duplicate Name");
+            return {};
+        }
+        names_.emplace(name, element);
+    }
+
+    if (!ApplyProperties(*element, node, false)) {
+        return {};
+    }
+    const Attribute* tooltip = FindAttribute(node, L"ToolTip");
+    if (tooltip != nullptr) {
+        ToolTipService::SetToolTip(element.Get(), tooltip->value);
+    }
+    const Attribute* template_attribute = FindAttribute(node, L"Template");
+    if (template_attribute != nullptr) {
+        const std::wstring template_key = ResourceKey(template_attribute->value);
+        if (template_key.empty()) {
+            Fail(node, "Template requires a resource key");
+            return {};
+        }
+        direct_templates_.push_back(
+            DirectTemplate{element.Get(), &node, template_key, scope});
+    }
+    const Attribute* style_attribute = FindAttribute(node, L"Style");
+    if (style_attribute != nullptr) {
+        const std::wstring style_key = ResourceKey(style_attribute->value);
+        if (style_key.empty()) {
+            Fail(node, "Style requires a resource key");
+            return {};
+        }
+        direct_styles_.push_back(
+            DirectStyle{element.Get(), &node, style_key, scope});
+    }
+
+    if (local == L"ContextMenu") {
+        if (!BuildMenuItems(node, *element)) {
+            return {};
+        }
+    } else if (!AttachChildren(node, *element)) {
+        return {};
+    }
+
+    const std::wstring trimmed = Trim(node.text);
+    if (!trimmed.empty() && !ConsumesText(local)) {
+        Fail(node, "element does not accept text content");
+        return {};
+    }
+    locals_.push_back(LocalAttributes{element.Get(), &node});
+    return element;
+}
+
+bool Loader::ConsumesText(std::wstring_view tag) const noexcept{
+    return tag == L"Label" || tag == L"Button" || tag == L"CheckBox" ||
+           tag == L"RadioButton" || tag == L"ToggleButton" ||
+           tag == L"ToggleSwitch" || tag == L"TextBox" || tag == L"ToolTip" ||
+           tag == L"ContentPresenter";
+}
+
+bool Loader::AttachChildren(const Node& node, Element& element){
+    const std::wstring tag = LocalName(node.name);
+    if (tag == L"MenuBar") {
+        return BuildMenuBar(node, element);
+    }
+    std::vector<Ref<Element>> children;
+    for (const Node& child : node.children) {
+        const std::wstring local = LocalName(child.name);
+        if (EndsWith(local, L".Resources") || local == L"Resources") {
+            continue;
+        }
+        if (EndsWith(local, L".ColumnDefinitions") || EndsWith(local, L".RowDefinitions")) {
+            if (tag != L"Grid") {
+                return Fail(child, "grid definitions require a Grid");
+            }
+            if (!ApplyGridDefinitions(child, element, EndsWith(local, L".ColumnDefinitions"))) {
+                return false;
+            }
+            continue;
+        }
+        if (EndsWith(local, L".ContextMenu")) {
+            if (child.children.size() != 1) {
+                return Fail(child, "ContextMenu property expects one element");
+            }
+            Ref<Element> menu = BuildElement(child.children.front());
+            if (!menu) {
+                return false;
+            }
+            element.SetContextMenu(std::move(menu));
+            continue;
+        }
+        if (EndsWith(local, L".Content")) {
+            if (child.children.size() != 1) {
+                return Fail(child, "Content property expects one element");
+            }
+            Ref<Element> content = BuildElement(child.children.front());
+            if (!content) {
+                return false;
+            }
+            children.push_back(std::move(content));
+            continue;
+        }
+        if (local.find(L'.') != std::wstring::npos) {
+            return Fail(child, "unsupported property element");
+        }
+        Ref<Element> child_element = BuildElement(child);
+        if (!child_element) {
+            return false;
+        }
+        children.push_back(std::move(child_element));
+    }
+
+    if (tag == L"StackPanel") {
+        auto* panel = dynamic_cast<StackPanel*>(&element);
+        if (panel == nullptr) {
+            return Fail(node, "internal StackPanel mismatch");
+        }
+        for (Ref<Element>& child : children) {
+            panel->Add(std::move(child));
+        }
+        return true;
+    }
+    if (tag == L"Grid") {
         auto* grid = dynamic_cast<Grid*>(&element);
         if (grid == nullptr) {
             return Fail(node, "internal Grid mismatch");
         }
-        const std::wstring expected = columns ? L"ColumnDefinition" : L"RowDefinition";
-        const std::wstring attribute_name = columns ? L"Width" : L"Height";
-        for (const Node& track : node.children) {
-            if (LocalName(track.name) != expected) {
-                return Fail(track, "unexpected grid track element");
-            }
-            GridLength length = AutoLength();
-            if (const Attribute* attribute = FindAttribute(track, attribute_name);
-                attribute != nullptr && !ParseGridLength(attribute->value, &length)) {
-                return Fail(track, "invalid grid track size");
-            }
-            if (columns) {
-                grid->AddColumn(length);
-            } else {
-                grid->AddRow(length);
-            }
+        for (Ref<Element>& child : children) {
+            grid->Add(std::move(child));
         }
         return true;
     }
-
-    Ref<Element> CreateControl(const Node& node) {
-        const std::wstring tag = LocalName(node.name);
-        const std::wstring text = DefaultText(node);
-        if (tag == L"Grid") {
-            return Grid::Create();
+    if (tag == L"Canvas") {
+        auto* canvas = dynamic_cast<Canvas*>(&element);
+        if (canvas == nullptr) {
+            return Fail(node, "internal Canvas mismatch");
         }
-        if (tag == L"MenuBar") {
-            return MenuBar::Create();
-        }
-        if (tag == L"Canvas") {
-            return Canvas::Create();
-        }
-        if (tag == L"DockPanel") {
-            return DockPanel::Create();
-        }
-        if (tag == L"FlexPanel") {
-            return FlexPanel::Create();
-        }
-        if (tag == L"Border") {
-            return Border::Create();
-        }
-        if (tag == L"Button") {
-            return Button::Create(text);
-        }
-        if (tag == L"CheckBox") {
-            return CheckBox::Create(text);
-        }
-        if (tag == L"RadioButton") {
-            return RadioButton::Create(text);
-        }
-        if (tag == L"ToggleButton") {
-            return ToggleButton::Create(text);
-        }
-        if (tag == L"ToggleSwitch") {
-            return ToggleSwitch::Create(text);
-        }
-        if (tag == L"Label") {
-            return Label::Create(text);
-        }
-        if (tag == L"TextBox") {
-            return TextBox::Create(text);
-        }
-        if (tag == L"ToolTip") {
-            return ToolTip::Create(text);
-        }
-        if (tag == L"StackPanel") {
-            float spacing = 12.0f;
-            if (const Attribute* attribute = FindAttribute(node, L"Spacing");
-                attribute != nullptr && !ParseFloat(attribute->value, &spacing)) {
-                Fail(node, "invalid Spacing");
-                return {};
-            }
-            return StackPanel::Create(spacing);
-        }
-        if (tag == L"ProgressBar") {
-            float value = 0.0f;
-            if (const Attribute* attribute = FindAttribute(node, L"Value");
-                attribute != nullptr && !ParseFloat(attribute->value, &value)) {
-                Fail(node, "invalid ProgressBar Value");
-                return {};
-            }
-            return ProgressBar::Create(value);
-        }
-        if (tag == L"Slider") {
-            double value = 0.0;
-            double minimum = 0.0;
-            double maximum = 1.0;
-            if (const Attribute* attribute = FindAttribute(node, L"Value");
-                attribute != nullptr && !ParseDouble(attribute->value, &value)) {
-                Fail(node, "invalid Slider Value");
-                return {};
-            }
-            if (const Attribute* attribute = FindAttribute(node, L"Minimum");
-                attribute != nullptr && !ParseDouble(attribute->value, &minimum)) {
-                Fail(node, "invalid Slider Minimum");
-                return {};
-            }
-            if (const Attribute* attribute = FindAttribute(node, L"Maximum");
-                attribute != nullptr && !ParseDouble(attribute->value, &maximum)) {
-                Fail(node, "invalid Slider Maximum");
-                return {};
-            }
-            return Slider::Create(value, minimum, maximum);
-        }
-        if (tag == L"ScrollViewer") {
-            return ScrollViewer::Create();
-        }
-        if (tag == L"Flyout") {
-            return Flyout::Create();
-        }
-        if (tag == L"ContextMenu") {
-            return ContextMenu::Create();
-        }
-        if (tag == L"ContentPresenter") {
-            return ContentPresenter::Create();
-        }
-        if (tag == L"Image") {
-            return Image::Create();
-        }
-        Fail(node, "unknown element");
-        return {};
-    }
-
-    std::wstring DefaultText(const Node& node) const {
-        if (const Attribute* attribute = FindAttribute(node, L"Text"); attribute != nullptr) {
-            return attribute->value;
-        }
-        if (const Attribute* attribute = FindAttribute(node, L"Label"); attribute != nullptr) {
-            return attribute->value;
-        }
-        return Trim(node.text);
-    }
-
-    bool ApplyProperties(Element& element, const Node& node, bool local_only) {
-        const std::wstring tag = LocalName(node.name);
-        for (const Attribute& attribute : node.attributes) {
-            const std::wstring local = LocalName(attribute.name);
-            if (attribute.name == L"xmlns" || StartsWith(attribute.name, L"xmlns:")) {
-                continue;
-            }
-            if (IsStructuralAttribute(local) || local == L"Style" || local == L"Template" ||
-                local == L"ToolTip") {
-                continue;
-            }
-            if (local_only && (local == L"Click" || local == L"Submit" ||
-                               local == L"CheckedChanged" || local == L"ValueChanged")) {
-                continue;
-            }
-            if (!ApplyAttribute(element, node, tag, local, attribute.value, local_only)) {
-                return false;
-            }
+        for (Ref<Element>& child : children) {
+            canvas->Add(std::move(child));
         }
         return true;
     }
+    if (tag == L"DockPanel") {
+        auto* panel = dynamic_cast<DockPanel*>(&element);
+        if (panel == nullptr) {
+            return Fail(node, "internal DockPanel mismatch");
+        }
+        for (Ref<Element>& child : children) {
+            panel->Add(std::move(child));
+        }
+        return true;
+    }
+    if (tag == L"FlexPanel") {
+        auto* flex = dynamic_cast<FlexPanel*>(&element);
+        if (flex == nullptr) {
+            return Fail(node, "internal FlexPanel mismatch");
+        }
+        for (Ref<Element>& child : children) {
+            flex->Add(std::move(child));
+        }
+        return true;
+    }
+    if (children.empty()) {
+        return true;
+    }
+    if (tag == L"Border") {
+        if (children.size() != 1) {
+            return Fail(node, "Border accepts one child");
+        }
+        static_cast<Border*>(&element)->SetChild(std::move(children.front()));
+        return true;
+    }
+    if (tag == L"ScrollViewer") {
+        if (children.size() != 1) {
+            return Fail(node, "ScrollViewer accepts one child");
+        }
+        static_cast<ScrollViewer*>(&element)->SetChild(std::move(children.front()));
+        return true;
+    }
+    if (tag == L"Flyout") {
+        if (children.size() != 1) {
+            return Fail(node, "Flyout accepts one child");
+        }
+        static_cast<Flyout*>(&element)->SetContent(std::move(children.front()));
+        return true;
+    }
+    return Fail(node, "element does not accept child elements");
+}
 
-    bool ApplyAttribute(
-        Element& element,
-        const Node& node,
-        std::wstring_view tag,
-        std::wstring_view name,
-        std::wstring_view raw,
-        bool local_only) {
-        if (name == L"xmlns" || StartsWith(name, L"xmlns")) {
-            return true;
+bool Loader::ApplyGridDefinitions(const Node& node, Element& element, bool columns){
+    auto* grid = dynamic_cast<Grid*>(&element);
+    if (grid == nullptr) {
+        return Fail(node, "internal Grid mismatch");
+    }
+    const std::wstring expected = columns ? L"ColumnDefinition" : L"RowDefinition";
+    const std::wstring attribute_name = columns ? L"Width" : L"Height";
+    for (const Node& track : node.children) {
+        if (LocalName(track.name) != expected) {
+            return Fail(track, "unexpected grid track element");
         }
-        if (local_only && (name == L"Click" || name == L"Submit" ||
-                           name == L"CheckedChanged" || name == L"ValueChanged")) {
-            return true;
+        GridLength length = AutoLength();
+        if (const Attribute* attribute = FindAttribute(track, attribute_name);
+            attribute != nullptr && !ParseGridLength(attribute->value, &length)) {
+            return Fail(track, "invalid grid track size");
         }
-        if (name == L"Click" || name == L"Submit" || name == L"CheckedChanged" ||
-            name == L"ValueChanged") {
-            return BindEvent(element, node, tag, name, raw);
+        if (columns) {
+            grid->AddColumn(length);
+        } else {
+            grid->AddRow(length);
         }
-        if (ReadOnlyTextProperty(tag, name)) {
-            return true;
+    }
+    return true;
+}
+
+Ref<Element> Loader::CreateControl(const Node& node){
+    const std::wstring tag = LocalName(node.name);
+    const std::wstring text = DefaultText(node);
+    if (tag == L"Grid") {
+        return Grid::Create();
+    }
+    if (tag == L"MenuBar") {
+        return MenuBar::Create();
+    }
+    if (tag == L"Canvas") {
+        return Canvas::Create();
+    }
+    if (tag == L"DockPanel") {
+        return DockPanel::Create();
+    }
+    if (tag == L"FlexPanel") {
+        return FlexPanel::Create();
+    }
+    if (tag == L"Border") {
+        return Border::Create();
+    }
+    if (tag == L"Button") {
+        return Button::Create(text);
+    }
+    if (tag == L"CheckBox") {
+        return CheckBox::Create(text);
+    }
+    if (tag == L"RadioButton") {
+        return RadioButton::Create(text);
+    }
+    if (tag == L"ToggleButton") {
+        return ToggleButton::Create(text);
+    }
+    if (tag == L"ToggleSwitch") {
+        return ToggleSwitch::Create(text);
+    }
+    if (tag == L"Label") {
+        return Label::Create(text);
+    }
+    if (tag == L"TextBox") {
+        return TextBox::Create(text);
+    }
+    if (tag == L"ToolTip") {
+        return ToolTip::Create(text);
+    }
+    if (tag == L"StackPanel") {
+        float spacing = 12.0f;
+        if (const Attribute* attribute = FindAttribute(node, L"Spacing");
+            attribute != nullptr && !ParseFloat(attribute->value, &spacing)) {
+            Fail(node, "invalid Spacing");
+            return {};
         }
-        std::wstring theme_key;
-        if (ThemeResourceKey(raw, &theme_key)) {
-            PropertyValueType type = PropertyValueType::String;
-            if (!PropertyTypeFor(element, name, &type)) {
-                return Fail(node, "unknown property");
-            }
-            // The binding resolves in-scope values now and waits for the theme
-            // refresh when the key is declared later in the same load.
-            if (!element.BindThemeResource(std::wstring(name), std::move(theme_key))) {
-                return Fail(node, "ThemeResource value does not match the property");
-            }
-            return true;
+        return StackPanel::Create(spacing);
+    }
+    if (tag == L"ProgressBar") {
+        float value = 0.0f;
+        if (const Attribute* attribute = FindAttribute(node, L"Value");
+            attribute != nullptr && !ParseFloat(attribute->value, &value)) {
+            Fail(node, "invalid ProgressBar Value");
+            return {};
         }
-        if (name == L"Dock") {
-            const std::wstring value = Trim(raw);
-            int side = 0;
-            if (value == L"Left") {
-                side = 0;
-            } else if (value == L"Top") {
-                side = 1;
-            } else if (value == L"Right") {
-                side = 2;
-            } else if (value == L"Bottom") {
-                side = 3;
-            } else {
-                return Fail(node, "invalid Dock value");
-            }
-            if (!element.SetAttachedProperty(DockProperty(), PropertyValue(side))) {
-                return Fail(node, "Dock rejected the value");
-            }
-            return true;
+        return ProgressBar::Create(value);
+    }
+    if (tag == L"Slider") {
+        double value = 0.0;
+        double minimum = 0.0;
+        double maximum = 1.0;
+        if (const Attribute* attribute = FindAttribute(node, L"Value");
+            attribute != nullptr && !ParseDouble(attribute->value, &value)) {
+            Fail(node, "invalid Slider Value");
+            return {};
         }
-        if (name == L"Direction" && tag == L"FlexPanel") {
-            const std::wstring value = Trim(raw);
-            int direction = 0;
-            if (value == L"Row") {
-                direction = 0;
-            } else if (value == L"Column") {
-                direction = 1;
-            } else if (!ParseInt(raw, &direction)) {
-                return Fail(node, "invalid Direction value");
-            }
-            if (!element.SetProperty(L"Direction", PropertyValue(direction))) {
-                return Fail(node, "FlexPanel rejected Direction");
-            }
-            return true;
+        if (const Attribute* attribute = FindAttribute(node, L"Minimum");
+            attribute != nullptr && !ParseDouble(attribute->value, &minimum)) {
+            Fail(node, "invalid Slider Minimum");
+            return {};
         }
-        if (IsAttachedPropertyName(name)) {
-            const AttachedPropertyMetadata* metadata = FindAttachedProperty(name);
-            PropertyValue attached;
-            if (!ConvertPropertyValue(metadata->type, raw, &attached)) {
-                return Fail(node, "invalid attached property value");
-            }
-            if (!element.SetAttachedProperty(*metadata, attached)) {
-                return Fail(node, "attached property rejected the value");
-            }
-            return true;
+        if (const Attribute* attribute = FindAttribute(node, L"Maximum");
+            attribute != nullptr && !ParseDouble(attribute->value, &maximum)) {
+            Fail(node, "invalid Slider Maximum");
+            return {};
         }
-        if (name == L"Padding" && tag == L"Border") {
-            Thickness padding;
-            if (!ParseThickness(raw, &padding)) {
-                return Fail(node, "invalid Padding");
-            }
-            static_cast<Border*>(&element)->SetPadding(padding);
-            return true;
+        return Slider::Create(value, minimum, maximum);
+    }
+    if (tag == L"ScrollViewer") {
+        return ScrollViewer::Create();
+    }
+    if (tag == L"Flyout") {
+        return Flyout::Create();
+    }
+    if (tag == L"ContextMenu") {
+        return ContextMenu::Create();
+    }
+    if (tag == L"ContentPresenter") {
+        return ContentPresenter::Create();
+    }
+    if (tag == L"Image") {
+        return Image::Create();
+    }
+    Fail(node, "unknown element");
+    return {};
+}
+
+std::wstring Loader::DefaultText(const Node& node) const{
+    if (const Attribute* attribute = FindAttribute(node, L"Text"); attribute != nullptr) {
+        return attribute->value;
+    }
+    if (const Attribute* attribute = FindAttribute(node, L"Label"); attribute != nullptr) {
+        return attribute->value;
+    }
+    return Trim(node.text);
+}
+
+bool Loader::ApplyProperties(Element& element, const Node& node, bool local_only){
+    const std::wstring tag = LocalName(node.name);
+    for (const Attribute& attribute : node.attributes) {
+        const std::wstring local = LocalName(attribute.name);
+        if (attribute.name == L"xmlns" || StartsWith(attribute.name, L"xmlns:")) {
+            continue;
         }
-        if (name == L"Source" && tag == L"Image") {
-            Result<std::string> utf8 = Utf16ToUtf8(ToUtf16(raw));
-            if (!utf8.ok()) {
-                return Fail(node, "invalid image path");
-            }
-            if (!static_cast<Image*>(&element)->LoadFromFile(utf8.value())) {
-                return Fail(node, "image failed to load");
-            }
-            return true;
+        if (IsStructuralAttribute(local) || local == L"Style" || local == L"Template" ||
+            local == L"ToolTip") {
+            continue;
         }
-        if (name == L"Stretch" && tag == L"Image") {
-            const std::wstring value = Trim(raw);
-            ImageStretch stretch = ImageStretch::Uniform;
-            if (value == L"None") {
-                stretch = ImageStretch::None;
-            } else if (value == L"Fill") {
-                stretch = ImageStretch::Fill;
-            } else if (value == L"Uniform") {
-                stretch = ImageStretch::Uniform;
-            } else if (value == L"UniformToFill") {
-                stretch = ImageStretch::UniformToFill;
-            } else {
-                return Fail(node, "invalid Stretch");
-            }
-            static_cast<Image*>(&element)->SetStretch(stretch);
-            return true;
+        if (local_only && (local == L"Click" || local == L"Submit" ||
+                           local == L"CheckedChanged" || local == L"ValueChanged")) {
+            continue;
         }
-        if (name == L"Orientation" && tag == L"StackPanel") {
-            const std::wstring value = Trim(raw);
-            if (value == L"Vertical") {
-                static_cast<StackPanel*>(&element)->SetOrientation(Orientation::Vertical);
-                return true;
-            }
-            if (value == L"Horizontal") {
-                static_cast<StackPanel*>(&element)->SetOrientation(Orientation::Horizontal);
-                return true;
-            }
-            return Fail(node, "invalid Orientation");
+        if (!ApplyAttribute(element, node, tag, local, attribute.value, local_only)) {
+            return false;
         }
+    }
+    return true;
+}
+
+bool Loader::ApplyAttribute(
+    Element& element,
+    const Node& node,
+    std::wstring_view tag,
+    std::wstring_view name,
+    std::wstring_view raw,
+    bool local_only){
+    if (name == L"xmlns" || StartsWith(name, L"xmlns")) {
+        return true;
+    }
+    if (local_only && (name == L"Click" || name == L"Submit" ||
+                       name == L"CheckedChanged" || name == L"ValueChanged")) {
+        return true;
+    }
+    if (name == L"Click" || name == L"Submit" || name == L"CheckedChanged" ||
+        name == L"ValueChanged") {
+        return BindEvent(element, node, tag, name, raw);
+    }
+    if (ReadOnlyTextProperty(tag, name)) {
+        return true;
+    }
+    std::wstring theme_key;
+    if (ThemeResourceKey(raw, &theme_key)) {
         PropertyValueType type = PropertyValueType::String;
         if (!PropertyTypeFor(element, name, &type)) {
             return Fail(node, "unknown property");
         }
-        PropertyValue value;
-        if (!ConvertPropertyValue(type, raw, &value)) {
-            return Fail(node, "invalid property value");
-        }
-        if (!element.SetProperty(name, value)) {
-            return Fail(node, "property rejected the value");
+        // The binding resolves in-scope values now and waits for the theme
+        // refresh when the key is declared later in the same load.
+        if (!element.BindThemeResource(std::wstring(name), std::move(theme_key))) {
+            return Fail(node, "ThemeResource value does not match the property");
         }
         return true;
     }
+    if (name == L"Dock") {
+        const std::wstring value = Trim(raw);
+        int side = 0;
+        if (value == L"Left") {
+            side = 0;
+        } else if (value == L"Top") {
+            side = 1;
+        } else if (value == L"Right") {
+            side = 2;
+        } else if (value == L"Bottom") {
+            side = 3;
+        } else {
+            return Fail(node, "invalid Dock value");
+        }
+        if (!element.SetAttachedProperty(DockProperty(), PropertyValue(side))) {
+            return Fail(node, "Dock rejected the value");
+        }
+        return true;
+    }
+    if (name == L"Direction" && tag == L"FlexPanel") {
+        const std::wstring value = Trim(raw);
+        int direction = 0;
+        if (value == L"Row") {
+            direction = 0;
+        } else if (value == L"Column") {
+            direction = 1;
+        } else if (!ParseInt(raw, &direction)) {
+            return Fail(node, "invalid Direction value");
+        }
+        if (!element.SetProperty(L"Direction", PropertyValue(direction))) {
+            return Fail(node, "FlexPanel rejected Direction");
+        }
+        return true;
+    }
+    if (IsAttachedPropertyName(name)) {
+        const AttachedPropertyMetadata* metadata = FindAttachedProperty(name);
+        PropertyValue attached;
+        if (!ConvertPropertyValue(metadata->type, raw, &attached)) {
+            return Fail(node, "invalid attached property value");
+        }
+        if (!element.SetAttachedProperty(*metadata, attached)) {
+            return Fail(node, "attached property rejected the value");
+        }
+        return true;
+    }
+    if (name == L"Padding" && tag == L"Border") {
+        Thickness padding;
+        if (!ParseThickness(raw, &padding)) {
+            return Fail(node, "invalid Padding");
+        }
+        static_cast<Border*>(&element)->SetPadding(padding);
+        return true;
+    }
+    if (name == L"Source" && tag == L"Image") {
+        Result<std::string> utf8 = Utf16ToUtf8(ToUtf16(raw));
+        if (!utf8.ok()) {
+            return Fail(node, "invalid image path");
+        }
+        if (!static_cast<Image*>(&element)->LoadFromFile(utf8.value())) {
+            return Fail(node, "image failed to load");
+        }
+        return true;
+    }
+    if (name == L"Stretch" && tag == L"Image") {
+        const std::wstring value = Trim(raw);
+        ImageStretch stretch = ImageStretch::Uniform;
+        if (value == L"None") {
+            stretch = ImageStretch::None;
+        } else if (value == L"Fill") {
+            stretch = ImageStretch::Fill;
+        } else if (value == L"Uniform") {
+            stretch = ImageStretch::Uniform;
+        } else if (value == L"UniformToFill") {
+            stretch = ImageStretch::UniformToFill;
+        } else {
+            return Fail(node, "invalid Stretch");
+        }
+        static_cast<Image*>(&element)->SetStretch(stretch);
+        return true;
+    }
+    if (name == L"Orientation" && tag == L"StackPanel") {
+        const std::wstring value = Trim(raw);
+        if (value == L"Vertical") {
+            static_cast<StackPanel*>(&element)->SetOrientation(Orientation::Vertical);
+            return true;
+        }
+        if (value == L"Horizontal") {
+            static_cast<StackPanel*>(&element)->SetOrientation(Orientation::Horizontal);
+            return true;
+        }
+        return Fail(node, "invalid Orientation");
+    }
+    PropertyValueType type = PropertyValueType::String;
+    if (!PropertyTypeFor(element, name, &type)) {
+        return Fail(node, "unknown property");
+    }
+    PropertyValue value;
+    if (!ConvertPropertyValue(type, raw, &value)) {
+        return Fail(node, "invalid property value");
+    }
+    if (!element.SetProperty(name, value)) {
+        return Fail(node, "property rejected the value");
+    }
+    return true;
+}
 
-    bool BindEvent(
-        Element& element,
-        const Node& node,
-        std::wstring_view tag,
-        std::wstring_view name,
-        std::wstring_view raw) {
-        if (!context_.resolve_event) {
-            return Fail(node, "event attribute requires a handler resolver");
-        }
-        EventHandler handler = context_.resolve_event(std::wstring(raw));
-        if (!handler) {
-            return Fail(node, "event handler was not found");
-        }
-        Element* sender = &element;
-        const std::wstring event_name(name);
-        const std::wstring handler_name(raw);
-        if (name == L"Click" && tag == L"Button") {
-            static_cast<Button*>(&element)->SetOnClick([handler, sender, event_name, handler_name] {
+bool Loader::BindEvent(
+    Element& element,
+    const Node& node,
+    std::wstring_view tag,
+    std::wstring_view name,
+    std::wstring_view raw){
+    if (!context_.resolve_event) {
+        return Fail(node, "event attribute requires a handler resolver");
+    }
+    EventHandler handler = context_.resolve_event(std::wstring(raw));
+    if (!handler) {
+        return Fail(node, "event handler was not found");
+    }
+    Element* sender = &element;
+    const std::wstring event_name(name);
+    const std::wstring handler_name(raw);
+    if (name == L"Click" && tag == L"Button") {
+        static_cast<Button*>(&element)->SetOnClick([handler, sender, event_name, handler_name] {
+            EventArgs args;
+            args.event = event_name;
+            args.handler = handler_name;
+            args.sender = sender;
+            handler(args);
+        });
+        return true;
+    }
+    if (name == L"Submit" && tag == L"TextBox") {
+        static_cast<TextBox*>(&element)->SetOnSubmit(
+            [handler, sender, event_name, handler_name] {
                 EventArgs args;
                 args.event = event_name;
                 args.handler = handler_name;
                 args.sender = sender;
                 handler(args);
             });
-            return true;
+        return true;
+    }
+    if (name == L"CheckedChanged" &&
+        (tag == L"CheckBox" || tag == L"RadioButton" || tag == L"ToggleButton" ||
+         tag == L"ToggleSwitch")) {
+        auto bind = [handler, sender, event_name, handler_name](bool checked) {
+            EventArgs args;
+            args.event = event_name;
+            args.handler = handler_name;
+            args.sender = sender;
+            args.boolean = checked;
+            handler(args);
+        };
+        if (tag == L"CheckBox") {
+            static_cast<CheckBox*>(&element)->SetOnCheckedChanged(std::move(bind));
+        } else if (tag == L"RadioButton") {
+            static_cast<RadioButton*>(&element)->SetOnCheckedChanged(std::move(bind));
+        } else if (tag == L"ToggleButton") {
+            static_cast<ToggleButton*>(&element)->SetOnCheckedChanged(std::move(bind));
+        } else {
+            static_cast<ToggleSwitch*>(&element)->SetOnCheckedChanged(std::move(bind));
         }
-        if (name == L"Submit" && tag == L"TextBox") {
-            static_cast<TextBox*>(&element)->SetOnSubmit(
-                [handler, sender, event_name, handler_name] {
-                    EventArgs args;
-                    args.event = event_name;
-                    args.handler = handler_name;
-                    args.sender = sender;
-                    handler(args);
-                });
-            return true;
-        }
-        if (name == L"CheckedChanged" &&
-            (tag == L"CheckBox" || tag == L"RadioButton" || tag == L"ToggleButton" ||
-             tag == L"ToggleSwitch")) {
-            auto bind = [handler, sender, event_name, handler_name](bool checked) {
+        return true;
+    }
+    if (name == L"ValueChanged" && tag == L"Slider") {
+        static_cast<Slider*>(&element)->SetOnValueChanged(
+            [handler, sender, event_name, handler_name](double value) {
                 EventArgs args;
                 args.event = event_name;
                 args.handler = handler_name;
                 args.sender = sender;
-                args.boolean = checked;
+                args.number = value;
                 handler(args);
-            };
-            if (tag == L"CheckBox") {
-                static_cast<CheckBox*>(&element)->SetOnCheckedChanged(std::move(bind));
-            } else if (tag == L"RadioButton") {
-                static_cast<RadioButton*>(&element)->SetOnCheckedChanged(std::move(bind));
-            } else if (tag == L"ToggleButton") {
-                static_cast<ToggleButton*>(&element)->SetOnCheckedChanged(std::move(bind));
-            } else {
-                static_cast<ToggleSwitch*>(&element)->SetOnCheckedChanged(std::move(bind));
+            });
+        return true;
+    }
+    return Fail(node, "event is not supported by this element");
+}
+
+void Loader::ApplyStyles(Element& element){
+    std::vector<ResourceScope*> chain;
+    for (ResourceScope* scope = ScopeFor(element); scope != nullptr;
+         scope = scope->parent) {
+        chain.push_back(scope);
+    }
+    for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
+        const auto& styles = (*it)->styles->Styles();
+        for (const Ref<Style>& style : styles) {
+            if (style) {
+                style->Apply(element);
             }
-            return true;
         }
-        if (name == L"ValueChanged" && tag == L"Slider") {
-            static_cast<Slider*>(&element)->SetOnValueChanged(
-                [handler, sender, event_name, handler_name](double value) {
+    }
+
+    std::vector<Element*> children;
+    element.CollectChildren(children);
+    for (Element* child : children) {
+        if (child != nullptr) {
+            ApplyStyles(*child);
+        }
+    }
+}
+
+ResourceScope* Loader::ScopeFor(Element& element) const noexcept{
+    const auto found = element_scopes_.find(&element);
+    return found == element_scopes_.end() ? nullptr : found->second;
+}
+
+bool Loader::BuildMenuItems(const Node& node, Element& element){
+    auto* menu = dynamic_cast<ContextMenu*>(&element);
+    if (menu == nullptr) {
+        return Fail(node, "internal ContextMenu mismatch");
+    }
+    for (const Node& child : node.children) {
+        const std::wstring local = LocalName(child.name);
+        if (EndsWith(local, L".Items")) {
+            for (const Node& item : child.children) {
+                if (!AddMenuItem(item, menu)) {
+                    return false;
+                }
+            }
+            continue;
+        }
+        if (!AddMenuItem(child, menu)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool Loader::BuildMenuBar(const Node& node, Element& element){
+    auto* bar = dynamic_cast<MenuBar*>(&element);
+    if (bar == nullptr) {
+        return Fail(node, "internal MenuBar mismatch");
+    }
+    for (const Node& menu_node : node.children) {
+        if (LocalName(menu_node.name) != L"Menu") {
+            return Fail(menu_node, "MenuBar expects Menu elements");
+        }
+        const std::wstring title = AttributeValue(menu_node, L"Title");
+        if (title.empty()) {
+            return Fail(menu_node, "Menu requires Title");
+        }
+        std::vector<MenuCommand> commands;
+        for (const Node& item_node : menu_node.children) {
+            if (LocalName(item_node.name) != L"Item") {
+                return Fail(item_node, "Menu expects Item elements");
+            }
+            MenuCommand command;
+            command.text = Trim(item_node.text);
+            if (const Attribute* attribute = FindAttribute(item_node, L"Text");
+                attribute != nullptr) {
+                command.text = attribute->value;
+            }
+            if (command.text.empty()) {
+                return Fail(item_node, "Menu Item requires Text");
+            }
+            if (const Attribute* attribute = FindAttribute(item_node, L"Click");
+                attribute != nullptr) {
+                if (!context_.resolve_event) {
+                    return Fail(item_node, "Click requires a handler resolver");
+                }
+                EventHandler resolved = context_.resolve_event(attribute->value);
+                if (!resolved) {
+                    return Fail(item_node, "event handler was not found");
+                }
+                const std::wstring handler_name(attribute->value);
+                command.handler = [resolved, handler_name, bar] {
                     EventArgs args;
-                    args.event = event_name;
+                    args.event = L"Click";
                     args.handler = handler_name;
-                    args.sender = sender;
-                    args.number = value;
-                    handler(args);
-                });
-            return true;
+                    args.sender = bar;
+                    resolved(args);
+                };
+            }
+            commands.push_back(std::move(command));
         }
-        return Fail(node, "event is not supported by this element");
+        bar->AddMenu(title, std::move(commands));
     }
+    return true;
+}
 
-    void ApplyStyles(Element& element) {
-        std::vector<ResourceScope*> chain;
-        for (ResourceScope* scope = ScopeFor(element); scope != nullptr;
-             scope = scope->parent) {
-            chain.push_back(scope);
-        }
-        for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
-            const auto& styles = (*it)->styles->Styles();
-            for (const Ref<Style>& style : styles) {
-                if (style) {
-                    style->Apply(element);
-                }
-            }
-        }
-
-        std::vector<Element*> children;
-        element.CollectChildren(children);
-        for (Element* child : children) {
-            if (child != nullptr) {
-                ApplyStyles(*child);
-            }
-        }
+bool Loader::AddMenuItem(const Node& node, ContextMenu* menu){        if (LocalName(node.name) != L"Item") {
+        return Fail(node, "ContextMenu expects Item elements");
     }
-
-    ResourceScope* ScopeFor(Element& element) const noexcept {
-        const auto found = element_scopes_.find(&element);
-        return found == element_scopes_.end() ? nullptr : found->second;
+    std::wstring text = Trim(node.text);
+    if (const Attribute* attribute = FindAttribute(node, L"Text"); attribute != nullptr) {
+        text = attribute->value;
     }
-
-    bool BuildMenuItems(const Node& node, Element& element) {
-        auto* menu = dynamic_cast<ContextMenu*>(&element);
-        if (menu == nullptr) {
-            return Fail(node, "internal ContextMenu mismatch");
-        }
-        for (const Node& child : node.children) {
-            const std::wstring local = LocalName(child.name);
-            if (EndsWith(local, L".Items")) {
-                for (const Node& item : child.children) {
-                    if (!AddMenuItem(item, menu)) {
-                        return false;
-                    }
-                }
-                continue;
-            }
-            if (!AddMenuItem(child, menu)) {
-                return false;
-            }
-        }
-        return true;
+    if (text.empty()) {
+        return Fail(node, "ContextMenu Item requires Text");
     }
-
-    // <MenuBar><Menu Title="File"><Item Text="New" Click="OnNew"/></Menu></MenuBar>
-    bool BuildMenuBar(const Node& node, Element& element) {
-        auto* bar = dynamic_cast<MenuBar*>(&element);
-        if (bar == nullptr) {
-            return Fail(node, "internal MenuBar mismatch");
+    std::function<void()> handler;
+    if (const Attribute* attribute = FindAttribute(node, L"Click"); attribute != nullptr) {
+        if (!context_.resolve_event) {
+            return Fail(node, "Click requires a handler resolver");
         }
-        for (const Node& menu_node : node.children) {
-            if (LocalName(menu_node.name) != L"Menu") {
-                return Fail(menu_node, "MenuBar expects Menu elements");
-            }
-            const std::wstring title = AttributeValue(menu_node, L"Title");
-            if (title.empty()) {
-                return Fail(menu_node, "Menu requires Title");
-            }
-            std::vector<MenuCommand> commands;
-            for (const Node& item_node : menu_node.children) {
-                if (LocalName(item_node.name) != L"Item") {
-                    return Fail(item_node, "Menu expects Item elements");
-                }
-                MenuCommand command;
-                command.text = Trim(item_node.text);
-                if (const Attribute* attribute = FindAttribute(item_node, L"Text");
-                    attribute != nullptr) {
-                    command.text = attribute->value;
-                }
-                if (command.text.empty()) {
-                    return Fail(item_node, "Menu Item requires Text");
-                }
-                if (const Attribute* attribute = FindAttribute(item_node, L"Click");
-                    attribute != nullptr) {
-                    if (!context_.resolve_event) {
-                        return Fail(item_node, "Click requires a handler resolver");
-                    }
-                    EventHandler resolved = context_.resolve_event(attribute->value);
-                    if (!resolved) {
-                        return Fail(item_node, "event handler was not found");
-                    }
-                    const std::wstring handler_name(attribute->value);
-                    command.handler = [resolved, handler_name, bar] {
-                        EventArgs args;
-                        args.event = L"Click";
-                        args.handler = handler_name;
-                        args.sender = bar;
-                        resolved(args);
-                    };
-                }
-                commands.push_back(std::move(command));
-            }
-            bar->AddMenu(title, std::move(commands));
+        EventHandler resolved = context_.resolve_event(attribute->value);
+        if (!resolved) {
+            return Fail(node, "event handler was not found");
         }
-        return true;
+        Element* sender = menu;
+        const std::wstring handler_name(attribute->value);
+        handler = [resolved, sender, handler_name] {
+            EventArgs args;
+            args.event = L"Click";
+            args.handler = handler_name;
+            args.sender = sender;
+            resolved(args);
+        };
     }
+    menu->AddItem(std::move(text), std::move(handler));
+    return true;
+}
 
-    bool AddMenuItem(const Node& node, ContextMenu* menu) {        if (LocalName(node.name) != L"Item") {
-            return Fail(node, "ContextMenu expects Item elements");
-        }
-        std::wstring text = Trim(node.text);
-        if (const Attribute* attribute = FindAttribute(node, L"Text"); attribute != nullptr) {
-            text = attribute->value;
-        }
-        if (text.empty()) {
-            return Fail(node, "ContextMenu Item requires Text");
-        }
-        std::function<void()> handler;
-        if (const Attribute* attribute = FindAttribute(node, L"Click"); attribute != nullptr) {
-            if (!context_.resolve_event) {
-                return Fail(node, "Click requires a handler resolver");
-            }
-            EventHandler resolved = context_.resolve_event(attribute->value);
-            if (!resolved) {
-                return Fail(node, "event handler was not found");
-            }
-            Element* sender = menu;
-            const std::wstring handler_name(attribute->value);
-            handler = [resolved, sender, handler_name] {
-                EventArgs args;
-                args.event = L"Click";
-                args.handler = handler_name;
-                args.sender = sender;
-                resolved(args);
-            };
-        }
-        menu->AddItem(std::move(text), std::move(handler));
-        return true;
-    }
-
-    const LoadContext& context_;
-    const Node& root_;
-    std::deque<ResourceScope> scopes_;
-    ResourceScope* current_scope_ = nullptr;
-    std::unordered_map<Element*, ResourceScope*> element_scopes_;
-    std::unordered_map<std::wstring, Ref<Element>> probes_;
-    std::vector<LocalAttributes> locals_;
-    std::vector<DirectTemplate> direct_templates_;
-    std::vector<DirectStyle> direct_styles_;
-    std::unordered_map<std::wstring, Ref<Element>> names_;
-    Error error_{};
-};
-
-}  // namespace
+}  // namespace detail
 }  // namespace xaml
 
 Result<xaml::LoadResult> xaml::Load(
@@ -1469,7 +1416,7 @@ Result<xaml::LoadResult> xaml::Load(
     if (!parsed.ok()) {
         return Result<LoadResult>::Fail(parsed.error());
     }
-    Loader loader(context, parsed.value());
+    detail::Loader loader(context, parsed.value());
     return loader.Load();
 }
 
