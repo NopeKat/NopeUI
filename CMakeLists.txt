@@ -122,6 +122,8 @@ add_library(nopeui_controls STATIC
     src/controls/slider.cpp
     src/controls/stack_panel.cpp
     src/controls/text_box.cpp
+    src/controls/text_box_edit.cpp
+    src/controls/text_box_render.cpp
     src/controls/toggle_button.cpp
     src/controls/toggle_switch.cpp
     src/controls/tooltip.cpp
