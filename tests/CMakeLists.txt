@@ -1,8 +1,16 @@
+# Every test carries a timeout so a hung case fails instead of stalling the run.
+set(NOPEUI_TEST_TIMEOUT 30)
+
+function(nopeui_add_test test_name)
+    add_test(NAME "${test_name}" COMMAND ${ARGN})
+    set_tests_properties("${test_name}" PROPERTIES TIMEOUT ${NOPEUI_TEST_TIMEOUT})
+endfunction()
+
 function(add_nopeui_base_test test_name source_file)
     set(target "nopeui_base_${test_name}")
     add_executable(${target} ${source_file})
     target_link_libraries(${target} PRIVATE nopeui_base)
-    add_test(NAME "nopeui_base.${test_name}" COMMAND ${target})
+    nopeui_add_test("nopeui_base.${test_name}" ${target})
 endfunction()
 
 add_nopeui_base_test(event_test base/event_test.cpp)
@@ -15,72 +23,75 @@ add_nopeui_base_test(diagnostic_test base/diagnostic_test.cpp)
 
 add_executable(nopeui_theme_theme_test theme/theme_test.cpp)
 target_link_libraries(nopeui_theme_theme_test PRIVATE nopeui_theme)
-add_test(NAME nopeui_theme.theme_test COMMAND nopeui_theme_theme_test)
+nopeui_add_test(nopeui_theme.theme_test nopeui_theme_theme_test)
 
 add_executable(nopeui_platform_window_test platform/window_test.cpp)
 target_link_libraries(nopeui_platform_window_test PRIVATE nopeui_platform)
-add_test(NAME nopeui_platform.window_test COMMAND nopeui_platform_window_test)
+nopeui_add_test(nopeui_platform.window_test nopeui_platform_window_test)
 
 add_executable(nopeui_platform_window_async_test platform/window_async_test.cpp)
 target_link_libraries(nopeui_platform_window_async_test PRIVATE nopeui_platform)
-add_test(NAME nopeui_platform.window_async_test COMMAND nopeui_platform_window_async_test)
+nopeui_add_test(nopeui_platform.window_async_test nopeui_platform_window_async_test)
 
 add_executable(nopeui_platform_popup_test platform/popup_test.cpp)
 target_link_libraries(nopeui_platform_popup_test PRIVATE nopeui_platform nopeui_controls)
-add_test(NAME nopeui_platform.popup_test COMMAND nopeui_platform_popup_test)
+nopeui_add_test(nopeui_platform.popup_test nopeui_platform_popup_test)
 
 add_executable(nopeui_platform_dpi_test platform/dpi_test.cpp)
 target_link_libraries(nopeui_platform_dpi_test PRIVATE nopeui_platform)
-add_test(NAME nopeui_platform.dpi_test COMMAND nopeui_platform_dpi_test)
+nopeui_add_test(nopeui_platform.dpi_test nopeui_platform_dpi_test)
 
 add_executable(nopeui_platform_window_paths_test platform/window_paths_test.cpp)
 target_link_libraries(nopeui_platform_window_paths_test PRIVATE nopeui_platform nopeui_controls)
-add_test(NAME nopeui_platform.window_paths_test COMMAND nopeui_platform_window_paths_test)
+nopeui_add_test(nopeui_platform.window_paths_test nopeui_platform_window_paths_test)
+# Creating the first device and window can take minutes on a cold machine, so
+# this case keeps a dedicated budget instead of the shared default.
+set_tests_properties(nopeui_platform.window_paths_test PROPERTIES TIMEOUT 240)
 
 add_executable(nopeui_layout_property_style_test layout/property_style_test.cpp)
 target_link_libraries(nopeui_layout_property_style_test PRIVATE nopeui_controls nopeui_layout)
-add_test(NAME nopeui_layout.property_style_test COMMAND nopeui_layout_property_style_test)
+nopeui_add_test(nopeui_layout.property_style_test nopeui_layout_property_style_test)
 
 add_executable(nopeui_layout_element_test layout/element_layout_test.cpp)
 target_link_libraries(nopeui_layout_element_test PRIVATE nopeui_controls nopeui_layout)
-add_test(NAME nopeui_layout.element_test COMMAND nopeui_layout_element_test)
+nopeui_add_test(nopeui_layout.element_test nopeui_layout_element_test)
 
 add_executable(nopeui_layout_grid_test layout/grid_test.cpp)
 target_link_libraries(nopeui_layout_grid_test PRIVATE nopeui_controls nopeui_layout)
-add_test(NAME nopeui_layout.grid_test COMMAND nopeui_layout_grid_test)
+nopeui_add_test(nopeui_layout.grid_test nopeui_layout_grid_test)
 
 add_executable(nopeui_layout_panel_test layout/panel_test.cpp)
 target_link_libraries(nopeui_layout_panel_test PRIVATE nopeui_controls nopeui_layout)
-add_test(NAME nopeui_layout.panel_test COMMAND nopeui_layout_panel_test)
+nopeui_add_test(nopeui_layout.panel_test nopeui_layout_panel_test)
 
 add_executable(nopeui_layout_resource_test layout/resource_test.cpp)
 target_link_libraries(nopeui_layout_resource_test PRIVATE nopeui_controls nopeui_layout)
-add_test(NAME nopeui_layout.resource_test COMMAND nopeui_layout_resource_test)
+nopeui_add_test(nopeui_layout.resource_test nopeui_layout_resource_test)
 
 add_executable(nopeui_layout_state_test layout/state_test.cpp)
 target_link_libraries(nopeui_layout_state_test PRIVATE nopeui_controls nopeui_layout)
-add_test(NAME nopeui_layout.state_test COMMAND nopeui_layout_state_test)
+nopeui_add_test(nopeui_layout.state_test nopeui_layout_state_test)
 
 add_executable(nopeui_markup_xaml_test markup/xaml_test.cpp)
 target_link_libraries(nopeui_markup_xaml_test PRIVATE nopeui_markup nopeui_controls)
-add_test(NAME nopeui_markup.xaml_test COMMAND nopeui_markup_xaml_test)
+nopeui_add_test(nopeui_markup.xaml_test nopeui_markup_xaml_test)
 
 add_executable(nopeui_markup_xaml_value_test markup/xaml_value_test.cpp)
 target_link_libraries(nopeui_markup_xaml_value_test PRIVATE nopeui_markup nopeui_controls)
-add_test(NAME nopeui_markup.xaml_value_test COMMAND nopeui_markup_xaml_value_test)
+nopeui_add_test(nopeui_markup.xaml_value_test nopeui_markup_xaml_value_test)
 
 add_executable(nopeui_markup_fuzz_test markup/fuzz_test.cpp)
 target_link_libraries(nopeui_markup_fuzz_test PRIVATE nopeui_markup nopeui_controls nopeui_base)
-add_test(NAME nopeui_markup.fuzz_test COMMAND nopeui_markup_fuzz_test)
+nopeui_add_test(nopeui_markup.fuzz_test nopeui_markup_fuzz_test)
 
 add_executable(nopeui_controls_text_box_test controls/text_box_test.cpp)
 target_link_libraries(nopeui_controls_text_box_test PRIVATE nopeui_controls)
-add_test(NAME nopeui_controls.text_box_test COMMAND nopeui_controls_text_box_test)
+nopeui_add_test(nopeui_controls.text_box_test nopeui_controls_text_box_test)
 
 add_executable(nopeui_controls_controls_test controls/controls_test.cpp)
 target_link_libraries(nopeui_controls_controls_test PRIVATE nopeui_controls nopeui_graphics)
-add_test(NAME nopeui_controls.controls_test COMMAND nopeui_controls_controls_test)
+nopeui_add_test(nopeui_controls.controls_test nopeui_controls_controls_test)
 
 add_executable(nopeui_graphics_graphics_test graphics/graphics_test.cpp)
 target_link_libraries(nopeui_graphics_graphics_test PRIVATE nopeui_graphics)
-add_test(NAME nopeui_graphics.graphics_test COMMAND nopeui_graphics_graphics_test)
+nopeui_add_test(nopeui_graphics.graphics_test nopeui_graphics_graphics_test)
