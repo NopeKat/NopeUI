@@ -51,6 +51,11 @@ bool WriteMinidump(const wchar_t* path, EXCEPTION_POINTERS* pointers) noexcept;
 LONG WINAPI OnUnhandledException(EXCEPTION_POINTERS* pointers) noexcept;
 LONG WINAPI OnFirstChanceException(EXCEPTION_POINTERS* pointers) noexcept;
 
+// Defined by the watchdog unit.
+void PrepareWatchdog() noexcept;
+void RunWatchdog(unsigned hang_timeout_ms, unsigned resource_seconds);
+void RequestWatchdogStop() noexcept;
+
 // Defined by the environment unit.
 std::string ResourceSummary();
 std::string EnvironmentSummaryInternal();
