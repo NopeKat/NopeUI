@@ -4,7 +4,7 @@
 #include <cstdint>
 
 #include "nopeui/base/geometry.h"
-#include "nopeui/base/property.h"
+#include "nopeui/properties/property.h"
 #include "nopeui/base/ref.h"
 #include "nopeui/layout/element.h"
 

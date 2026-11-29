@@ -13,14 +13,15 @@ $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 
 # Allowed edges, bottom-up. A module may include what it lists here.
 $allowed = @{
-    base     = @()
-    theme    = @('base')
-    graphics = @('base')
-    layout   = @('base', 'theme')
-    controls = @('base', 'layout', 'graphics', 'theme')
-    markup   = @('base', 'layout', 'controls', 'theme')
-    a11y     = @('base', 'layout')
-    platform = @('base', 'theme', 'graphics', 'layout', 'controls', 'a11y')
+    base       = @()
+    properties = @('base')
+    theme      = @('base', 'properties')
+    graphics   = @('base')
+    layout     = @('base', 'properties', 'theme')
+    controls   = @('base', 'layout', 'graphics', 'theme', 'properties')
+    markup     = @('base', 'layout', 'controls', 'theme', 'properties')
+    a11y       = @('base', 'layout')
+    platform   = @('base', 'theme', 'graphics', 'layout', 'controls', 'a11y', 'properties')
 }
 
 # Edges that predate this check. Each one needs a reason, and the line has to

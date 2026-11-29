@@ -1,5 +1,5 @@
-#ifndef NOPEUI_BASE_PROPERTY_VALUE_H_
-#define NOPEUI_BASE_PROPERTY_VALUE_H_
+#ifndef NOPEUI_PROPERTIES_PROPERTY_VALUE_H_
+#define NOPEUI_PROPERTIES_PROPERTY_VALUE_H_
 
 #include <cstdint>
 #include <string>
@@ -149,4 +149,4 @@ struct PropertyMetadata {
 
 }  // namespace nopeui
 
-#endif  // NOPEUI_BASE_PROPERTY_VALUE_H_
+#endif  // NOPEUI_PROPERTIES_PROPERTY_VALUE_H_

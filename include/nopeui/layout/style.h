@@ -7,7 +7,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include "nopeui/base/property_value.h"
+#include "nopeui/properties/property_value.h"
 #include "nopeui/base/ref.h"
 #include "nopeui/layout/property_trigger.h"
 #include "nopeui/theme/control_template.h"

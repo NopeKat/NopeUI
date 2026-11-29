@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-#include "nopeui/base/property_value.h"
+#include "nopeui/properties/property_value.h"
 #include "nopeui/controls/border.h"
 #include "nopeui/controls/button.h"
 #include "nopeui/controls/canvas.h"

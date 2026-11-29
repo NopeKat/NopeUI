@@ -1,5 +1,5 @@
-#ifndef NOPEUI_BASE_PROPERTY_H_
-#define NOPEUI_BASE_PROPERTY_H_
+#ifndef NOPEUI_PROPERTIES_PROPERTY_H_
+#define NOPEUI_PROPERTIES_PROPERTY_H_
 
 namespace nopeui {
 
@@ -29,4 +29,4 @@ private:
 
 }  // namespace nopeui
 
-#endif  // NOPEUI_BASE_PROPERTY_H_
+#endif  // NOPEUI_PROPERTIES_PROPERTY_H_

@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "nopeui/base/geometry.h"
-#include "nopeui/base/property_value.h"
+#include "nopeui/properties/property_value.h"
 #include "nopeui/controls/border.h"
 #include "nopeui/controls/button.h"
 #include "nopeui/controls/check_box.h"

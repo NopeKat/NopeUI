@@ -5,7 +5,7 @@
 #include <utility>
 #include <vector>
 
-#include "nopeui/base/property_value.h"
+#include "nopeui/properties/property_value.h"
 
 namespace nopeui {
 

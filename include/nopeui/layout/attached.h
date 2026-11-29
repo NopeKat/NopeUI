@@ -3,7 +3,7 @@
 
 #include <string_view>
 
-#include "nopeui/base/property_value.h"
+#include "nopeui/properties/property_value.h"
 
 namespace nopeui {
 

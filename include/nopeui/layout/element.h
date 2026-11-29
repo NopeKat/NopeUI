@@ -13,7 +13,7 @@
 #include "nopeui/base/accessibility.h"
 #include "nopeui/base/event.h"
 #include "nopeui/base/geometry.h"
-#include "nopeui/base/property_value.h"
+#include "nopeui/properties/property_value.h"
 #include "nopeui/base/ref.h"
 #include "nopeui/layout/layout_types.h"
 #include "nopeui/layout/property_trigger.h"
