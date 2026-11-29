@@ -48,6 +48,23 @@ std::string Utf8(const std::wstring& text) {
     return out;
 }
 
+std::string ReadLogs(const fs::path& directory) {
+    std::string text;
+    for (int index = 0; index <= 2; ++index) {
+        const fs::path candidate = index == 0
+            ? directory / "diagnostics.log"
+            : directory / ("diagnostics." + std::to_string(index) + ".log");
+        std::ifstream in(candidate, std::ios::binary);
+        if (!in) {
+            continue;
+        }
+        const std::string part((std::istreambuf_iterator<char>(in)),
+            std::istreambuf_iterator<char>());
+        text += part;
+    }
+    return text;
+}
+
 int RunCrashChild() {
     wchar_t value[MAX_PATH] = {};
     const DWORD size = ::GetEnvironmentVariableW(
@@ -123,6 +140,71 @@ int main(int argc, char** argv) {
 
     // Logging after stop is a silent no-op, not a crash.
     nopeui::LogMessage(nopeui::LogLevel::Info, "after stop");
+
+    // A dump and an export need an active directory; without one they report
+    // the invalid state instead of writing somewhere unexpected.
+    const auto early_dump = nopeui::WriteDump("early");
+    NOPEUI_CHECK(!early_dump.ok());
+    NOPEUI_CHECK(early_dump.error().message == "diagnostics are not started");
+    const auto early_package = nopeui::ExportDiagnostics("early");
+    NOPEUI_CHECK(!early_package.ok());
+    NOPEUI_CHECK(early_package.error().message == "diagnostics are not started");
+
+    // A path that already exists as a file cannot become the log directory.
+    {
+        const fs::path blocker = fs::path(temp) / "blocked";
+        {
+            std::ofstream file(blocker, std::ios::binary);
+            file << 'x';
+        }
+        nopeui::DiagnosticOptions blocked;
+        blocked.directory = Utf8(blocker.wstring());
+        const auto started = nopeui::StartDiagnostics(blocked);
+        NOPEUI_CHECK(!started.ok());
+        NOPEUI_CHECK(Contains(started.error().message, "cannot be created"));
+        NOPEUI_CHECK(nopeui::DiagnosticsDirectory().empty());
+        std::error_code ignored;
+        fs::remove(blocker, ignored);
+    }
+
+    // Directory names that are not valid UTF-8 are refused before any file is
+    // created, and the failure leaves the state untouched.
+    {
+        nopeui::DiagnosticOptions broken;
+        broken.directory = std::string("\xC3\x28", 2);
+        NOPEUI_CHECK(!nopeui::StartDiagnostics(broken).ok());
+        NOPEUI_CHECK(nopeui::DiagnosticsDirectory().empty());
+    }
+
+    // Restarting with the watchdog enabled samples resources and still stops
+    // cleanly, and every level reaches the log with its own tag.
+    {
+        nopeui::DiagnosticOptions watched;
+        watched.directory = directory;
+        watched.max_file_bytes = 8u * 1024u;
+        watched.max_files = 2;
+        watched.detect_hangs = true;
+        watched.hang_timeout_ms = 30;
+        watched.resource_interval_seconds = 1;
+        NOPEUI_CHECK(nopeui::StartDiagnostics(watched).ok());
+        NOPEUI_CHECK(nopeui::DiagnosticsDirectory() == directory);
+
+        nopeui::LogMessage(nopeui::LogLevel::Trace, "trace line");
+        nopeui::LogMessage(nopeui::LogLevel::Warning, "warning line");
+        nopeui::LogMessage(nopeui::LogLevel::Error, "error line");
+        nopeui::LogMessage(nopeui::LogLevel::Fatal, "fatal line");
+
+        // The sampler runs once per second; one interval is enough to see it.
+        ::Sleep(1400);
+        nopeui::StopDiagnostics();
+        const std::string watched_log = ReadLogs(temp);
+        NOPEUI_CHECK(Contains(watched_log, "resources: "));
+        NOPEUI_CHECK(Contains(watched_log, "[trace] trace line"));
+        NOPEUI_CHECK(Contains(watched_log, "[warning] warning line"));
+        NOPEUI_CHECK(Contains(watched_log, "[error] error line"));
+        NOPEUI_CHECK(Contains(watched_log, "[fatal] fatal line"));
+        NOPEUI_CHECK(nopeui::DiagnosticsDirectory().empty());
+    }
 
     // The crash path runs in a child process, so this test can assert on the
     // dump and the fatal line without taking itself down.
