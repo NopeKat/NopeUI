@@ -13,15 +13,15 @@
 #include <uiautomation.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <mutex>
 #include <string>
 #include <vector>
 
 #include "nopeui/a11y/automation.h"
+#include "nopeui/layout/element.h"
 
 namespace nopeui {
-
-class Element;
 
 // Scaffolding shared by the window provider unit and the element provider
 // unit: variant helpers, the provider registry and provider factories.
@@ -81,6 +81,46 @@ inline SAFEARRAY* CreateRuntimeId(int identifier) {
         }
     }
     return array;
+}
+
+inline bool ElementScreenRect(AutomationHost* window, Element* element, UiaRect* rect) {
+    if (window == nullptr || element == nullptr || rect == nullptr) {
+        return false;
+    }
+    POINT origin{0, 0};
+    if (ClientToScreen(window->Handle(), &origin) == FALSE) {
+        return false;
+    }
+    const Rect bounds = element->Bounds();
+    rect->left = static_cast<double>(origin.x) + bounds.x;
+    rect->top = static_cast<double>(origin.y) + bounds.y;
+    rect->width = bounds.width;
+    rect->height = bounds.height;
+    return true;
+}
+
+inline bool ElementLocalScreenRect(
+    AutomationHost* window,
+    Element* element,
+    const Rect& local,
+    UiaRect* rect) {
+    if (local.IsEmpty() || rect == nullptr) {
+        return false;
+    }
+    UiaRect origin{};
+    if (!ElementScreenRect(window, element, &origin)) {
+        return false;
+    }
+    rect->left = origin.left + local.x;
+    rect->top = origin.top + local.y;
+    rect->width = local.width;
+    rect->height = local.height;
+    return true;
+}
+
+inline int RuntimeIdFor(Element* element) {
+    return static_cast<int>(
+        reinterpret_cast<std::uintptr_t>(element) & 0x7fffffffU);
 }
 
 inline bool WindowScreenRect(AutomationHost* window, UiaRect* rect) {

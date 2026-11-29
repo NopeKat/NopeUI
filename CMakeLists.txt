@@ -55,6 +55,7 @@ target_compile_features(nopeui_layout PUBLIC cxx_std_20)
 
 add_library(nopeui_a11y STATIC
     src/a11y/automation.cpp
+    src/a11y/automation_menu.cpp
     src/a11y/automation_window.cpp
 )
 
