@@ -44,6 +44,8 @@ target_compile_features(nopeui_theme PUBLIC cxx_std_20)
 add_library(nopeui_layout STATIC
     src/layout/attached.cpp
     src/layout/element.cpp
+    src/layout/element_properties.cpp
+    src/layout/element_styles.cpp
     src/layout/style.cpp
 )
 
