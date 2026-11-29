@@ -23,9 +23,11 @@
 
 #include "nopeui/layout/element.h"
 
+#include "automation_internal.h"
 
 namespace nopeui {
 namespace {
+using namespace detail_automation;
 
 PROPERTYID ControlTypeForRole(AccessibleRole role) noexcept {
     switch (role) {
@@ -57,53 +59,6 @@ PROPERTYID ControlTypeForRole(AccessibleRole role) noexcept {
             break;
     }
     return UIA_PaneControlTypeId;
-}
-
-void VariantString(VARIANT* value, const std::wstring& text) {
-    VariantInit(value);
-    value->vt = VT_BSTR;
-    value->bstrVal = SysAllocStringLen(
-        text.c_str(),
-        static_cast<UINT>(text.size()));
-}
-
-void VariantInt(VARIANT* value, int number) {
-    VariantInit(value);
-    value->vt = VT_I4;
-    value->lVal = number;
-}
-
-void VariantDouble(VARIANT* value, double number) {
-    VariantInit(value);
-    value->vt = VT_R8;
-    value->dblVal = number;
-}
-
-void VariantBool(VARIANT* value, bool flag) {
-    VariantInit(value);
-    value->vt = VT_BOOL;
-    value->boolVal = flag ? VARIANT_TRUE : VARIANT_FALSE;
-}
-
-void VariantRect(VARIANT* value, const UiaRect& rect) {
-    VariantInit(value);
-    SAFEARRAY* array = SafeArrayCreateVector(VT_R8, 0, 4);
-    if (array == nullptr) {
-        return;
-    }
-    double coordinates[4] = {
-        rect.left,
-        rect.top,
-        rect.width,
-        rect.height};
-    for (LONG index = 0; index < 4; ++index) {
-        if (FAILED(SafeArrayPutElement(array, &index, &coordinates[index]))) {
-            SafeArrayDestroy(array);
-            return;
-        }
-    }
-    value->vt = VT_ARRAY | VT_R8;
-    value->parray = array;
 }
 
 bool ElementScreenRect(AutomationHost* window, Element* element, UiaRect* rect) {
@@ -160,111 +115,10 @@ bool WindowScreenRect(AutomationHost* window, UiaRect* rect) {
     return true;
 }
 
-SAFEARRAY* CreateRuntimeId(int identifier) {
-    SAFEARRAY* array = SafeArrayCreateVector(VT_I4, 0, 2);
-    if (array == nullptr) {
-        return nullptr;
-    }
-    int values[2] = {UiaAppendRuntimeId, identifier};
-    for (LONG index = 0; index < 2; ++index) {
-        if (FAILED(SafeArrayPutElement(array, &index, &values[index]))) {
-            SafeArrayDestroy(array);
-            return nullptr;
-        }
-    }
-    return array;
-}
-
 int RuntimeIdFor(Element* element) {
     return static_cast<int>(
         reinterpret_cast<std::uintptr_t>(element) & 0x7fffffffU);
 }
-
-struct TrackedAutomationProvider {
-    IRawElementProviderSimple* provider = nullptr;
-    AutomationHost* window = nullptr;
-};
-
-std::mutex& AutomationProviderMutex() {
-    static std::mutex mutex;
-    return mutex;
-}
-
-std::vector<TrackedAutomationProvider>& TrackedAutomationProviders() {
-    static std::vector<TrackedAutomationProvider> providers;
-    return providers;
-}
-
-void TrackAutomationProvider(IRawElementProviderSimple* provider, AutomationHost* window) {
-    if (provider == nullptr) {
-        return;
-    }
-    std::lock_guard<std::mutex> lock(AutomationProviderMutex());
-    TrackedAutomationProviders().push_back(TrackedAutomationProvider{provider, window});
-}
-
-void UntrackAutomationProvider(const IRawElementProviderSimple* provider) {
-    std::lock_guard<std::mutex> lock(AutomationProviderMutex());
-    auto& providers = TrackedAutomationProviders();
-    providers.erase(
-        std::remove_if(
-            providers.begin(),
-            providers.end(),
-            [provider](const TrackedAutomationProvider& entry) {
-                return entry.provider == provider;
-            }),
-        providers.end());
-}
-
-void DisconnectAutomationProviders(AutomationHost* window) {
-    std::vector<IRawElementProviderSimple*> providers;
-    {
-        std::lock_guard<std::mutex> lock(AutomationProviderMutex());
-        for (const auto& entry : TrackedAutomationProviders()) {
-            if (entry.window == window) {
-                providers.push_back(entry.provider);
-            }
-        }
-        TrackedAutomationProviders().erase(
-            std::remove_if(
-                TrackedAutomationProviders().begin(),
-                TrackedAutomationProviders().end(),
-                [window](const TrackedAutomationProvider& entry) {
-                    return entry.window == window;
-                }),
-            TrackedAutomationProviders().end());
-    }
-    for (IRawElementProviderSimple* provider : providers) {
-        // UIA marshals to this thread, so no callback is running now; this
-        // invalidates any client-held reference before the window dies.
-        UiaDisconnectProvider(provider);
-    }
-}
-
-std::wstring WindowTitle(HWND hwnd) {
-    const int length = GetWindowTextLengthW(hwnd);
-    if (length <= 0) {
-        return L"NopeUI";
-    }
-    std::wstring title(static_cast<std::size_t>(length) + 1, L'\0');
-    GetWindowTextW(hwnd, title.data(), length + 1);
-    title.resize(static_cast<std::size_t>(length));
-    return title;
-}
-
-class ElementProvider;
-
-IRawElementProviderFragment* MakeElementProvider(
-    AutomationHost* window,
-    Element* element,
-    IRawElementProviderFragmentRoot* root);
-
-IRawElementProviderFragment* MakeMenuItemProvider(
-    AutomationHost* window,
-    Element* owner,
-    std::size_t index,
-    std::wstring name,
-    IRawElementProviderFragmentRoot* root);
 
 bool IsWordCharacter(wchar_t character) noexcept {
     return character != L' ' && character != L'\t' &&
@@ -717,254 +571,6 @@ private:
     int end_ = 0;
 };
 
-class WindowProvider final : public IRawElementProviderSimple,
-                             public IRawElementProviderFragment,
-                             public IRawElementProviderFragmentRoot {
-public:
-    explicit WindowProvider(AutomationHost* window) noexcept : window_(window) {
-        TrackAutomationProvider(static_cast<IRawElementProviderSimple*>(this), window);
-    }
-
-    ~WindowProvider() {
-        UntrackAutomationProvider(static_cast<IRawElementProviderSimple*>(this));
-    }
-
-    void Detach() noexcept {
-        window_ = nullptr;
-    }
-
-    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** object) override {
-        if (object == nullptr) {
-            return E_INVALIDARG;
-        }
-        *object = nullptr;
-        if (iid == __uuidof(IRawElementProviderSimple)) {
-            *object = static_cast<IRawElementProviderSimple*>(this);
-        } else if (iid == __uuidof(IRawElementProviderFragment)) {
-            *object = static_cast<IRawElementProviderFragment*>(this);
-        } else if (iid == __uuidof(IRawElementProviderFragmentRoot)) {
-            *object = static_cast<IRawElementProviderFragmentRoot*>(this);
-        } else if (iid == __uuidof(IUnknown)) {
-            *object = static_cast<IRawElementProviderSimple*>(this);
-        }
-        if (*object == nullptr) {
-            return E_NOINTERFACE;
-        }
-        AddRef();
-        return S_OK;
-    }
-
-    ULONG STDMETHODCALLTYPE AddRef() override {
-        return static_cast<ULONG>(InterlockedIncrement(&references_));
-    }
-
-    ULONG STDMETHODCALLTYPE Release() override {
-        const LONG remaining = InterlockedDecrement(&references_);
-        if (remaining == 0) {
-            delete this;
-        }
-        return static_cast<ULONG>(remaining);
-    }
-
-    HRESULT STDMETHODCALLTYPE get_ProviderOptions(ProviderOptions* options) override {
-        if (options == nullptr) {
-            return E_INVALIDARG;
-        }
-        *options = ProviderOptions_ServerSideProvider;
-        return S_OK;
-    }
-
-    HRESULT STDMETHODCALLTYPE GetPatternProvider(PATTERNID, IUnknown** provider) override {
-        if (provider == nullptr) {
-            return E_INVALIDARG;
-        }
-        *provider = nullptr;
-        return S_OK;
-    }
-
-    HRESULT STDMETHODCALLTYPE GetPropertyValue(PROPERTYID property, VARIANT* value) override {
-        if (value == nullptr) {
-            return E_INVALIDARG;
-        }
-        VariantInit(value);
-        if (window_ == nullptr) {
-            return S_OK;
-        }
-        switch (property) {
-            case UIA_NamePropertyId:
-                VariantString(value, WindowTitle(window_->Handle()));
-                break;
-            case UIA_ControlTypePropertyId:
-                VariantInt(value, UIA_WindowControlTypeId);
-                break;
-            case UIA_IsEnabledPropertyId:
-                VariantBool(value, true);
-                break;
-            case UIA_IsKeyboardFocusablePropertyId:
-                VariantBool(value, true);
-                break;
-            case UIA_HasKeyboardFocusPropertyId:
-                VariantBool(value, false);
-                break;
-            case UIA_IsControlElementPropertyId:
-            case UIA_IsContentElementPropertyId:
-                VariantBool(value, true);
-                break;
-            case UIA_IsOffscreenPropertyId:
-                VariantBool(value, false);
-                break;
-            case UIA_AutomationIdPropertyId:
-                VariantString(value, L"NopeUI.Window");
-                break;
-            case UIA_ClassNamePropertyId:
-                VariantString(value, L"NopeUI.Window");
-                break;
-            case UIA_FrameworkIdPropertyId:
-                VariantString(value, L"NopeUI");
-                break;
-            case UIA_ProcessIdPropertyId:
-                VariantInt(value, static_cast<int>(GetCurrentProcessId()));
-                break;
-            case UIA_NativeWindowHandlePropertyId:
-                VariantInt(
-                    value,
-                    static_cast<int>(reinterpret_cast<INT_PTR>(window_->Handle())));
-                break;
-            case UIA_BoundingRectanglePropertyId: {
-                UiaRect rect{};
-                if (WindowScreenRect(window_, &rect)) {
-                    VariantRect(value, rect);
-                }
-                break;
-            }
-            default:
-                break;
-        }
-        return S_OK;
-    }
-
-    HRESULT STDMETHODCALLTYPE get_HostRawElementProvider(
-        IRawElementProviderSimple** provider) override {
-        if (provider == nullptr) {
-            return E_INVALIDARG;
-        }
-        *provider = nullptr;
-        if (window_ == nullptr) {
-            return S_OK;
-        }
-        return UiaHostProviderFromHwnd(window_->Handle(), provider);
-    }
-
-    HRESULT STDMETHODCALLTYPE Navigate(
-        NavigateDirection direction,
-        IRawElementProviderFragment** provider) override {
-        if (provider == nullptr) {
-            return E_INVALIDARG;
-        }
-        *provider = nullptr;
-        if (window_ == nullptr) {
-            return S_OK;
-        }
-        Element* content = window_->ContentElement();
-        if (content == nullptr) {
-            return S_OK;
-        }
-        if (direction == NavigateDirection_FirstChild ||
-            direction == NavigateDirection_LastChild) {
-            *provider = MakeElementProvider(window_, content, this);
-        }
-        return S_OK;
-    }
-
-    HRESULT STDMETHODCALLTYPE GetRuntimeId(SAFEARRAY** runtime_id) override {
-        if (runtime_id == nullptr) {
-            return E_INVALIDARG;
-        }
-        *runtime_id = CreateRuntimeId(0);
-        return *runtime_id != nullptr ? S_OK : E_OUTOFMEMORY;
-    }
-
-    HRESULT STDMETHODCALLTYPE get_BoundingRectangle(UiaRect* rect) override {
-        if (rect == nullptr) {
-            return E_INVALIDARG;
-        }
-        UiaRect bounds{};
-        WindowScreenRect(window_, &bounds);
-        *rect = bounds;
-        return S_OK;
-    }
-
-    HRESULT STDMETHODCALLTYPE GetEmbeddedFragmentRoots(SAFEARRAY** roots) override {
-        if (roots == nullptr) {
-            return E_INVALIDARG;
-        }
-        *roots = nullptr;
-        return S_OK;
-    }
-
-    HRESULT STDMETHODCALLTYPE SetFocus() override {
-        if (window_ == nullptr) {
-            return S_OK;
-        }
-        ::SetFocus(window_->Handle());
-        return S_OK;
-    }
-
-    HRESULT STDMETHODCALLTYPE get_FragmentRoot(
-        IRawElementProviderFragmentRoot** root) override {
-        if (root == nullptr) {
-            return E_INVALIDARG;
-        }
-        *root = this;
-        AddRef();
-        return S_OK;
-    }
-
-    HRESULT STDMETHODCALLTYPE ElementProviderFromPoint(
-        double x,
-        double y,
-        IRawElementProviderFragment** provider) override {
-        if (provider == nullptr) {
-            return E_INVALIDARG;
-        }
-        *provider = nullptr;
-        if (window_ == nullptr) {
-            return S_OK;
-        }
-        Element* content = window_->ContentElement();
-        if (content == nullptr) {
-            return S_OK;
-        }
-        POINT point{static_cast<LONG>(x), static_cast<LONG>(y)};
-        ScreenToClient(window_->Handle(), &point);
-        Element* hit = content->HitTest(Point{
-            static_cast<float>(point.x),
-            static_cast<float>(point.y)});
-        if (hit != nullptr) {
-            *provider = MakeElementProvider(window_, hit, this);
-        }
-        return S_OK;
-    }
-
-    HRESULT STDMETHODCALLTYPE GetFocus(
-        IRawElementProviderFragment** provider) override {
-        if (provider == nullptr) {
-            return E_INVALIDARG;
-        }
-        *provider = nullptr;
-        if (window_ == nullptr || window_->FocusedElement() == nullptr) {
-            return S_OK;
-        }
-        *provider = MakeElementProvider(
-            window_,
-            window_->FocusedElement(),
-            this);
-        return S_OK;
-    }
-
-    LONG references_ = 1;
-    AutomationHost* window_ = nullptr;
-};
 
 class ElementProvider final : public IRawElementProviderSimple,
                               public IRawElementProviderFragment,
@@ -2026,6 +1632,10 @@ private:
     IRawElementProviderFragmentRoot* root_ = nullptr;
 };
 
+}  // namespace
+
+namespace detail_automation {
+
 IRawElementProviderFragment* MakeElementProvider(
     AutomationHost* window,
     Element* element,
@@ -2044,75 +1654,13 @@ IRawElementProviderFragment* MakeMenuItemProvider(
         new MenuItemProvider(window, owner, index, std::move(name), root));
 }
 
-std::unordered_map<AutomationHost*, WindowProvider*>& WindowProviders() {
-    static std::unordered_map<AutomationHost*, WindowProvider*> providers;
-    return providers;
-}
-
-WindowProvider* EnsureWindowProvider(AutomationHost* window) {
-    auto& providers = WindowProviders();
-    auto found = providers.find(window);
-    if (found != providers.end()) {
-        return found->second;
-    }
-    WindowProvider* provider = new WindowProvider(window);
-    providers.emplace(window, provider);
-    return provider;
-}
-
-}  // namespace
-
-bool HandleAutomationGetObject(
+IRawElementProviderSimple* MakeElementProviderSimple(
     AutomationHost* window,
-    HWND hwnd,
-    WPARAM wparam,
-    LPARAM lparam,
-    LRESULT* result) noexcept {
-    if (window == nullptr || result == nullptr) {
-        return false;
-    }
-    // UI Automation asks for the root provider with UiaRootObjectId. MSAA's
-    // OBJID_CLIENT request is left to DefWindowProc because this window does
-    // not expose an IAccessible object.
-    if (static_cast<LONG>(lparam) != UiaRootObjectId) {
-        return false;
-    }
-    WindowProvider* provider = EnsureWindowProvider(window);
-    *result = UiaReturnRawElementProvider(
-        hwnd,
-        wparam,
-        lparam,
-        static_cast<IRawElementProviderSimple*>(provider));
-    return true;
+    Element* element,
+    IRawElementProviderFragmentRoot* root) {
+    return static_cast<IRawElementProviderSimple*>(new ElementProvider(window, element, root));
 }
 
-void ReleaseAutomation(AutomationHost* window) noexcept {
-    DisconnectAutomationProviders(window);
-    auto& providers = WindowProviders();
-    auto found = providers.find(window);
-    if (found == providers.end()) {
-        return;
-    }
-    found->second->Detach();
-    found->second->Release();
-    providers.erase(found);
-}
-
-void NotifyAutomationFocus(AutomationHost* window, Element* element) noexcept {
-    if (window == nullptr || element == nullptr) {
-        return;
-    }
-    auto& providers = WindowProviders();
-    auto found = providers.find(window);
-    if (found == providers.end()) {
-        return;
-    }
-    WindowProvider* root = found->second;
-    ElementProvider* provider = new ElementProvider(window, element, root);
-    UiaRaiseAutomationEvent(
-        static_cast<IRawElementProviderSimple*>(provider),
-        UIA_AutomationFocusChangedEventId);
-    provider->Release();
-}
+}  // namespace detail_automation
 
 }  // namespace nopeui
