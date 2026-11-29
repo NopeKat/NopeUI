@@ -119,6 +119,8 @@ add_library(nopeui_controls STATIC
     src/controls/progress_bar.cpp
     src/controls/radio_button.cpp
     src/controls/scroll_viewer.cpp
+    src/controls/scroll_viewer_input.cpp
+    src/controls/scroll_viewer_render.cpp
     src/controls/slider.cpp
     src/controls/stack_panel.cpp
     src/controls/text_box.cpp
