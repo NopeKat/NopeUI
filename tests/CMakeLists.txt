@@ -103,6 +103,13 @@ if(NOPEUI_PWSH_EXECUTABLE)
         ${NOPEUI_PWSH_EXECUTABLE} -NoProfile -File
         ${CMAKE_SOURCE_DIR}/tools/scripts/deps_test.ps1)
     set_tests_properties(nopeui_tools.deps_guard PROPERTIES LABELS "tools")
+
+    # The performance gate needs an idle machine and an x64-release build, so
+    # it only measures when NOPEUI_PERF_CHECK=1 asks for it.
+    nopeui_add_test(nopeui_perf.budget
+        ${NOPEUI_PWSH_EXECUTABLE} -NoProfile -File
+        ${CMAKE_SOURCE_DIR}/tools/scripts/perf_test.ps1)
+    set_tests_properties(nopeui_perf.budget PROPERTIES LABELS "perf" TIMEOUT 600 RUN_SERIAL TRUE)
 else()
     message(STATUS "pwsh not found: the script driven checks are not registered")
 endif()
