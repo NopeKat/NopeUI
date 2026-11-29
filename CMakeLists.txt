@@ -22,6 +22,7 @@ endif()
 
 add_library(nopeui_base STATIC
     src/base/diagnostic.cpp
+    src/base/diagnostic_environment.cpp
     src/base/diagnostic_archive.cpp
     src/base/strings.cpp
     src/base/version.cpp

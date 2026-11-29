@@ -38,6 +38,10 @@ struct ZipInput {
     std::vector<unsigned char> data;
 };
 
+// Defined by the environment unit.
+std::string ResourceSummary();
+std::string EnvironmentSummaryInternal();
+
 // Defined by the archive unit.
 bool ReadFileBytes(const std::wstring& path, std::vector<unsigned char>& data);
 bool CollectDiagnosticFiles(
