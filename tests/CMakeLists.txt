@@ -110,6 +110,15 @@ add_executable(nopeui_graphics_graphics_test graphics/graphics_test.cpp)
 target_link_libraries(nopeui_graphics_graphics_test PRIVATE nopeui_graphics)
 nopeui_add_test(nopeui_graphics.graphics_test nopeui_graphics_graphics_test)
 
+# The automation providers take the narrow host surface and an element tree, so
+# the tests drive them directly. The internal header is the seam the provider
+# units already share with each other.
+add_executable(nopeui_a11y_element_provider_test a11y/element_provider_test.cpp)
+target_include_directories(nopeui_a11y_element_provider_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(nopeui_a11y_element_provider_test
+    PRIVATE nopeui_a11y nopeui_controls uiautomationcore oleaut32 ole32 user32)
+nopeui_add_test(nopeui_a11y.element_provider_test nopeui_a11y_element_provider_test)
+
 # Script driven checks live in tools/scripts next to the code they guard.
 find_program(NOPEUI_PWSH_EXECUTABLE pwsh)
 if(NOPEUI_PWSH_EXECUTABLE)
