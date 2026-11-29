@@ -20,6 +20,7 @@
 #include "nopeui/base/ref.h"
 #include "nopeui/base/result.h"
 #include "nopeui/layout/element.h"
+#include "nopeui/platform/automation.h"
 #include "nopeui/theme/theme.h"
 
 namespace nopeui {
@@ -52,7 +53,7 @@ struct CommitQueueStats {
     std::uint32_t max_depth = 0;
 };
 
-class Window : public RefCounted {
+class Window : public RefCounted, public AutomationHost {
 public:
     // width and height are logical DIPs; the native window is scaled to the
     // monitor DPI, so 900x600 stays the same apparent size at 125% or 150%.

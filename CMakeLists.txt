@@ -50,8 +50,17 @@ add_library(nopeui_layout STATIC
 target_link_libraries(nopeui_layout PUBLIC nopeui_base nopeui_theme)
 target_compile_features(nopeui_layout PUBLIC cxx_std_20)
 
+add_library(nopeui_a11y STATIC
+    src/a11y/automation.cpp
+)
+
+target_link_libraries(nopeui_a11y
+    PUBLIC nopeui_base nopeui_layout
+    PRIVATE uiautomationcore oleaut32 ole32
+)
+target_compile_features(nopeui_a11y PUBLIC cxx_std_20)
+
 add_library(nopeui_platform STATIC
-    src/platform/automation.cpp
     src/platform/host/loop.cpp
     src/platform/window.cpp
     src/platform/window_input.cpp
@@ -61,7 +70,7 @@ add_library(nopeui_platform STATIC
 
 target_link_libraries(nopeui_platform
     PUBLIC nopeui_base nopeui_theme
-    PRIVATE user32 d3d11 dxgi d2d1 dcomp dwrite dwmapi imm32 uiautomationcore oleaut32 nopeui_graphics nopeui_layout nopeui_controls
+    PRIVATE user32 d3d11 dxgi d2d1 dcomp dwrite dwmapi imm32 uiautomationcore oleaut32 nopeui_graphics nopeui_layout nopeui_controls nopeui_a11y
 )
 target_compile_features(nopeui_platform PUBLIC cxx_std_20)
 

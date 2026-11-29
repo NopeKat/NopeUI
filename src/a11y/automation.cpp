@@ -22,7 +22,7 @@
 #include <vector>
 
 #include "nopeui/layout/element.h"
-#include "nopeui/platform/window.h"
+
 
 namespace nopeui {
 namespace {
@@ -106,7 +106,7 @@ void VariantRect(VARIANT* value, const UiaRect& rect) {
     value->parray = array;
 }
 
-bool ElementScreenRect(Window* window, Element* element, UiaRect* rect) {
+bool ElementScreenRect(AutomationHost* window, Element* element, UiaRect* rect) {
     if (window == nullptr || element == nullptr || rect == nullptr) {
         return false;
     }
@@ -123,7 +123,7 @@ bool ElementScreenRect(Window* window, Element* element, UiaRect* rect) {
 }
 
 bool ElementLocalScreenRect(
-    Window* window,
+    AutomationHost* window,
     Element* element,
     const Rect& local,
     UiaRect* rect) {
@@ -141,7 +141,7 @@ bool ElementLocalScreenRect(
     return true;
 }
 
-bool WindowScreenRect(Window* window, UiaRect* rect) {
+bool WindowScreenRect(AutomationHost* window, UiaRect* rect) {
     if (window == nullptr || rect == nullptr) {
         return false;
     }
@@ -182,7 +182,7 @@ int RuntimeIdFor(Element* element) {
 
 struct TrackedAutomationProvider {
     IRawElementProviderSimple* provider = nullptr;
-    Window* window = nullptr;
+    AutomationHost* window = nullptr;
 };
 
 std::mutex& AutomationProviderMutex() {
@@ -195,7 +195,7 @@ std::vector<TrackedAutomationProvider>& TrackedAutomationProviders() {
     return providers;
 }
 
-void TrackAutomationProvider(IRawElementProviderSimple* provider, Window* window) {
+void TrackAutomationProvider(IRawElementProviderSimple* provider, AutomationHost* window) {
     if (provider == nullptr) {
         return;
     }
@@ -216,7 +216,7 @@ void UntrackAutomationProvider(const IRawElementProviderSimple* provider) {
         providers.end());
 }
 
-void DisconnectAutomationProviders(Window* window) {
+void DisconnectAutomationProviders(AutomationHost* window) {
     std::vector<IRawElementProviderSimple*> providers;
     {
         std::lock_guard<std::mutex> lock(AutomationProviderMutex());
@@ -255,12 +255,12 @@ std::wstring WindowTitle(HWND hwnd) {
 class ElementProvider;
 
 IRawElementProviderFragment* MakeElementProvider(
-    Window* window,
+    AutomationHost* window,
     Element* element,
     IRawElementProviderFragmentRoot* root);
 
 IRawElementProviderFragment* MakeMenuItemProvider(
-    Window* window,
+    AutomationHost* window,
     Element* owner,
     std::size_t index,
     std::wstring name,
@@ -337,7 +337,7 @@ int MoveTextOffset(
 
 class TextRangeProvider final : public ITextRangeProvider {
 public:
-    TextRangeProvider(Window* window, Element* element, int start, int end) noexcept
+    TextRangeProvider(AutomationHost* window, Element* element, int start, int end) noexcept
         : window_(window), element_(element), start_(start), end_(end) {
         Clamp();
     }
@@ -711,7 +711,7 @@ private:
     }
 
     LONG references_ = 1;
-    Window* window_ = nullptr;
+    AutomationHost* window_ = nullptr;
     Element* element_ = nullptr;
     int start_ = 0;
     int end_ = 0;
@@ -721,7 +721,7 @@ class WindowProvider final : public IRawElementProviderSimple,
                              public IRawElementProviderFragment,
                              public IRawElementProviderFragmentRoot {
 public:
-    explicit WindowProvider(Window* window) noexcept : window_(window) {
+    explicit WindowProvider(AutomationHost* window) noexcept : window_(window) {
         TrackAutomationProvider(static_cast<IRawElementProviderSimple*>(this), window);
     }
 
@@ -963,7 +963,7 @@ public:
     }
 
     LONG references_ = 1;
-    Window* window_ = nullptr;
+    AutomationHost* window_ = nullptr;
 };
 
 class ElementProvider final : public IRawElementProviderSimple,
@@ -976,7 +976,7 @@ class ElementProvider final : public IRawElementProviderSimple,
                               public ITextProvider {
 public:
     ElementProvider(
-        Window* window,
+        AutomationHost* window,
         Element* element,
         IRawElementProviderFragmentRoot* root) noexcept
         : window_(window), element_(element), root_(root) {
@@ -1679,7 +1679,7 @@ public:
     }
 
     LONG references_ = 1;
-    Window* window_ = nullptr;
+    AutomationHost* window_ = nullptr;
     Element* element_ = nullptr;
     IRawElementProviderFragmentRoot* root_ = nullptr;
 };
@@ -1693,7 +1693,7 @@ class MenuItemProvider final : public IRawElementProviderSimple,
                                public IExpandCollapseProvider {
 public:
     MenuItemProvider(
-        Window* window,
+        AutomationHost* window,
         Element* owner,
         std::size_t index,
         std::wstring name,
@@ -2019,7 +2019,7 @@ private:
     }
 
     LONG references_ = 1;
-    Window* window_ = nullptr;
+    AutomationHost* window_ = nullptr;
     Element* owner_ = nullptr;
     std::size_t index_ = 0;
     std::wstring name_;
@@ -2027,7 +2027,7 @@ private:
 };
 
 IRawElementProviderFragment* MakeElementProvider(
-    Window* window,
+    AutomationHost* window,
     Element* element,
     IRawElementProviderFragmentRoot* root) {
     return static_cast<IRawElementProviderFragment*>(
@@ -2035,7 +2035,7 @@ IRawElementProviderFragment* MakeElementProvider(
 }
 
 IRawElementProviderFragment* MakeMenuItemProvider(
-    Window* window,
+    AutomationHost* window,
     Element* owner,
     std::size_t index,
     std::wstring name,
@@ -2044,12 +2044,12 @@ IRawElementProviderFragment* MakeMenuItemProvider(
         new MenuItemProvider(window, owner, index, std::move(name), root));
 }
 
-std::unordered_map<Window*, WindowProvider*>& WindowProviders() {
-    static std::unordered_map<Window*, WindowProvider*> providers;
+std::unordered_map<AutomationHost*, WindowProvider*>& WindowProviders() {
+    static std::unordered_map<AutomationHost*, WindowProvider*> providers;
     return providers;
 }
 
-WindowProvider* EnsureWindowProvider(Window* window) {
+WindowProvider* EnsureWindowProvider(AutomationHost* window) {
     auto& providers = WindowProviders();
     auto found = providers.find(window);
     if (found != providers.end()) {
@@ -2063,7 +2063,7 @@ WindowProvider* EnsureWindowProvider(Window* window) {
 }  // namespace
 
 bool HandleAutomationGetObject(
-    Window* window,
+    AutomationHost* window,
     HWND hwnd,
     WPARAM wparam,
     LPARAM lparam,
@@ -2086,7 +2086,7 @@ bool HandleAutomationGetObject(
     return true;
 }
 
-void ReleaseAutomation(Window* window) noexcept {
+void ReleaseAutomation(AutomationHost* window) noexcept {
     DisconnectAutomationProviders(window);
     auto& providers = WindowProviders();
     auto found = providers.find(window);
@@ -2098,7 +2098,7 @@ void ReleaseAutomation(Window* window) noexcept {
     providers.erase(found);
 }
 
-void NotifyAutomationFocus(Window* window, Element* element) noexcept {
+void NotifyAutomationFocus(AutomationHost* window, Element* element) noexcept {
     if (window == nullptr || element == nullptr) {
         return;
     }
