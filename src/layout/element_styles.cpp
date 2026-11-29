@@ -95,152 +95,19 @@ bool Element::RefreshThemeResources() {
 }
 
 void Element::AddTrigger(const void* owner, const PropertyTrigger& trigger) noexcept {
-    for (const TriggerEntry& entry : triggers_) {
-        if (entry.owner == owner && entry.trigger.property == trigger.property &&
-            entry.trigger.value.Equals(trigger.value)) {
-            return;
-        }
-    }
-    triggers_.push_back(TriggerEntry{owner, trigger});
-
-    const std::wstring watched = trigger.property;
-    if (trigger_subscriptions_.find(watched) != trigger_subscriptions_.end()) {
-        return;
-    }
-    auto subscription = SubscribePropertyChanged(
-        [this, watched](
-            const PropertyMetadata& metadata,
-            const PropertyValue&,
-            const PropertyValue&) {
-            if (std::wstring_view(metadata.name) == watched) {
-                EvaluateTriggeredProperty(watched);
-            }
-        });
-    trigger_subscriptions_.emplace(watched, std::move(subscription));
+    properties_.AddTrigger(owner, trigger);
 }
 
 void Element::RefreshTriggers() noexcept {
-    std::vector<std::wstring> watched;
-    for (const TriggerEntry& entry : triggers_) {
-        bool known = false;
-        for (const std::wstring& name : watched) {
-            if (name == entry.trigger.property) {
-                known = true;
-                break;
-            }
-        }
-        if (!known) {
-            watched.push_back(entry.trigger.property);
-        }
-    }
-    for (const std::wstring& name : watched) {
-        EvaluateTriggeredProperty(name);
-    }
-}
-
-void Element::EvaluateTriggeredProperty(std::wstring_view name) noexcept {
-    if (evaluating_trigger_) {
-        return;
-    }
-    evaluating_trigger_ = true;
-    for (const TriggerEntry& entry : triggers_) {
-        if (std::wstring_view(entry.trigger.property) != name) {
-            continue;
-        }
-        PropertyValue current;
-        const bool match =
-            GetProperty(name, &current) && current.Equals(entry.trigger.value);
-        for (const auto& setter : entry.trigger.setters) {
-            if (HasLocalProperty(setter.first)) {
-                continue;
-            }
-            if (match) {
-                SetTriggerValue(setter.first, setter.second);
-            } else {
-                ClearTriggerValue(setter.first);
-            }
-        }
-    }
-    evaluating_trigger_ = false;
-}
-
-void Element::SetTriggerValue(std::wstring_view name, const PropertyValue& value) noexcept {
-    if (HasLocalProperty(name)) {
-        return;
-    }
-    const std::wstring key(name);
-    const auto found = trigger_values_.find(key);
-    if (found != trigger_values_.end() && found->second.Equals(value)) {
-        return;
-    }
-    trigger_values_[key] = value;
-    SetPropertyCore(name, value, false);
-}
-
-void Element::ClearTriggerValue(std::wstring_view name) noexcept {
-    auto found = trigger_values_.find(std::wstring(name));
-    if (found == trigger_values_.end()) {
-        return;
-    }
-    trigger_values_.erase(found);
-    SetPropertyCore(name, StyleOrDefault(name), false);
+    properties_.RefreshTriggers();
 }
 
 void Element::ClearStyleValues() noexcept {
-    std::vector<std::wstring> names;
-    names.reserve(style_values_.size());
-    for (const auto& entry : style_values_) {
-        names.push_back(entry.first);
-    }
-    style_values_.clear();
-    for (const std::wstring& name : names) {
-        if (HasLocalProperty(name) || trigger_values_.count(name) != 0) {
-            continue;
-        }
-        SetPropertyCore(name, StyleOrDefault(name), false);
-    }
+    properties_.ClearStyleValues();
 }
 
 void Element::RemoveTriggers(const void* owner) noexcept {
-    std::vector<std::wstring> affected;
-    for (auto it = triggers_.begin(); it != triggers_.end();) {
-        if (it->owner != owner) {
-            ++it;
-            continue;
-        }
-        for (const auto& setter : it->trigger.setters) {
-            bool known = false;
-            for (const std::wstring& name : affected) {
-                if (name == setter.first) {
-                    known = true;
-                    break;
-                }
-            }
-            if (!known) {
-                affected.push_back(setter.first);
-            }
-        }
-        it = triggers_.erase(it);
-    }
-    for (const std::wstring& name : affected) {
-        bool stillWritten = false;
-        for (const TriggerEntry& entry : triggers_) {
-            for (const auto& setter : entry.trigger.setters) {
-                if (setter.first == name) {
-                    stillWritten = true;
-                    break;
-                }
-            }
-            if (stillWritten) {
-                break;
-            }
-        }
-        if (stillWritten) {
-            EvaluateTriggeredProperty(name);
-        } else {
-            ClearTriggerValue(name);
-        }
-    }
+    properties_.RemoveTriggers(owner);
 }
 
 }  // namespace nopeui

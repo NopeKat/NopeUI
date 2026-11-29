@@ -16,6 +16,7 @@
 #include "nopeui/properties/property_value.h"
 #include "nopeui/base/ref.h"
 #include "nopeui/layout/layout_types.h"
+#include "nopeui/layout/property_store.h"
 #include "nopeui/layout/property_trigger.h"
 
 struct ID2D1RenderTarget;
@@ -134,7 +135,7 @@ public:
     bool SetProperty(std::wstring_view name, const PropertyValue& value) noexcept;
     std::vector<const PropertyMetadata*> Properties() const;
     Subscription SubscribePropertyChanged(PropertyChangedEvent::Handler handler) {
-        return property_changed_.Subscribe(std::move(handler));
+        return properties_.Subscribe(std::move(handler));
     }
 
     // Style-sourced value: it gives way to a local value, so a style can never
@@ -486,35 +487,11 @@ protected:
     Size desired_{};
 
 private:
-    struct TriggerEntry {
-        const void* owner = nullptr;
-        PropertyTrigger trigger;
-    };
+    friend class PropertyStore;
 
-    bool SetPropertyCore(
-        std::wstring_view name,
-        const PropertyValue& value,
-        bool local) noexcept;
     Size ApplyMeasureConstraints(Size available) noexcept;
     Size ApplySizeConstraints(Size content) const noexcept;
     Rect ResolveSlot(const Rect& slot) const noexcept;
-    void RecordLocalProperty(std::wstring_view name) noexcept;
-    void EvaluateTriggeredProperty(std::wstring_view name) noexcept;
-    void SetTriggerValue(std::wstring_view name, const PropertyValue& value) noexcept;
-    void ClearTriggerValue(std::wstring_view name) noexcept;
-    PropertyValue StyleOrDefault(std::wstring_view name) const noexcept;
-
-    struct AttachedEntry {
-        const AttachedPropertyMetadata* metadata = nullptr;
-        PropertyValue value;
-        // A local value is cleared by ClearValue; a style value is not.
-        bool local = false;
-    };
-
-    bool SetAttachedValue(
-        const AttachedPropertyMetadata& metadata,
-        const PropertyValue& value,
-        bool local) noexcept;
 
     Element* parent_ = nullptr;
     const Theme* theme_ = nullptr;
@@ -528,7 +505,7 @@ private:
     std::wstring accessibility_name_;
     std::wstring key_;
     Element* context_menu_ = nullptr;
-    PropertyChangedEvent property_changed_;
+    PropertyStore properties_{this};
     std::uint32_t foreground_ = 0;
     bool has_foreground_ = false;
     Thickness margin_{};
@@ -539,15 +516,8 @@ private:
     float max_width_ = 0.0f;
     float max_height_ = 0.0f;
     Size content_desired_{};
-    std::vector<AttachedEntry> attached_;
     std::vector<std::pair<std::wstring, PropertyValue>> resources_;
     std::vector<std::pair<std::wstring, std::wstring>> theme_bindings_;
-    std::vector<TriggerEntry> triggers_;
-    std::unordered_map<std::wstring, Subscription> trigger_subscriptions_;
-    std::unordered_map<std::wstring, PropertyValue> trigger_values_;
-    std::unordered_map<std::wstring, PropertyValue> style_values_;
-    bool evaluating_trigger_ = false;
-    std::vector<std::wstring> local_properties_;
     HorizontalAlignment horizontal_alignment_ = HorizontalAlignment::Stretch;
     VerticalAlignment vertical_alignment_ = VerticalAlignment::Stretch;
     bool focused_ = false;

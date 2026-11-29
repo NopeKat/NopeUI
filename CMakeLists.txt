@@ -46,6 +46,7 @@ add_library(nopeui_layout STATIC
     src/layout/element.cpp
     src/layout/element_properties.cpp
     src/layout/element_styles.cpp
+    src/layout/property_store.cpp
     src/layout/style.cpp
 )
 

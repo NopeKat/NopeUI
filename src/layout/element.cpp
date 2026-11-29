@@ -343,7 +343,7 @@ void Element::SetEnabled(bool enabled) noexcept {
     enabled_ = enabled;
     Invalidate();
     // Triggers and bindings watch this property, so report it like SetProperty.
-    property_changed_.Raise(kIsEnabledProperty, PropertyValue(old), PropertyValue(enabled_));
+    properties_.Raise(kIsEnabledProperty, PropertyValue(old), PropertyValue(enabled_));
 }
 
 bool Element::BubbleWheel(int delta) noexcept {
