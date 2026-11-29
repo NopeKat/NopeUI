@@ -38,6 +38,19 @@ struct ZipInput {
     std::vector<unsigned char> data;
 };
 
+// Defined by the diagnostics unit for the crash unit; both are read on the
+// faulting thread, so neither takes the logging lock.
+bool CrashCaptureActive() noexcept;
+const std::wstring& CrashDirectory() noexcept;
+
+// Defined by the crash unit.
+void SetCrashLogPath(const std::wstring& path) noexcept;
+bool BuildDumpPath(const wchar_t* prefix, wchar_t* path, std::size_t capacity) noexcept;
+std::wstring CrashPath();
+bool WriteMinidump(const wchar_t* path, EXCEPTION_POINTERS* pointers) noexcept;
+LONG WINAPI OnUnhandledException(EXCEPTION_POINTERS* pointers) noexcept;
+LONG WINAPI OnFirstChanceException(EXCEPTION_POINTERS* pointers) noexcept;
+
 // Defined by the environment unit.
 std::string ResourceSummary();
 std::string EnvironmentSummaryInternal();
