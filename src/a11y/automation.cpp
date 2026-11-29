@@ -1,4 +1,4 @@
-#include "nopeui/platform/automation.h"
+#include "nopeui/a11y/automation.h"
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN

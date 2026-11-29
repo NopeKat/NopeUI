@@ -20,7 +20,7 @@
 #include "nopeui/base/ref.h"
 #include "nopeui/base/result.h"
 #include "nopeui/layout/element.h"
-#include "nopeui/platform/automation.h"
+#include "nopeui/a11y/automation.h"
 #include "nopeui/theme/theme.h"
 
 namespace nopeui {

@@ -18,7 +18,7 @@
 #include "nopeui/graphics/offscreen.h"
 #include "nopeui/graphics/scene.h"
 #include "nopeui/layout/style.h"
-#include "nopeui/platform/automation.h"
+#include "nopeui/a11y/automation.h"
 
 #include <algorithm>
 #include <atomic>

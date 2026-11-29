@@ -16,6 +16,11 @@ try {
         throw "CMake configure failed for preset '$Preset'."
     }
 
+    & (Join-Path $PSScriptRoot 'deps.ps1')
+    if ($LASTEXITCODE -ne 0) {
+        throw "Module dependency check failed."
+    }
+
     & $cmake --build --preset $Preset
     if ($LASTEXITCODE -ne 0) {
         throw "CMake build failed for preset '$Preset'."
