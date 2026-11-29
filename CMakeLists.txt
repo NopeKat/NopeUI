@@ -78,6 +78,7 @@ add_library(nopeui_platform STATIC
     src/platform/present/window_graphics_state.cpp
     src/platform/window.cpp
     src/platform/window_input.cpp
+    src/platform/window_proc.cpp
     src/platform/window_render.cpp
     src/platform/window_resize.cpp
 )
