@@ -223,6 +223,11 @@ IRawElementProviderFragment* MakeMenuItemProvider(
     std::wstring name,
     IRawElementProviderFragmentRoot* root);
 
+// Defined by the text range unit.
+ITextRangeProvider* MakeDocumentRange(AutomationHost* window, Element* element);
+ITextRangeProvider* MakeSelectionRange(AutomationHost* window, Element* element);
+SAFEARRAY* MakeRangeArray(ITextRangeProvider* range);
+
 }  // namespace detail_automation
 }  // namespace nopeui
 
