@@ -10,11 +10,44 @@
 
 #include <Windows.h>
 
+#include <cstddef>
+#include <cstdio>
+#include <mutex>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
+#include "nopeui/base/diagnostic.h"
+
 namespace nopeui::diagnostic_detail {
+
+// The one diagnostics state. The log unit defines it and every other unit
+// reaches the same instance through this declaration, so a single lock guards
+// the log file and the directory it lives in.
+struct State {
+    std::mutex mutex;
+    std::FILE* file = nullptr;
+    std::string directory_utf8;
+    std::wstring directory_wide;
+    std::size_t max_file_bytes = 2u * 1024u * 1024u;
+    unsigned max_files = 3;
+    bool capture_crashes = false;
+    PVOID veh_handle = nullptr;
+    std::thread watchdog;
+};
+
+extern State g_state;
+
+// Defined by the log unit.
+std::string_view LevelName(LogLevel level) noexcept;
+std::string Timestamp();
+std::wstring LogPath(unsigned index);
+std::FILE* OpenLogFile(const std::wstring& path) noexcept;
+void CloseLogFile() noexcept;
+void WriteLineLocked(LogLevel level, std::string_view message);
+bool CreateDirectoryTree(const std::wstring& path) noexcept;
+Result<std::wstring> ResolveDirectory(std::string_view directory);
 
 inline std::string WideToUtf8(std::wstring_view text) {
     if (text.empty()) {
