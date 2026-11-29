@@ -124,6 +124,7 @@ target_compile_features(nopeui_controls PUBLIC cxx_std_20)
 
 add_library(nopeui_markup STATIC
     src/markup/xaml.cpp
+    src/markup/xaml_parser.cpp
 )
 
 target_link_libraries(nopeui_markup
