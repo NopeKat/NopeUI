@@ -119,6 +119,12 @@ target_link_libraries(nopeui_a11y_element_provider_test
     PRIVATE nopeui_a11y nopeui_controls uiautomationcore oleaut32 ole32 user32)
 nopeui_add_test(nopeui_a11y.element_provider_test nopeui_a11y_element_provider_test)
 
+add_executable(nopeui_a11y_text_range_test a11y/text_range_test.cpp)
+target_include_directories(nopeui_a11y_text_range_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(nopeui_a11y_text_range_test
+    PRIVATE nopeui_a11y nopeui_controls uiautomationcore oleaut32 ole32 user32)
+nopeui_add_test(nopeui_a11y.text_range_test nopeui_a11y_text_range_test)
+
 # Script driven checks live in tools/scripts next to the code they guard.
 find_program(NOPEUI_PWSH_EXECUTABLE pwsh)
 if(NOPEUI_PWSH_EXECUTABLE)
