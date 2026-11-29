@@ -39,6 +39,9 @@ add_library(nopeui_theme STATIC
     src/theme/theme.cpp
 )
 
+# Only nopeui_base is a public link: it owns the shared include directory.
+# Every other module link is private, so a dependency does not leak its
+# interface to consumers; static linking still resolves the symbols.
 target_link_libraries(nopeui_theme PUBLIC nopeui_base PRIVATE advapi32)
 target_compile_features(nopeui_theme PUBLIC cxx_std_20)
 
@@ -51,7 +54,7 @@ add_library(nopeui_layout STATIC
     src/layout/style.cpp
 )
 
-target_link_libraries(nopeui_layout PUBLIC nopeui_base nopeui_theme)
+target_link_libraries(nopeui_layout PUBLIC nopeui_base PRIVATE nopeui_theme)
 target_compile_features(nopeui_layout PUBLIC cxx_std_20)
 
 add_library(nopeui_a11y STATIC
@@ -62,8 +65,8 @@ add_library(nopeui_a11y STATIC
 )
 
 target_link_libraries(nopeui_a11y
-    PUBLIC nopeui_base nopeui_layout
-    PRIVATE uiautomationcore oleaut32 ole32
+    PUBLIC nopeui_base
+    PRIVATE nopeui_layout uiautomationcore oleaut32 ole32
 )
 target_compile_features(nopeui_a11y PUBLIC cxx_std_20)
 
@@ -76,8 +79,8 @@ add_library(nopeui_platform STATIC
 )
 
 target_link_libraries(nopeui_platform
-    PUBLIC nopeui_base nopeui_theme
-    PRIVATE user32 d3d11 dxgi d2d1 dcomp dwrite dwmapi imm32 uiautomationcore oleaut32 nopeui_graphics nopeui_layout nopeui_controls nopeui_a11y
+    PUBLIC nopeui_base
+    PRIVATE nopeui_theme user32 d3d11 dxgi d2d1 dcomp dwrite dwmapi imm32 uiautomationcore oleaut32 nopeui_graphics nopeui_layout nopeui_controls nopeui_a11y
 )
 target_compile_features(nopeui_platform PUBLIC cxx_std_20)
 
@@ -121,8 +124,8 @@ add_library(nopeui_controls STATIC
 )
 
 target_link_libraries(nopeui_controls
-    PUBLIC nopeui_base nopeui_layout
-    PRIVATE d2d1 nopeui_graphics
+    PUBLIC nopeui_base
+    PRIVATE nopeui_layout d2d1 nopeui_graphics
 )
 target_compile_features(nopeui_controls PUBLIC cxx_std_20)
 
@@ -133,8 +136,8 @@ add_library(nopeui_markup STATIC
 )
 
 target_link_libraries(nopeui_markup
-    PUBLIC nopeui_base nopeui_layout
-    PRIVATE nopeui_theme nopeui_controls
+    PUBLIC nopeui_base
+    PRIVATE nopeui_layout nopeui_theme nopeui_controls
 )
 target_compile_features(nopeui_markup PUBLIC cxx_std_20)
 
