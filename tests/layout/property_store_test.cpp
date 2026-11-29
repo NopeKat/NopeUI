@@ -151,12 +151,11 @@ int main() {
         store.ClearStyleValues();
         NOPEUI_CHECK(box->ForegroundOr(0u) == 0x00999999u);
 
-        // With the trigger gone there is no style left, so the property falls
-        // back to the metadata default instead of a stale colour. The default
-        // is an explicit zero, so the element reports a foreground again.
+        // With the trigger gone there is no style left, so the element goes
+        // back to inheriting its foreground instead of pinning black.
         store.RemoveTriggers(&marker);
-        NOPEUI_CHECK(box->HasForeground());
-        NOPEUI_CHECK(box->ForegroundOr(0x00555555u) == 0u);
+        NOPEUI_CHECK(!box->HasForeground());
+        NOPEUI_CHECK(box->ForegroundOr(0x00555555u) == 0x00555555u);
     }
 
     // Attached values follow the same local versus style rule.
@@ -224,9 +223,9 @@ int main() {
         NOPEUI_CHECK(button->IsEnabled());
         NOPEUI_CHECK(!store.HasLocalProperty(L"IsEnabled"));
         NOPEUI_CHECK(store.ClearValue(L"Foreground"));
-        // Clearing lands on the metadata default, which is an explicit zero
-        // rather than "no foreground".
-        NOPEUI_CHECK(button->ForegroundOr(0x00555555u) == 0u);
+        // Clearing drops the explicit colour so the element inherits again.
+        NOPEUI_CHECK(!button->HasForeground());
+        NOPEUI_CHECK(button->ForegroundOr(0x00555555u) == 0x00555555u);
     }
 
     // Type mismatches and out of range values never reach the element.

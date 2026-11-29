@@ -83,6 +83,7 @@ private:
         std::wstring_view name,
         const PropertyValue& value,
         bool local) noexcept;
+    void ResetToFallback(std::wstring_view name) noexcept;
     void RecordLocalProperty(std::wstring_view name) noexcept;
     void EvaluateTriggeredProperty(std::wstring_view name) noexcept;
     void SetTriggerValue(std::wstring_view name, const PropertyValue& value) noexcept;

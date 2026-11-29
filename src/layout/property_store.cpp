@@ -119,11 +119,35 @@ bool PropertyStore::ClearValue(std::wstring_view name) noexcept {
     if (active != trigger_values_.end()) {
         SetPropertyCore(name, active->second, false);
     } else {
-        SetPropertyCore(name, StyleOrDefault(name), false);
+        ResetToFallback(name);
         // A trigger that lost to the local value gets another chance.
         RefreshTriggers();
     }
     return true;
+}
+
+void PropertyStore::ResetToFallback(std::wstring_view name) noexcept {
+    // A style value is a real value, even when it equals the default.
+    if (const auto found = style_values_.find(std::wstring(name));
+        found != style_values_.end()) {
+        SetPropertyCore(name, found->second, false);
+        return;
+    }
+    // Foreground has no default: an element without one inherits from its
+    // parent, so writing the metadata default would pin it to black instead.
+    if (name == L"Foreground") {
+        if (!owner_->has_foreground_) {
+            return;
+        }
+        const std::uint32_t previous = owner_->foreground_;
+        owner_->has_foreground_ = false;
+        owner_->foreground_ = 0;
+        owner_->Invalidate();
+        changed_.Raise(
+            kForegroundProperty, PropertyValue(previous), PropertyValue(0u));
+        return;
+    }
+    SetPropertyCore(name, StyleOrDefault(name), false);
 }
 
 bool PropertyStore::HasLocalProperty(std::wstring_view name) const noexcept {
@@ -427,7 +451,7 @@ void PropertyStore::ClearTriggerValue(std::wstring_view name) noexcept {
         return;
     }
     trigger_values_.erase(found);
-    SetPropertyCore(name, StyleOrDefault(name), false);
+    ResetToFallback(name);
 }
 
 void PropertyStore::ClearStyleValues() noexcept {
@@ -441,7 +465,7 @@ void PropertyStore::ClearStyleValues() noexcept {
         if (HasLocalProperty(name) || trigger_values_.count(name) != 0) {
             continue;
         }
-        SetPropertyCore(name, StyleOrDefault(name), false);
+        ResetToFallback(name);
     }
 }
 
