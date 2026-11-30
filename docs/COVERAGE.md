@@ -1,6 +1,6 @@
 # Coverage Record
 
-- Date: 2026-11-30 (sixth pass, after the control input and paint backfill)
+- Date: 2026-11-30 (seventh pass, after the grid, flex panel and scroll input backfill)
 - Preset: `x64-debug`
 - Tool: OpenCppCoverage 0.9.9.0, unpacked into `.build\tools\OpenCppCoverage` instead of installed system-wide
 - Entry: `tools/scripts/coverage.ps1 -Preset x64-debug -SkipBuild -ToolPath <OpenCppCoverage.exe>`
@@ -10,12 +10,12 @@
 ## Overall
 
 The report counts each linked module once per instrumented test binary, so its
-own totals read **91.3%**, 115925 of 126956 lines. De-duplicating by file and
-line, as the per-module table below does, gives **89.8%** (9797 of 10912 lines).
+own totals read **91.9%**, 116425 of 126703 lines. De-duplicating by file and
+line, as the per-module table below does, gives **90.5%** (9873 of 10912 lines).
 
 The 11-28 pass sat at 83.2% (7848 of 9523) with seven modules; the 11-30 third
-pass reached 87.7%, the fourth 88.3% and the fifth 88.9%. This pass works the
-text box editing half, the toggle switch and the dock panel.
+pass reached 87.7%, the fourth 88.3%, the fifth 88.9% and the sixth 89.8%. This
+pass works the grid panel, the flex panel and the scroll viewer input half.
 
 ## Per Module
 
@@ -26,7 +26,7 @@ text box editing half, the toggle switch and the dock panel.
 | a11y | 1242 / 1322 | 93.9% | 5 |
 | layout | 889 / 924 | 96.2% | 7 |
 | base | 665 / 739 | 90.0% | 9 |
-| controls | 3268 / 3640 | 89.8% | 27 |
+| controls | 3344 / 3640 | 91.9% | 27 |
 | platform | 1764 / 2119 | 83.2% | 17 |
 | graphics | 422 / 527 | 80.1% | 5 |
 
@@ -77,6 +77,22 @@ text box editing half, the toggle switch and the dock panel.
   `tests/controls/dock_panel_test.cpp`: the four edges in order, the last child
   fill switch through the property row, a null child, hit testing from the
   front and a painted frame.
+- `controls/grid.cpp` 95.3% (261 of 274) from
+  `tests/controls/grid_panel_test.cpp`: a null child ignored on add, columns
+  and rows added in order, the spacing set directly and clamped at zero, the
+  spacing property row with a legal and an illegal value, a cell read, the star
+  distribution with and without spare space, hit testing and a painted frame.
+- `controls/flex_panel.cpp` 91.1% (163 of 179) from
+  `tests/controls/flex_panel_test.cpp`: the gap, direction and wrap rows, a
+  growing child that has no width of its own so the slot decides it, a row that
+  wraps once the line is narrower than the children, the column direction, hit
+  testing and a painted frame.
+- `controls/scroll_viewer_input.cpp` 97.6% (121 of 124) from
+  `tests/controls/scroll_viewer_input_test.cpp`: the bar band hit test, the
+  wheel on the vertical and the shifted horizontal axis, a wheel step that
+  changes nothing, the four paging keys on both axes, an unknown key, a child
+  with no overflow, the disabled guards, a drag on each thumb and a release
+  without a drag.
 
 ## Word Move Fix
 
@@ -127,6 +143,19 @@ left uncovered on purpose rather than papered over:
   fallback, the stride-copy branch that a 32bpp WIC bitmap never takes, and the
   null-surface guards of the offscreen and hardware targets. Reaching them would
   mean faking a broken device, so they stay.
+- `platform/window_render.cpp` 80.7% (130 of 161) misses the same kind of guard:
+  a null graphics object, `TakeDeviceLost` and the recreate post, a frame that
+  the compositor dropped, a layout with a non-positive size and the recreate
+  path. `tests/platform/window_paths_test.cpp` already drives every message that
+  reaches this file (`WM_TIMER` for the retry, commit and resize-settle timers,
+  `WM_PAINT`, the recreate message), so the rest is defence against a device
+  that is gone, not a path a healthy window takes.
+- `platform/window_resize.cpp` 86.0% (123 of 143) misses the early returns for a
+  request that changes nothing, a live resize that is still settling and a
+  `Resize` that fails, plus the deferred tail of `EndLiveResize`.
+  `window_paths_test` drives the entry side (`WM_ENTERSIZEMOVE`, `WM_SIZING`,
+  `WM_NCLBUTTONDOWN`, `WM_EXITSIZEMOVE`) and `tests/platform/dpi_test.cpp`
+  drives `WM_DPICHANGED`, so these two files need no new test either.
 - `controls/text_box_edit.cpp` misses the branches that need the real clipboard
   to fail or to hold text the test wrote before the run.
 - `controls/toggle_switch.cpp` misses the focus ring, which needs a focused
@@ -144,7 +173,7 @@ being `graphics` at 80.1%. No module is below the line.
 - Coverage runs on the Debug build. `tools/scripts/coverage.ps1` writes a runner
   in the temp directory and reads the paths from the environment, and it passes
   `--modules "*nopeui*"` so only project modules are counted.
-- ctest holds 47 tests. `nopeui_markup.fuzz_test` fails under instrumentation: it
+- ctest holds 50 tests. `nopeui_markup.fuzz_test` fails under instrumentation: it
   asks for at least 20000 iterations within 5 seconds, and the instrumentation
   pushes throughput below that floor. That is measurement overhead, not a
   product defect; the script keeps the report and warns instead of aborting the
