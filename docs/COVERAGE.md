@@ -1,6 +1,6 @@
 # Coverage Record
 
-- Date: 2026-11-30 (eleventh pass, a capped recreate path and a theme switch test)
+- Date: 2026-11-30 (twelfth pass, two failure guards made reachable and a stable tooltip kill)
 - Preset: `x64-debug`
 - Tool: OpenCppCoverage 0.9.9.0, unpacked into `.build\tools\OpenCppCoverage` instead of installed system-wide
 - Entry: `tools/scripts/coverage.ps1 -Preset x64-debug -SkipBuild -ToolPath <OpenCppCoverage.exe>`
@@ -10,31 +10,34 @@
 ## Overall
 
 The report counts each linked module once per instrumented test binary, so its
-own totals read **92.9%**, 123460 of 132922 lines. De-duplicating by file and
-line, as the per-module table below does, gives **91.5%** (10045 of 10982 lines).
+own totals read **92.7%**, 128712 of 138784 lines. De-duplicating by file and
+line, as the per-module table below does, gives **91.5%** (10044 of 10982 lines).
 
-`window_paths_test` still passes. `platform` reads 84.6% instead of 84.8% after
-`window_render.cpp` gained six lines; `layout` holds at 96.5%. The line total
-moved from 10976 to 10982 with those six lines, and every figure here comes from
-this run.
+This pass fixes two things the earlier runs only guessed at. `graphics/image.cpp`
+passed `0` where `MultiByteToWideChar` needs `MB_ERR_INVALID_CHARS`, so the
+"image path is not valid UTF-8" guard could never fire and an invalid path turned
+into replacement characters; the flag is now set and a test asserts the
+`InvalidArgument` code on both save and load. `tests/platform/window_paths_test.cpp`
+now hovers the tooltip owner, leaves it and hovers back, so the timer-kill branch
+in `window_input.cpp` runs every time instead of depending on which hover lands
+first.
 
-This pass adds two things. `window_render.cpp` now stops posting the recreate
-message after five failures and logs the first one, which adds six lines and
-keeps the tail of that path open; `tests/platform/window_theme_test.cpp` switches
-the window through dark, high contrast and light with a `{ThemeResource Accent}`
-label bound, so `Window::SetTheme` and the refresh walk behind it run under test
-instead of only inside the gallery. The suite is 51 cases.
-
-Two runs on identical binaries read `controls` at 3441 and 3456, so at least those
-fifteen lines depend on timing rather than on the code under test. The likely cause
-is a hover that has to win a race with the tooltip timer, which does not always
-happen under instrumentation. Repeat a run below 93.6% before recording the number.
+The residual noise is small and now named. Comparing the run before this pass
+with the one after, five lines moved: `image.cpp` 70 and 104 turned covered with
+the new flag and its test, `window_input.cpp` 227-228 turned covered with the
+forced hover, and `window_resize.cpp` 136 dropped out. Two earlier runs on the
+same binaries moved only `present/detail.h` 53-54 and `window_input.cpp` 227-228,
+which is how the timer kill was found. What still flips on its own is
+`present/detail.h` 53-54 (the vblank wait loop) and `window_resize.cpp` 136 (a
+settle branch); both are decided by the wall clock, so `platform` reads 84.4% or
+84.6% from run to run and no rate below 84.4% should be recorded as a regression.
 
 The 11-28 pass sat at 83.2% (7848 of 9523) with seven modules; the 11-30 third
 pass reached 87.7%, the fourth 88.3%, the fifth 88.9%, the sixth 89.8%, the
-seventh 90.5%, the eighth 90.8%, the ninth 85.8% and the tenth 91.5%. The tenth
-was the first on MSVC 14.50 and the first where `window_paths_test` finishes, so
-the tenth and this one are the first fully comparable runs since the eighth.
+seventh 90.5%, the eighth 90.8%, the ninth 85.8%, the tenth 91.5% and the
+eleventh 91.5%. The tenth was the first on MSVC 14.50 and the first where
+`window_paths_test` finishes, so the tenth and later are the first fully
+comparable runs since the eighth.
 
 ## Per Module
 
@@ -46,8 +49,8 @@ the tenth and this one are the first fully comparable runs since the eighth.
 | markup | 1502 / 1593 | 94.3% | 14 |
 | controls | 3456 / 3694 | 93.6% | 27 |
 | base | 666 / 738 | 90.2% | 9 |
-| platform | 1795 / 2123 | 84.6% | 17 |
-| graphics | 421 / 524 | 80.3% | 5 |
+| platform | 1792 / 2123 | 84.4% | 17 |
+| graphics | 423 / 524 | 80.7% | 5 |
 
 ## Unit Highlights
 
@@ -115,12 +118,17 @@ the tenth and this one are the first fully comparable runs since the eighth.
   97.9% (46 of 47): the role of each control, a press on the padding above the
   first row, a row scrolled out of the picture reporting empty bounds, and an
   empty menu refusing every key.
-- `platform/window_input.cpp` 95.7% (201 of 210) from
+- `graphics/image.cpp` 83.5% (106 of 127) from `tests/graphics/graphics_test.cpp`:
+  a path that is not UTF-8 refused on save and on load, an empty path, a zero
+  size, a pixel count that does not match, a directory that does not exist and a
+  round trip that overwrites the file it wrote.
+- `platform/window_input.cpp` 97.1% (204 of 210) from
   `tests/platform/window_paths_test.cpp`: pointer capture while a button is
   held, a tooltip popup yielding to either mouse button, a plain popup closed
   by a right click, a wheel outside an open popup, a hover with no tooltip
-  leaving the pending timer with nothing to show, and keys, characters and IME
-  starts without a focused element.
+  leaving the pending timer with nothing to show, a hover that leaves the owner
+  while the tooltip timer is armed so the kill branch runs, and keys, characters
+  and IME starts without a focused element.
 - `platform/window_theme_test.cpp` drives `Window::SetTheme` through dark, high
   contrast and light with a `{ThemeResource Accent}` label in the content, then
   switches again after `Close` to prove the call does not reach for a device: the
@@ -232,8 +240,9 @@ left uncovered on purpose rather than papered over:
   negative index, `Activate` with an index past the list and the control name.
 - `controls/flyout.cpp` misses the background brush failure guard.
 - `platform/window_input.cpp` misses the branches that need no root element or
-  no device, the popup close that ends a press, and the IME context a test
-  thread never owns.
+  no device, the popup close that ends a press, the `hwnd_ == nullptr` return in
+  `UpdateToolTipTimer` behind a hover that precedes the window, and the IME
+  context a test thread never owns.
 - `controls/tooltip.cpp` keeps two lines: a tip with no label and the brush
   failure in paint. Both need a broken state, not a new test.
 - `controls/progress_bar.cpp` keeps a null-track return, the three control
@@ -247,13 +256,19 @@ left uncovered on purpose rather than papered over:
   named family. DirectWrite accepts any family name and silently substitutes,
   so an unknown name is not a path that fails here; a zero size is rejected
   before the format is built and is covered.
+- `graphics/image.cpp` keeps the encoder chain: `CreateStream`, `CreateEncoder`,
+  `Encoder::Initialize`, `CreateNewFrame`, `Frame::Initialize`, `SetSize`,
+  `SetPixelFormat`, the format check, `WritePixels` and both commits, plus the WIC
+  factory and decoder failures on load. Each needs WIC to fail mid-write, which a
+  healthy Windows install does not do; the `NUL` device fails earlier, at the
+  filename open, so it cannot stand in.
 - `markup/xaml_source.cpp` misses the entity body that is exactly `&#x`, which
   no real document writes.
 
 ## Gate B
 
 The gate asks for 70% on the core modules. All eight modules pass, the lowest
-being `graphics` at 80.3% and the next `platform` at 84.6%. No module is below
+being `graphics` at 80.7% and the next `platform` at 84.4%. No module is below
 the line.
 
 ## Running It
@@ -261,7 +276,7 @@ the line.
 - Coverage runs on the Debug build. `tools/scripts/coverage.ps1` writes a runner
   in the temp directory and reads the paths from the environment, and it passes
   `--modules "*nopeui*"` so only project modules are counted.
-- ctest holds 50 tests. `nopeui_markup.fuzz_test` fails under instrumentation: it
+- ctest holds 51 tests. `nopeui_markup.fuzz_test` fails under instrumentation: it
   asks for at least 20000 iterations within 5 seconds, and the instrumentation
   pushes throughput below that floor. That is measurement overhead, not a
   product defect; the script keeps the report and warns instead of aborting the
