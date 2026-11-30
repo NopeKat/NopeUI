@@ -1,6 +1,6 @@
 # Coverage Record
 
-- Date: 2026-11-30 (ninth pass, control edges and the text fallback)
+- Date: 2026-11-30 (tenth pass, MSVC 14.50 and a window test that no longer needs a device)
 - Preset: `x64-debug`
 - Tool: OpenCppCoverage 0.9.9.0, unpacked into `.build\tools\OpenCppCoverage` instead of installed system-wide
 - Entry: `tools/scripts/coverage.ps1 -Preset x64-debug -SkipBuild -ToolPath <OpenCppCoverage.exe>`
@@ -10,35 +10,32 @@
 ## Overall
 
 The report counts each linked module once per instrumented test binary, so its
-own totals read **89.8%**, 117887 of 131210 lines. De-duplicating by file and
-line, as the per-module table below does, gives **85.8%** (9367 of 10912 lines).
+own totals read **92.9%**, 123460 of 132922 lines. De-duplicating by file and
+line, as the per-module table below does, gives **91.5%** (10046 of 10976 lines).
 
-That number is lower than the eighth pass for one reason only:
-`nopeui_platform.window_paths_test` fails in this environment, so the binary
-that carries most of `platform` and part of `layout` contributed almost nothing.
-`platform` read 84.3% when the test last ran to the end and 58.5% here, and
-`layout` fell from 96.2% to 94.9% for the same reason. The eighth-pass figures
-stay the reference for both modules until the desktop renders frames again.
+`window_paths_test` passes again, so `platform` recovered from 58.5% to 84.8%
+and `layout` from 94.9% to 96.5%. The line totals moved from 10912 to 10976
+because the toolchain is now MSVC 14.50 and the window test changed; both are
+counted from this run, not carried over from the ninth pass.
 
 The 11-28 pass sat at 83.2% (7848 of 9523) with seven modules; the 11-30 third
 pass reached 87.7%, the fourth 88.3%, the fifth 88.9%, the sixth 89.8%, the
-seventh 90.5% and the eighth 90.8%. This pass works the edges of the tooltip,
-the progress bar and the slider, and the text fallback in `graphics`. The three
-control files were also measured on their own binary, where they read
-`tooltip.cpp` 96.7%, `progress_bar.cpp` 94.7% and `slider.cpp` 97.4%.
+seventh 90.5%, the eighth 90.8% and the ninth 85.8%. This pass is the first on
+MSVC 14.50 and the first where `window_paths_test` finishes, so it is also the
+first fully comparable run since the eighth.
 
 ## Per Module
 
 | Module | Covered / Total | Line rate | Files |
 | ------ | --------------- | --------- | ----- |
 | theme | 46 / 47 | 97.9% | 1 |
-| layout | 877 / 924 | 94.9% | 7 |
-| markup | 1502 / 1594 | 94.2% | 14 |
-| a11y | 1242 / 1322 | 93.9% | 5 |
-| controls | 3373 / 3640 | 92.7% | 27 |
-| base | 665 / 739 | 90.0% | 9 |
-| graphics | 422 / 527 | 80.1% | 5 |
-| platform | 1240 / 2119 | 58.5% | 17 |
+| layout | 923 / 956 | 96.5% | 7 |
+| a11y | 1236 / 1307 | 94.6% | 5 |
+| markup | 1502 / 1593 | 94.3% | 14 |
+| controls | 3456 / 3694 | 93.6% | 27 |
+| base | 666 / 738 | 90.2% | 9 |
+| platform | 1796 / 2117 | 84.8% | 17 |
+| graphics | 421 / 524 | 80.3% | 5 |
 
 ## Unit Highlights
 
@@ -227,11 +224,9 @@ left uncovered on purpose rather than papered over:
 
 ## Gate B
 
-The gate asks for 70% on the core modules. All eight modules pass on the
-eighth-pass numbers, the lowest being `graphics` at 80.1% and the next
-`platform` at 84.3%. This pass reads `platform` at 58.5% only because
-`window_paths_test` fails before it runs; see the note under Overall. No module
-is below the line on a run where that test completes.
+The gate asks for 70% on the core modules. All eight modules pass, the lowest
+being `graphics` at 80.3% and the next `platform` at 84.8%. No module is below
+the line.
 
 ## Running It
 
@@ -244,9 +239,10 @@ is below the line on a run where that test completes.
   product defect; the script keeps the report and warns instead of aborting the
   run.
 - Only `src` is counted; tests and samples are not.
-- `nopeui_platform.window_paths_test` currently fails on this machine, first at
-  the hover frame count and once as a full 600 second timeout. The failure was
-  reproduced on the already committed tree with `git stash`, and `dpi_test` and
-  the gallery stay green, so it is the desktop dropping frames rather than a
-  code regression. The instrumented run inherits that failure and loses the
-  window path lines.
+- `nopeui_platform.window_paths_test` now runs the window in software rendering
+  and asserts hover through the tooltip popup instead of a composited frame, so
+  it no longer depends on a working D3D device. The earlier failures were the
+  desktop dropping the device after `Hide`/`Show`; `RenderFrame` then posts the
+  recreate message, and the recreate stalls in this session, so the frame
+  counter stayed frozen. `docs/COVERAGE.md` and the test comment both record the
+  reason.
