@@ -341,6 +341,11 @@ int main() {
 
     // Tooltip timer opens and the pointer leaving the layer closes it.
     SendMouseMessage(window->Handle(), WM_MOUSEMOVE, tip_point, scale);
+    // Leaving the owner before the timer fires kills the armed timer, which is
+    // the only way the kill branch runs; without this move it depends on which
+    // hover arrives first and the coverage shifts between runs.
+    SendMouseMessage(window->Handle(), WM_MOUSEMOVE, header_point, scale);
+    SendMouseMessage(window->Handle(), WM_MOUSEMOVE, tip_point, scale);
     SendMessageW(window->Handle(), WM_TIMER, kToolTipTimerId, 0);
     NOPEUI_CHECK(window->HasPopup());
     SendMouseMessage(
