@@ -104,7 +104,7 @@ $info = @(
     "",
     "- build date: $(Get-Date -Format 'yyyy-MM-dd HH:mm')",
     "- variant: x64, static libraries, dynamic CRT (/MD)",
-    "- toolchain: CMake 4.4.4, MSVC 14.52.37025, Windows SDK 10.0.26100.0",
+    "- toolchain: CMake 4.4.4, MSVC 14.50.35717, Windows SDK 10.0.26100.0",
     "- target machine needs the VC++ x64 runtime",
     "- the sample apps run straight from bin\x64; page.xaml must stay beside nopeui_xaml_smoke.exe"
 )

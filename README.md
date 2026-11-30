@@ -34,7 +34,7 @@ Popups are hosted by the window's built-in overlay root rather than pushed into 
 
 ## Building
 
-Toolchain versions are pinned to CMake 4.4.4, Visual Studio 18 2026, MSVC 14.52.37025, and Windows SDK 10.0.26100.0; the generator is `Visual Studio 18 2026`, and Ninja is not used.
+Toolchain versions are pinned to CMake 4.4.4, Visual Studio 18 2026, MSVC 14.50.35717, and Windows SDK 10.0.26100.0; the generator is `Visual Studio 18 2026`, and Ninja is not used.
 
 ```powershell
 .\tools\scripts\build.ps1 -Preset x64-debug
