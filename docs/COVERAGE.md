@@ -1,6 +1,6 @@
 # Coverage Record
 
-- Date: 2026-11-30 (seventh pass, after the grid, flex panel and scroll input backfill)
+- Date: 2026-11-30 (eighth pass, after the menu, window input and loader backfill)
 - Preset: `x64-debug`
 - Tool: OpenCppCoverage 0.9.9.0, unpacked into `.build\tools\OpenCppCoverage` instead of installed system-wide
 - Entry: `tools/scripts/coverage.ps1 -Preset x64-debug -SkipBuild -ToolPath <OpenCppCoverage.exe>`
@@ -10,24 +10,25 @@
 ## Overall
 
 The report counts each linked module once per instrumented test binary, so its
-own totals read **91.9%**, 116425 of 126703 lines. De-duplicating by file and
-line, as the per-module table below does, gives **90.5%** (9873 of 10912 lines).
+own totals read **92.2%**, 120926 of 131210 lines. De-duplicating by file and
+line, as the per-module table below does, gives **90.8%** (9912 of 10912 lines).
 
 The 11-28 pass sat at 83.2% (7848 of 9523) with seven modules; the 11-30 third
-pass reached 87.7%, the fourth 88.3%, the fifth 88.9% and the sixth 89.8%. This
-pass works the grid panel, the flex panel and the scroll viewer input half.
+pass reached 87.7%, the fourth 88.3%, the fifth 88.9%, the sixth 89.8% and the
+seventh 90.5%. This pass works the menu bar, the context menu, the flyout, the
+window input and focus paths and the loader rejections.
 
 ## Per Module
 
 | Module | Covered / Total | Line rate | Files |
 | ------ | --------------- | --------- | ----- |
 | theme | 46 / 47 | 97.9% | 1 |
-| markup | 1501 / 1594 | 94.2% | 14 |
+| markup | 1502 / 1594 | 94.2% | 14 |
 | a11y | 1242 / 1322 | 93.9% | 5 |
 | layout | 889 / 924 | 96.2% | 7 |
 | base | 665 / 739 | 90.0% | 9 |
-| controls | 3344 / 3640 | 91.9% | 27 |
-| platform | 1764 / 2119 | 83.2% | 17 |
+| controls | 3359 / 3640 | 92.3% | 27 |
+| platform | 1787 / 2119 | 84.3% | 17 |
 | graphics | 422 / 527 | 80.1% | 5 |
 
 ## Unit Highlights
@@ -87,6 +88,27 @@ pass works the grid panel, the flex panel and the scroll viewer input half.
   growing child that has no width of its own so the slot decides it, a row that
   wraps once the line is narrower than the children, the column direction, hit
   testing and a painted frame.
+- `controls/menu_bar.cpp` 97.6% (203 of 208) from
+  `tests/controls/controls_test.cpp`: a click past the last title hits no item,
+  the bar reports its automation role, an index it does not have and a bar too
+  narrow for its first title both report empty bounds, and an empty bar takes
+  neither focus nor a key.
+- `controls/context_menu.cpp` 94.8% (181 of 191) and `controls/flyout.cpp`
+  97.9% (46 of 47): the role of each control, a press on the padding above the
+  first row, a row scrolled out of the picture reporting empty bounds, and an
+  empty menu refusing every key.
+- `platform/window_input.cpp` 95.7% (201 of 210) from
+  `tests/platform/window_paths_test.cpp`: pointer capture while a button is
+  held, a tooltip popup yielding to either mouse button, a plain popup closed
+  by a right click, a wheel outside an open popup, a hover with no tooltip
+  leaving the pending timer with nothing to show, and keys, characters and IME
+  starts without a focused element.
+- `platform/window_focus.cpp` 98.0% (48 of 49): Shift and Tab wrapping back from
+  the first stop to the last, and a tree with no focusable element leaving the
+  focus nowhere.
+- `markup/xaml_build.cpp` 95.9% (258 of 269): a context menu property holding
+  two elements, a style attribute with no resource key, a content property
+  holding two elements and a content property whose one element fails to build.
 - `controls/scroll_viewer_input.cpp` 97.6% (121 of 124) from
   `tests/controls/scroll_viewer_input_test.cpp`: the bar band hit test, the
   wheel on the vertical and the shifted horizontal axis, a wheel step that
@@ -162,11 +184,22 @@ left uncovered on purpose rather than papered over:
   element, and the brush failures.
 - `controls/dock_panel.cpp` misses the focus collection, which is protected, and
   the disabled early return behind it.
+- `controls/menu_bar.cpp` misses the brush failure guards in paint and the
+  out-of-range `OpenMenu`, which only the protected paths can reach.
+- `controls/context_menu.cpp` misses the brush guards, `EnsureVisible` with a
+  negative index, `Activate` with an index past the list and the control name.
+- `controls/flyout.cpp` misses the background brush failure guard.
+- `platform/window_input.cpp` misses the branches that need no root element or
+  no device, the popup close that ends a press, and the IME context a test
+  thread never owns.
+- `markup/xaml_source.cpp` misses the entity body that is exactly `&#x`, which
+  no real document writes.
 
 ## Gate B
 
 The gate asks for 70% on the core modules. All eight modules pass, the lowest
-being `graphics` at 80.1%. No module is below the line.
+being `graphics` at 80.1% and the next `platform` at 84.3%. No module is
+below the line.
 
 ## Running It
 
