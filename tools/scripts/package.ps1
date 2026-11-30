@@ -11,9 +11,9 @@ param(
 )
 
 # Assembles the preview package: headers, x64 static libraries built against
-# the dynamic CRT, the two sample apps, the docs, a source archive and a
-# checksum list, all inside one portable zip. The working tree has to be clean
-# so the source archive matches the binaries that were just built.
+# the dynamic CRT, the two sample apps, a source archive and a checksum list,
+# all inside one portable zip. The working tree has to be clean so the source
+# archive matches the binaries that were just built.
 
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -89,9 +89,6 @@ Copy-Item -LiteralPath (Join-Path $repoRoot 'samples\xaml_smoke\page.xaml') -Des
 # Documents and the AGPL source archive.
 Copy-Item -LiteralPath (Join-Path $repoRoot 'README.md') -Destination $stageRoot
 Copy-Item -LiteralPath (Join-Path $repoRoot 'LICENSE') -Destination $stageRoot
-New-Item -ItemType Directory -Force -Path (Join-Path $stageRoot 'docs') | Out-Null
-Copy-Item -LiteralPath (Join-Path $repoRoot 'docs\REPRODUCE.md') `
-    -Destination (Join-Path $stageRoot 'docs\REPRODUCE.md')
 
 $sourceDir = Join-Path $stageRoot 'source'
 New-Item -ItemType Directory -Force -Path $sourceDir | Out-Null
@@ -120,7 +117,6 @@ $expected = @(
     'bin\x64\nopeui_window_smoke.exe',
     'bin\x64\nopeui_xaml_smoke.exe',
     'bin\x64\page.xaml',
-    'docs\REPRODUCE.md',
     'README.md',
     'LICENSE',
     'package-info.txt',
