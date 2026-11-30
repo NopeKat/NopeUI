@@ -1,6 +1,6 @@
 # Coverage Record
 
-- Date: 2026-11-30 (twelfth pass, two failure guards made reachable and a stable tooltip kill)
+- Date: 2026-11-30 (thirteenth pass, the vblank wait split from its clock and the popup close contract)
 - Preset: `x64-debug`
 - Tool: OpenCppCoverage 0.9.9.0, unpacked into `.build\tools\OpenCppCoverage` instead of installed system-wide
 - Entry: `tools/scripts/coverage.ps1 -Preset x64-debug -SkipBuild -ToolPath <OpenCppCoverage.exe>`
@@ -10,32 +10,32 @@
 ## Overall
 
 The report counts each linked module once per instrumented test binary, so its
-own totals read **92.7%**, 128712 of 138784 lines. De-duplicating by file and
-line, as the per-module table below does, gives **91.5%** (10044 of 10982 lines).
+own totals read **92.7%**, 128806 of 138875 lines. De-duplicating by file and
+line, as the per-module table below does, gives **91.5%** (10051 of 10987 lines).
 
-This pass fixes two things the earlier runs only guessed at. `graphics/image.cpp`
-passed `0` where `MultiByteToWideChar` needs `MB_ERR_INVALID_CHARS`, so the
-"image path is not valid UTF-8" guard could never fire and an invalid path turned
-into replacement characters; the flag is now set and a test asserts the
-`InvalidArgument` code on both save and load. `tests/platform/window_paths_test.cpp`
-now hovers the tooltip owner, leaves it and hovers back, so the timer-kill branch
-in `window_input.cpp` runs every time instead of depending on which hover lands
-first.
+This pass takes the last clock-driven line out of the noise. `present/detail.h`
+now keeps the vblank arithmetic in `VblankWaitMilliseconds`, which takes the
+submit, vblank, refresh period, clock and frequency as numbers, and
+`MillisecondsToNextVblank` does nothing but query DWM and call it. A test pins
+the loop at two steps, one step and the zero clamp, so line 53 no longer depends
+on where the clock sits when the case runs. The header also picked up the
+`NOMINMAX` guard, `<mutex>` and a lean-and-mean block, because a test now includes
+it directly.
 
-The residual noise is small and now named. Comparing the run before this pass
-with the one after, five lines moved: `image.cpp` 70 and 104 turned covered with
-the new flag and its test, `window_input.cpp` 227-228 turned covered with the
-forced hover, and `window_resize.cpp` 136 dropped out. Two earlier runs on the
-same binaries moved only `present/detail.h` 53-54 and `window_input.cpp` 227-228,
-which is how the timer kill was found. What still flips on its own is
-`present/detail.h` 53-54 (the vblank wait loop) and `window_resize.cpp` 136 (a
-settle branch); both are decided by the wall clock, so `platform` reads 84.4% or
-84.6% from run to run and no rate below 84.4% should be recorded as a regression.
+`tests/platform/popup_test.cpp` pins the close contract instead of only the
+boolean: after `ClosePopup` the popup is still there because the close is posted,
+a second request while it is pending changes nothing, and the popup only goes
+away once the queue runs.
+
+Two runs of this pass still differ in `window_resize.cpp` line 136, the branch
+that ends a live resize once it settles. It needs the settle timer to fire inside
+a window the test does not control, so `platform` reads 84.5% or 84.6% and no
+rate below 84.4% should be recorded as a regression.
 
 The 11-28 pass sat at 83.2% (7848 of 9523) with seven modules; the 11-30 third
 pass reached 87.7%, the fourth 88.3%, the fifth 88.9%, the sixth 89.8%, the
-seventh 90.5%, the eighth 90.8%, the ninth 85.8%, the tenth 91.5% and the
-eleventh 91.5%. The tenth was the first on MSVC 14.50 and the first where
+seventh 90.5%, the eighth 90.8%, the ninth 85.8%, and the tenth to the twelfth
+all at 91.5%. The tenth was the first on MSVC 14.50 and the first where
 `window_paths_test` finishes, so the tenth and later are the first fully
 comparable runs since the eighth.
 
@@ -49,7 +49,7 @@ comparable runs since the eighth.
 | markup | 1502 / 1593 | 94.3% | 14 |
 | controls | 3456 / 3694 | 93.6% | 27 |
 | base | 666 / 738 | 90.2% | 9 |
-| platform | 1792 / 2123 | 84.4% | 17 |
+| platform | 1799 / 2128 | 84.5% | 17 |
 | graphics | 423 / 524 | 80.7% | 5 |
 
 ## Unit Highlights
@@ -129,6 +129,14 @@ comparable runs since the eighth.
   leaving the pending timer with nothing to show, a hover that leaves the owner
   while the tooltip timer is armed so the kill branch runs, and keys, characters
   and IME starts without a focused element.
+- `platform/present/detail.h` is exercised by `tests/platform/vblank_detail_test.cpp`
+  through `VblankWaitMilliseconds`: a clock past the recorded vblank stepping
+  twice, a clock just past it stepping once, a submit that lands late clamping at
+  zero, and the three nonsense numbers a broken timing query can hand over. The
+  query itself stays a wrapper and needs a compositor.
+- `platform/popup_test.cpp` pins the close contract: a close is posted rather than
+  applied, a second request while it is pending changes nothing, and the popup is
+  gone only after the queue runs.
 - `platform/window_theme_test.cpp` drives `Window::SetTheme` through dark, high
   contrast and light with a `{ThemeResource Accent}` label in the content, then
   switches again after `Close` to prove the call does not reach for a device: the
@@ -222,12 +230,15 @@ left uncovered on purpose rather than papered over:
   reaches this file (`WM_TIMER` for the retry, commit and resize-settle timers,
   `WM_PAINT`, the recreate message), so the rest is defence against a device
   that is gone, not a path a healthy window takes.
-- `platform/window_resize.cpp` 86.0% (123 of 143) misses the early returns for a
+- `platform/window_resize.cpp` 83.2% (119 of 143) misses the early returns for a
   request that changes nothing, a live resize that is still settling and a
-  `Resize` that fails, plus the deferred tail of `EndLiveResize`.
-  `window_paths_test` drives the entry side (`WM_ENTERSIZEMOVE`, `WM_SIZING`,
-  `WM_NCLBUTTONDOWN`, `WM_EXITSIZEMOVE`) and `tests/platform/dpi_test.cpp`
-  drives `WM_DPICHANGED`, so these two files need no new test either.
+  `Resize` that fails, plus the deferred tail of `EndLiveResize`. Line 136, the
+  settle branch, is the one line that still flips between runs: it waits for the
+  settle timer inside a live resize, and whether the test gets there in time is
+  the machine's business. `window_paths_test` drives the entry side
+  (`WM_ENTERSIZEMOVE`, `WM_SIZING`, `WM_NCLBUTTONDOWN`, `WM_EXITSIZEMOVE`) and
+  `tests/platform/dpi_test.cpp` drives `WM_DPICHANGED`, so these two files need
+  no new test either.
 - `controls/text_box_edit.cpp` misses the branches that need the real clipboard
   to fail or to hold text the test wrote before the run.
 - `controls/toggle_switch.cpp` misses the focus ring, which needs a focused
@@ -268,7 +279,7 @@ left uncovered on purpose rather than papered over:
 ## Gate B
 
 The gate asks for 70% on the core modules. All eight modules pass, the lowest
-being `graphics` at 80.7% and the next `platform` at 84.4%. No module is below
+being `graphics` at 80.7% and the next `platform` at 84.5%. No module is below
 the line.
 
 ## Running It
@@ -276,7 +287,7 @@ the line.
 - Coverage runs on the Debug build. `tools/scripts/coverage.ps1` writes a runner
   in the temp directory and reads the paths from the environment, and it passes
   `--modules "*nopeui*"` so only project modules are counted.
-- ctest holds 51 tests. `nopeui_markup.fuzz_test` fails under instrumentation: it
+- ctest holds 52 tests. `nopeui_markup.fuzz_test` fails under instrumentation: it
   asks for at least 20000 iterations within 5 seconds, and the instrumentation
   pushes throughput below that floor. That is measurement overhead, not a
   product defect; the script keeps the report and warns instead of aborting the
