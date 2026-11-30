@@ -80,6 +80,7 @@ add_library(nopeui_platform STATIC
     src/platform/present/window_graphics_commit.cpp
     src/platform/present/window_graphics_render.cpp
     src/platform/present/window_graphics_state.cpp
+    src/platform/present/window_graphics_surface.cpp
     src/platform/window.cpp
     src/platform/window_focus.cpp
     src/platform/window_input.cpp
