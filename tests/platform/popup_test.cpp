@@ -24,6 +24,11 @@ int main() {
     NOPEUI_CHECK(window->HasPopup());
     window->RenderFrame();
     window->ClosePopup();
+    // The close is posted rather than applied, so the popup is still there until
+    // the queue runs, and a second request while it is pending changes nothing.
+    NOPEUI_CHECK(window->HasPopup());
+    window->ClosePopup();
+    NOPEUI_CHECK(window->HasPopup());
 
     MSG message{};
     while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE) != FALSE) {
