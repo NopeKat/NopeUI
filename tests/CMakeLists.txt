@@ -21,6 +21,11 @@ add_nopeui_base_test(strings_test base/strings_test.cpp)
 add_nopeui_base_test(version_test base/version_test.cpp)
 add_nopeui_base_test(diagnostic_test base/diagnostic_test.cpp)
 
+add_executable(nopeui_base_diagnostic_internal_test base/diagnostic_internal_test.cpp)
+target_include_directories(nopeui_base_diagnostic_internal_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(nopeui_base_diagnostic_internal_test PRIVATE nopeui_base)
+nopeui_add_test(nopeui_base.diagnostic_internal_test nopeui_base_diagnostic_internal_test)
+
 add_executable(nopeui_theme_theme_test theme/theme_test.cpp)
 target_link_libraries(nopeui_theme_theme_test PRIVATE nopeui_theme)
 nopeui_add_test(nopeui_theme.theme_test nopeui_theme_theme_test)
