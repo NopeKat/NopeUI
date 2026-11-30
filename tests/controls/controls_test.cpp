@@ -107,6 +107,8 @@ int main() {
         NOPEUI_CHECK(e.AccessibilityRangeMaximum() == 100.0);
         NOPEUI_CHECK(e.IsAccessibilityRangeReadOnly());
         NOPEUI_CHECK(e.AccessibilityRangeSmallChange() == 0.0);
+        NOPEUI_CHECK(e.AccessibilityRangeLargeChange() == 0.0);
+        NOPEUI_CHECK(e.HasAccessibilityRange());
         NOPEUI_CHECK(e.AccessibilityRole() == nopeui::AccessibleRole::ProgressBar);
     }
 
@@ -336,6 +338,38 @@ int main() {
         NOPEUI_CHECK(e.SetProperty(L"Maximum", nopeui::PropertyValue(20.0)));
         NOPEUI_CHECK(e.SetProperty(L"Minimum", nopeui::PropertyValue(1.0)));
         NOPEUI_CHECK(!e.GetProperty(L"Missing", &value));
+        NOPEUI_CHECK(e.HasAccessibilityRange());
+        NOPEUI_CHECK(!e.IsAccessibilityRangeReadOnly());
+        NOPEUI_CHECK(e.AccessibilityRole() == nopeui::AccessibleRole::Slider);
+
+        // A release with no press, a press outside the track and a track with
+        // no width all leave the value where it was.
+        const double idle_value = slider->Value();
+        e.OnPointerUp(nopeui::Point{100.0f, 12.0f});
+        e.OnPointerDown(nopeui::Point{400.0f, 12.0f});
+        e.OnPointerUp(nopeui::Point{400.0f, 12.0f});
+        e.SetEnabled(false);
+        e.OnPointerDown(nopeui::Point{100.0f, 12.0f});
+        NOPEUI_CHECK(!e.IsFocusable());
+        e.SetEnabled(true);
+        NOPEUI_CHECK(e.IsFocusable());
+        NOPEUI_CHECK(slider->Value() == idle_value);
+
+        auto narrow = nopeui::Slider::Create(0.5, 0.0, 1.0);
+        nopeui::Element& narrow_e = *narrow;
+        narrow_e.Measure(nopeui::Size{10.0f, 20.0f});
+        narrow_e.Arrange(nopeui::Rect{0.0f, 0.0f, 10.0f, 20.0f});
+        narrow_e.OnPointerDown(nopeui::Point{5.0f, 10.0f});
+        narrow_e.OnPointerUp(nopeui::Point{5.0f, 10.0f});
+        NOPEUI_CHECK(narrow->Value() >= 0.0);
+
+        // Narrowing the range pulls the value back and tells the handler.
+        slider->SetRange(0.0, 10.0);
+        slider->SetValue(5.0);
+        last_value = -1.0;
+        slider->SetRange(0.0, 3.0);
+        NOPEUI_CHECK(slider->Value() == 3.0);
+        NOPEUI_CHECK(last_value == 3.0);
         e.OnPointerLeave();
     }
 
@@ -951,6 +985,16 @@ int main() {
         auto owner = nopeui::Label::Create(L"Owner");
         nopeui::ToolTipService::SetToolTip(owner.Get(), L"Owned");
         NOPEUI_CHECK(nopeui::ToolTipService::GetToolTip(owner.Get()) == L"Owned");
+        nopeui::ToolTipService::SetToolTip(owner.Get(), L"");
+        NOPEUI_CHECK(nopeui::ToolTipService::GetToolTip(owner.Get()).empty());
+        nopeui::ToolTipService::SetToolTip(nullptr, L"Ignored");
+        NOPEUI_CHECK(nopeui::ToolTipService::GetToolTip(nullptr).empty());
+        nopeui::Element& tip_e = *tip;
+        NOPEUI_CHECK(tip_e.AccessibilityRole() == nopeui::AccessibleRole::Text);
+        NOPEUI_CHECK(tip_e.AccessibilityName() == L"Helper text");
+        std::vector<nopeui::Element*> kids;
+        tip_e.CollectChildren(kids);
+        NOPEUI_CHECK(kids.size() == 1);
         nopeui::ToolTipService::ClearToolTip(owner.Get());
         NOPEUI_CHECK(nopeui::ToolTipService::GetToolTip(owner.Get()).empty());
     }

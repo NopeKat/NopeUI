@@ -94,6 +94,22 @@ int main() {
         NOPEUI_CHECK(narrow != nopeui::graphics::TextStyle{});
     }
 
+    // An unknown family falls back to the default instead of failing, and a
+    // non-positive size is still rejected with the argument error.
+    {
+        nopeui::graphics::TextStyle missing_family;
+        missing_family.font_family = L"NopeUI Missing Family 4B7A";
+        auto fallback_run = nopeui::graphics::TextRun::Create(L"Fallback", missing_family);
+        NOPEUI_CHECK(fallback_run.ok());
+        NOPEUI_CHECK(fallback_run.value()->Measure().width > 0.0f);
+
+        nopeui::graphics::TextStyle zero_size;
+        zero_size.size = 0.0f;
+        auto rejected = nopeui::graphics::TextRun::Create(L"Zero", zero_size);
+        NOPEUI_CHECK(!rejected.ok());
+        NOPEUI_CHECK(rejected.error().code == nopeui::ErrorCode::InvalidArgument);
+    }
+
     // PNG round trip keeps size, order and alpha.
     {
         const std::string path = TempPath("nopeui-graphics-round-trip.png");
