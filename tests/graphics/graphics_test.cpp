@@ -153,6 +153,22 @@ int main() {
         const std::string blocked = std::string("Z:\\nopeui-tests\\no-such-dir\\x.png");
         std::vector<std::uint32_t> one{0};
         NOPEUI_CHECK(!nopeui::graphics::SavePng(blocked, 1, 1, one).ok());
+
+        // A path that is not UTF-8 is refused before WIC sees it, in both
+        // directions, instead of turning into replacement characters.
+        const std::string bad_path = std::string("\xFF", 1) + ".png";
+        auto bad_save = nopeui::graphics::SavePng(bad_path, 1, 1, one);
+        NOPEUI_CHECK(!bad_save.ok());
+        NOPEUI_CHECK(bad_save.error().code == nopeui::ErrorCode::InvalidArgument);
+        auto bad_load = nopeui::graphics::LoadPng(bad_path);
+        NOPEUI_CHECK(!bad_load.ok());
+        NOPEUI_CHECK(bad_load.error().code == nopeui::ErrorCode::InvalidArgument);
+
+        // The NUL device accepts the handle but not the encoder, so the write
+        // or the commit fails with a platform error instead of pretending.
+        auto to_device = nopeui::graphics::SavePng("NUL", 2, 2, pixels);
+        NOPEUI_CHECK(!to_device.ok());
+        NOPEUI_CHECK(to_device.error().code == nopeui::ErrorCode::PlatformFailure);
     }
 
     // Offscreen target drives the placeholder scene and a saved frame.

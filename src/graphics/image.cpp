@@ -61,7 +61,7 @@ Result<std::wstring> WidePath(std::string_view path) {
     }
     const int length = MultiByteToWideChar(
         CP_UTF8,
-        0,
+        MB_ERR_INVALID_CHARS,
         path.data(),
         static_cast<int>(path.size()),
         nullptr,
