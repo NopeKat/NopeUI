@@ -115,6 +115,13 @@ int main() {
     window->SetAsyncCommit(false);
     window->SetCommitThrottle(false);
 
+    // A popup needs something to show and something to anchor over, so an empty
+    // request and a close without a popup are both no-ops.
+    window->ShowPopup(nopeui::Ref<nopeui::Element>(), MakePoint(10.0f, 10.0f));
+    NOPEUI_CHECK(!window->HasPopup());
+    window->ClosePopup();
+    NOPEUI_CHECK(!window->HasPopup());
+
     auto header = nopeui::Label::Create(L"Header");
     auto button = nopeui::Button::Create(L"Action");
     auto input = nopeui::TextBox::Create(L"seed");

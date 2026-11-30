@@ -79,6 +79,12 @@ int main() {
         auto trailing_run = TextRun::Create(L"Trailing", trailing);
         NOPEUI_CHECK(trailing_run.ok());
 
+        // Leading is its own case in the alignment switch, not the default.
+        TextStyle leading;
+        leading.alignment = TextAlignment::Leading;
+        auto leading_run = TextRun::Create(L"Leading", leading);
+        NOPEUI_CHECK(leading_run.ok());
+
         TextStyle narrow;
         narrow.wrap = true;
         auto narrow_run = TextRun::Create(L"one two three four", narrow, 0.5f);
