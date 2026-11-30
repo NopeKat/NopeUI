@@ -1,6 +1,6 @@
 # Coverage Record
 
-- Date: 2026-11-30 (thirteenth pass, the vblank wait split from its clock and the popup close contract)
+- Date: 2026-11-30 (fourteenth pass, the sizing guards pinned and the texture limit reached)
 - Preset: `x64-debug`
 - Tool: OpenCppCoverage 0.9.9.0, unpacked into `.build\tools\OpenCppCoverage` instead of installed system-wide
 - Entry: `tools/scripts/coverage.ps1 -Preset x64-debug -SkipBuild -ToolPath <OpenCppCoverage.exe>`
@@ -10,32 +10,24 @@
 ## Overall
 
 The report counts each linked module once per instrumented test binary, so its
-own totals read **92.7%**, 128806 of 138875 lines. De-duplicating by file and
-line, as the per-module table below does, gives **91.5%** (10051 of 10987 lines).
+own totals read **92.8%**, 128823 of 138875 lines. De-duplicating by file and
+line, as the per-module table below does, gives **91.5%** (10058 of 10987 lines).
 
-This pass takes the last clock-driven line out of the noise. `present/detail.h`
-now keeps the vblank arithmetic in `VblankWaitMilliseconds`, which takes the
-submit, vblank, refresh period, clock and frequency as numbers, and
-`MillisecondsToNextVblank` does nothing but query DWM and call it. A test pins
-the loop at two steps, one step and the zero clamp, so line 53 no longer depends
-on where the clock sits when the case runs. The header also picked up the
-`NOMINMAX` guard, `<mutex>` and a lean-and-mean block, because a test now includes
-it directly.
+This pass empties the noise list. `window_resize.cpp` line 136, the sizing that
+proposes the size the window already has, is now sent twice on purpose so a
+pending resize is consumed first and the early return runs either way; line 132,
+a proposal smaller than the borders, is sent as a four-by-four rect. Both lines
+are covered by every run now, so `platform` reads 84.6% with no caveat.
 
-`tests/platform/popup_test.cpp` pins the close contract instead of only the
-boolean: after `ClosePopup` the popup is still there because the close is posted,
-a second request while it is pending changes nothing, and the popup only goes
-away once the queue runs.
-
-Two runs of this pass still differ in `window_resize.cpp` line 136, the branch
-that ends a live resize once it settles. It needs the settle timer to fire inside
-a window the test does not control, so `platform` reads 84.5% or 84.6% and no
-rate below 84.4% should be recorded as a regression.
+`graphics/hardware.cpp` also gained a guard that a healthy machine can reach:
+`HardwareSurface::Create(20000, 16)` asks D3D for a texture wider than the 16384
+limit, so `CreateTexture2D` fails and the error path runs without a broken
+device. The module reads 81.7% now, the file 84.9%.
 
 The 11-28 pass sat at 83.2% (7848 of 9523) with seven modules; the 11-30 third
 pass reached 87.7%, the fourth 88.3%, the fifth 88.9%, the sixth 89.8%, the
-seventh 90.5%, the eighth 90.8%, the ninth 85.8%, and the tenth to the twelfth
-all at 91.5%. The tenth was the first on MSVC 14.50 and the first where
+seventh 90.5%, the eighth 90.8%, the ninth 85.8% and the tenth to the fourteenth
+91.5%. The tenth was the first on MSVC 14.50 and the first where
 `window_paths_test` finishes, so the tenth and later are the first fully
 comparable runs since the eighth.
 
@@ -49,8 +41,8 @@ comparable runs since the eighth.
 | markup | 1502 / 1593 | 94.3% | 14 |
 | controls | 3456 / 3694 | 93.6% | 27 |
 | base | 666 / 738 | 90.2% | 9 |
-| platform | 1799 / 2128 | 84.5% | 17 |
-| graphics | 423 / 524 | 80.7% | 5 |
+| platform | 1801 / 2128 | 84.6% | 17 |
+| graphics | 428 / 524 | 81.7% | 5 |
 
 ## Unit Highlights
 
@@ -129,6 +121,13 @@ comparable runs since the eighth.
   leaving the pending timer with nothing to show, a hover that leaves the owner
   while the tooltip timer is armed so the kill branch runs, and keys, characters
   and IME starts without a focused element.
+- `platform/window_resize.cpp` 84.6% (121 of 143) from `window_paths_test`: the
+  live resize entry, a stretch, a same-size proposal sent twice so the early
+  return runs every time, a four-by-four proposal that leaves no client area, and
+  the exit that applies the pending size.
+- `graphics/hardware.cpp` 84.9% (101 of 119) from `graphics_test.cpp`: the D3D
+  device, the texture, the D2D device context and the target bitmap, plus a
+  20000-pixel width that the device refuses because it is past the 16384 limit.
 - `platform/present/detail.h` is exercised by `tests/platform/vblank_detail_test.cpp`
   through `VblankWaitMilliseconds`: a clock past the recorded vblank stepping
   twice, a clock just past it stepping once, a submit that lands late clamping at
@@ -216,7 +215,7 @@ left uncovered on purpose rather than papered over:
 - `markup/xaml_menu.cpp` misses the two internal type-mismatch guards and the
   menu bar command lambda, which runs inside the window popup layer.
 - `markup/xaml_template.cpp` misses the internal panel mismatch guard.
-- `graphics` at 80.1% is the lowest module and almost every remaining line is a
+- `graphics` at 81.7% is the lowest module and almost every remaining line is a
   failure guard: HRESULT checks after each WIC, D2D and D3D call, the WARP
   fallback, the stride-copy branch that a 32bpp WIC bitmap never takes, and the
   null-surface guards of the offscreen and hardware targets. Reaching them would
@@ -230,15 +229,22 @@ left uncovered on purpose rather than papered over:
   reaches this file (`WM_TIMER` for the retry, commit and resize-settle timers,
   `WM_PAINT`, the recreate message), so the rest is defence against a device
   that is gone, not a path a healthy window takes.
-- `platform/window_resize.cpp` 83.2% (119 of 143) misses the early returns for a
-  request that changes nothing, a live resize that is still settling and a
-  `Resize` that fails, plus the deferred tail of `EndLiveResize`. Line 136, the
-  settle branch, is the one line that still flips between runs: it waits for the
-  settle timer inside a live resize, and whether the test gets there in time is
-  the machine's business. `window_paths_test` drives the entry side
-  (`WM_ENTERSIZEMOVE`, `WM_SIZING`, `WM_NCLBUTTONDOWN`, `WM_EXITSIZEMOVE`) and
-  `tests/platform/dpi_test.cpp` drives `WM_DPICHANGED`, so these two files need
-  no new test either.
+- `platform/window_resize.cpp` 84.6% (121 of 143) misses the early returns that
+  need a null graphics object or a failed `GetWindowRect`, `GetClientRect` or
+  `GetCapture` (lines 45, 68, 83, 97, 110, 116, 123, 177, 182), the deferred chain
+  of `EndLiveResize` (158-165), the guards in `RenderPendingResize` (210-212), the
+  failure path of `ApplyResize` (224-225) and the tail of `CompactResize`
+  (258-259). `window_paths_test` drives the entry side (`WM_ENTERSIZEMOVE`,
+  `WM_SIZING`, `WM_EXITSIZEMOVE`, a same-size and a too-small proposal) and
+  `tests/platform/dpi_test.cpp` drives `WM_DPICHANGED`, so the rest is defence
+  against a window that is already gone.
+- `graphics/hardware.cpp` 84.9% (101 of 119) keeps the WARP fallback (89-108,
+  which needs a machine whose hardware adapter cannot make a device), the failures
+  after `QueryInterface`, `D2D1CreateFactory`, `D2D::CreateDevice`,
+  `CreateDeviceContext` and `CreateBitmapFromDxgiSurface` (131-180), the
+  uninitialized-surface guards behind the private constructor (210-232) and the
+  staging readback failures (252-260). The size past the texture limit already
+  covers the `CreateTexture2D` guard on a healthy machine.
 - `controls/text_box_edit.cpp` misses the branches that need the real clipboard
   to fail or to hold text the test wrote before the run.
 - `controls/toggle_switch.cpp` misses the focus ring, which needs a focused
@@ -279,7 +285,7 @@ left uncovered on purpose rather than papered over:
 ## Gate B
 
 The gate asks for 70% on the core modules. All eight modules pass, the lowest
-being `graphics` at 80.7% and the next `platform` at 84.5%. No module is below
+being `graphics` at 81.7% and the next `platform` at 84.6%. No module is below
 the line.
 
 ## Running It
