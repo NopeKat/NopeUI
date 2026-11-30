@@ -12,6 +12,8 @@
 #include <string_view>
 #include <unordered_map>
 
+#include "theme_internal.h"
+
 namespace nopeui {
 
 namespace {
@@ -104,6 +106,10 @@ const Theme& HighContrastTheme() noexcept {
     return theme;
 }
 
+Theme ThemeForAppsUseLightTheme(unsigned long apps_use_light) noexcept {
+    return apps_use_light == 0 ? DarkTheme() : LightTheme();
+}
+
 Theme SystemTheme() noexcept {
     DWORD light = 1;
     DWORD size = sizeof(light);
@@ -115,8 +121,8 @@ Theme SystemTheme() noexcept {
         nullptr,
         &light,
         &size);
-    if (result == ERROR_SUCCESS && light == 0) {
-        return DarkTheme();
+    if (result == ERROR_SUCCESS) {
+        return ThemeForAppsUseLightTheme(light);
     }
     return LightTheme();
 }
