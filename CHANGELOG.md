@@ -64,9 +64,9 @@ dynamic CRT, plus the two sample executables.
   benchmarks.
 - Tooling: `x64-debug` and `x64-release` CMake presets, plus local scripts for build,
   test, golden images, UIA, performance, code analysis, fuzzing, coverage, and
-  packaging. `docs/REPRODUCE.md` walks a clean machine from tooling installation to the
-  package. `package.ps1` assembles a portable zip with headers, the seven static
-  libraries, the sample binaries, the docs, the AGPL source archive,
+  packaging. The reproduction notes in the workspace `.docs` walk a clean machine from
+  tooling installation to the package. `package.ps1` assembles a portable zip with
+  headers, the seven static libraries, the sample binaries, the AGPL source archive,
   `package-info.txt`, and a sha256 list.
 
 #### Changed
@@ -78,7 +78,7 @@ dynamic CRT, plus the two sample executables.
   paths follow.
 - Golden image baselines moved out of the repository into the workspace `assets/golden`.
   `NOPEUI_GOLDEN_ASSETS` points the scripts at another baseline directory.
-- README and `docs/REPRODUCE.md` are written in American English.
+- README and the reproduction notes are written in American English.
 
 #### Fixed
 
