@@ -192,6 +192,11 @@ int main() {
     window->FocusFromAccessibility(nullptr);
     NOPEUI_CHECK(window->FocusedElement() == nullptr);
 
+    // Losing keyboard focus with nothing focused leaves the state alone.
+    SendMessageW(window->Handle(), WM_KILLFOCUS, 0, 0);
+    NOPEUI_CHECK(window->FocusedElement() == nullptr);
+    SendMessageW(window->Handle(), WM_SETFOCUS, 0, 0);
+
     // IME callbacks reach the focused element and the composition window.
     window->FocusFromAccessibility(input.Get());
     SendMessageW(window->Handle(), WM_IME_STARTCOMPOSITION, 0, 0);
@@ -322,6 +327,30 @@ int main() {
     // Closing a popup without focus inside the content clears the focus.
     window->ShowPopup(nopeui::ToolTip::Create(L"Second tip"), MakePoint(60.0f, 60.0f));
     NOPEUI_CHECK(window->HasPopup());
+    window->ClosePopup();
+    PumpMessages();
+    NOPEUI_CHECK(!window->HasPopup());
+
+    // Replacing an open popup closes the old one first instead of stacking.
+    window->ShowPopup(nopeui::ToolTip::Create(L"Kept tip"), MakePoint(100.0f, 100.0f));
+    NOPEUI_CHECK(window->HasPopup());
+    window->ShowPopup(nopeui::ToolTip::Create(L"Replacing tip"), MakePoint(120.0f, 120.0f));
+    NOPEUI_CHECK(window->HasPopup());
+
+    // A null popup request is ignored and leaves the open popup alone.
+    window->ShowPopup(nopeui::Ref<nopeui::Element>(), MakePoint(0.0f, 0.0f));
+    NOPEUI_CHECK(window->HasPopup());
+    window->ClosePopup();
+    PumpMessages();
+    NOPEUI_CHECK(!window->HasPopup());
+
+    // A popup shown while the tooltip timer is pending cancels the timer.
+    SendMouseMessage(window->Handle(), WM_MOUSEMOVE, MakePoint(795.0f, 595.0f), scale);
+    SendMouseMessage(window->Handle(), WM_MOUSEMOVE, tip_point, scale);
+    window->ShowPopup(nopeui::ToolTip::Create(L"Direct tip"), MakePoint(30.0f, 30.0f));
+    NOPEUI_CHECK(window->HasPopup());
+    SendMessageW(window->Handle(), WM_TIMER, kToolTipTimerId, 0);
+    PumpMessages();
     window->ClosePopup();
     PumpMessages();
     NOPEUI_CHECK(!window->HasPopup());
