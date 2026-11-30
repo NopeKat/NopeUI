@@ -298,13 +298,38 @@ int main() {
         NOPEUI_CHECK(range->Move(TextUnit_Character, 100, &moved) == S_OK);
         NOPEUI_CHECK(moved == 16);
 
-        // Word moves count units while the offsets shift by that count; the
-        // boundary jump lives in ExpandToEnclosingUnit instead.
+        // A word move reports the words moved and shifts the offsets by the
+        // characters those words span; the boundary jump lives in
+        // ExpandToEnclosingUnit instead.
         ITextRangeProvider* start = nopeui::detail_automation::MakeDocumentRange(&host, words_element);
         NOPEUI_CHECK(start->MoveEndpointByUnit(
             TextPatternRangeEndpoint_End, TextUnit_Character, -16, &moved) == S_OK);
         NOPEUI_CHECK(start->Move(TextUnit_Word, 1, &moved) == S_OK);
         NOPEUI_CHECK(moved == 1);
+        NOPEUI_CHECK(start->Select() == S_OK);
+        NOPEUI_CHECK(SelectionIs(words_element, 6, 6));
+
+        // Two words land on the last word, and one back returns to the middle.
+        ITextRangeProvider* span = nopeui::detail_automation::MakeDocumentRange(&host, words_element);
+        NOPEUI_CHECK(span->MoveEndpointByUnit(
+            TextPatternRangeEndpoint_End, TextUnit_Character, -16, &moved) == S_OK);
+        NOPEUI_CHECK(span->Move(TextUnit_Word, 2, &moved) == S_OK);
+        NOPEUI_CHECK(moved == 2);
+        NOPEUI_CHECK(span->Select() == S_OK);
+        NOPEUI_CHECK(SelectionIs(words_element, 11, 11));
+
+        NOPEUI_CHECK(span->Move(TextUnit_Word, -1, &moved) == S_OK);
+        NOPEUI_CHECK(moved == -1);
+        NOPEUI_CHECK(span->Select() == S_OK);
+        NOPEUI_CHECK(SelectionIs(words_element, 6, 6));
+
+        // An endpoint word move spans the same characters.
+        NOPEUI_CHECK(span->MoveEndpointByUnit(
+            TextPatternRangeEndpoint_End, TextUnit_Word, 1, &moved) == S_OK);
+        NOPEUI_CHECK(moved == 1);
+        NOPEUI_CHECK(span->Select() == S_OK);
+        NOPEUI_CHECK(SelectionIs(words_element, 6, 11));
+        span->Release();
 
         // Units without a size report no movement.
         NOPEUI_CHECK(range->Move(TextUnit_Line, 1, &moved) == S_OK);

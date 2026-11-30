@@ -61,21 +61,31 @@ int PreviousWordStart(const std::wstring& text, int position) noexcept {
     return index;
 }
 
-int MoveTextOffset(
+// A move reports two numbers: the code units the offsets shift by and the
+// units the caller reports back. A word move spans the whole word, so the
+// two differ whenever a word is longer than one character.
+struct TextMove {
+    int offset = 0;
+    int units = 0;
+};
+
+TextMove MoveText(
     const std::wstring& text,
     int position,
     TextUnit unit,
     int count) noexcept {
     const int length = static_cast<int>(text.size());
     int index = std::clamp(position, 0, length);
+    TextMove move;
     if (unit == TextUnit_Character) {
         index = std::clamp(index + count, 0, length);
-        return index - position;
+        move.offset = index - position;
+        move.units = move.offset;
+        return move;
     }
     if (unit != TextUnit_Word) {
-        return 0;
+        return move;
     }
-    int moved = 0;
     if (count > 0) {
         for (int step = 0; step < count; ++step) {
             const int next = NextWordStart(text, index);
@@ -83,7 +93,7 @@ int MoveTextOffset(
                 break;
             }
             index = next;
-            ++moved;
+            ++move.units;
         }
     } else if (count < 0) {
         for (int step = 0; step < -count; ++step) {
@@ -92,10 +102,11 @@ int MoveTextOffset(
                 break;
             }
             index = previous;
-            --moved;
+            --move.units;
         }
     }
-    return moved;
+    move.offset = index - position;
+    return move;
 }
 
 class TextRangeProvider final : public ITextRangeProvider {
@@ -350,13 +361,13 @@ public:
             return E_INVALIDARG;
         }
         const std::wstring text = CurrentText();
-        const int delta = MoveTextOffset(text, start_, unit, count);
-        if (delta != 0) {
-            start_ += delta;
-            end_ += delta;
+        const TextMove move = MoveText(text, start_, unit, count);
+        if (move.offset != 0) {
+            start_ += move.offset;
+            end_ += move.offset;
             Clamp();
         }
-        *moved = delta;
+        *moved = move.units;
         return S_OK;
     }
 
@@ -370,13 +381,13 @@ public:
         }
         const std::wstring text = CurrentText();
         int* position = endpoint == TextPatternRangeEndpoint_Start ? &start_ : &end_;
-        const int delta = MoveTextOffset(text, *position, unit, count);
-        *position += delta;
+        const TextMove move = MoveText(text, *position, unit, count);
+        *position += move.offset;
         if (start_ > end_) {
             start_ = end_;
         }
         Clamp();
-        *moved = delta;
+        *moved = move.units;
         return S_OK;
     }
 
