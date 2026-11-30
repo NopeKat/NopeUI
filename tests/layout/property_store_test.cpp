@@ -246,5 +246,47 @@ int main() {
         NOPEUI_CHECK(!store.GetProperty(L"Missing", &missing));
     }
 
+    // Every size row and both alignment rows read back what they were given.
+    {
+        auto box = nopeui::Border::Create();
+        nopeui::PropertyStore store(box.Get());
+
+        NOPEUI_CHECK(store.SetProperty(L"Height", nopeui::PropertyValue(31.0f)));
+        NOPEUI_CHECK(store.SetProperty(L"MinWidth", nopeui::PropertyValue(12.0f)));
+        NOPEUI_CHECK(store.SetProperty(L"MinHeight", nopeui::PropertyValue(13.0f)));
+        NOPEUI_CHECK(store.SetProperty(L"MaxWidth", nopeui::PropertyValue(14.0f)));
+        NOPEUI_CHECK(store.SetProperty(L"MaxHeight", nopeui::PropertyValue(15.0f)));
+        NOPEUI_CHECK(FloatIs(store, L"Height", 31.0f));
+        NOPEUI_CHECK(FloatIs(store, L"MinWidth", 12.0f));
+        NOPEUI_CHECK(FloatIs(store, L"MinHeight", 13.0f));
+        NOPEUI_CHECK(FloatIs(store, L"MaxWidth", 14.0f));
+        NOPEUI_CHECK(FloatIs(store, L"MaxHeight", 15.0f));
+
+        NOPEUI_CHECK(store.SetProperty(L"VerticalAlignment", nopeui::PropertyValue(1)));
+        NOPEUI_CHECK(IntIs(store, L"VerticalAlignment", 1));
+        NOPEUI_CHECK(!store.SetProperty(L"VerticalAlignment", nopeui::PropertyValue(4)));
+
+        // Each size row rejects a value it cannot hold.
+        NOPEUI_CHECK(!store.SetProperty(L"MaxHeight", nopeui::PropertyValue(std::wstring(L"tall"))));
+
+        // A margin only takes a thickness.
+        const nopeui::Thickness margin{2.0f, 3.0f, 4.0f, 5.0f};
+        NOPEUI_CHECK(store.SetProperty(L"Margin", nopeui::PropertyValue(margin)));
+        NOPEUI_CHECK(box->Margin() == margin);
+        NOPEUI_CHECK(!store.SetProperty(L"Margin", nopeui::PropertyValue(std::wstring(L"wide"))));
+        NOPEUI_CHECK(box->Margin() == margin);
+    }
+
+    // A name nothing knows about has no style, no base row and no control row,
+    // so the fallback is a default value rather than a guess.
+    {
+        auto box = nopeui::Border::Create();
+        nopeui::PropertyStore store(box.Get());
+        const nopeui::PropertyValue empty = store.StyleOrDefault(L"Missing");
+        bool flag = true;
+        NOPEUI_CHECK(empty.Type() == nopeui::PropertyValueType::Bool);
+        NOPEUI_CHECK(empty.AsBool(&flag) && !flag);
+    }
+
     return 0;
 }

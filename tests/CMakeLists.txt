@@ -26,6 +26,14 @@ target_include_directories(nopeui_base_diagnostic_internal_test PRIVATE ${CMAKE_
 target_link_libraries(nopeui_base_diagnostic_internal_test PRIVATE nopeui_base)
 nopeui_add_test(nopeui_base.diagnostic_internal_test nopeui_base_diagnostic_internal_test)
 
+add_executable(nopeui_base_diagnostic_watchdog_test base/diagnostic_watchdog_test.cpp)
+target_include_directories(nopeui_base_diagnostic_watchdog_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(nopeui_base_diagnostic_watchdog_test PRIVATE nopeui_base)
+nopeui_add_test(nopeui_base.diagnostic_watchdog_test nopeui_base_diagnostic_watchdog_test)
+# The case blocks its thread on purpose and writes a real minidump, so it needs
+# more room than a pure unit test but stays inside a few seconds.
+set_tests_properties(nopeui_base.diagnostic_watchdog_test PROPERTIES TIMEOUT 120)
+
 add_executable(nopeui_theme_theme_test theme/theme_test.cpp)
 target_link_libraries(nopeui_theme_theme_test PRIVATE nopeui_theme)
 nopeui_add_test(nopeui_theme.theme_test nopeui_theme_theme_test)
@@ -69,6 +77,10 @@ nopeui_add_test(nopeui_layout.property_style_test nopeui_layout_property_style_t
 add_executable(nopeui_layout_property_store_test layout/property_store_test.cpp)
 target_link_libraries(nopeui_layout_property_store_test PRIVATE nopeui_controls nopeui_layout)
 nopeui_add_test(nopeui_layout.property_store_test nopeui_layout_property_store_test)
+
+add_executable(nopeui_layout_element_theme_resources_test layout/element_theme_resources_test.cpp)
+target_link_libraries(nopeui_layout_element_theme_resources_test PRIVATE nopeui_layout nopeui_controls nopeui_theme)
+nopeui_add_test(nopeui_layout.element_theme_resources_test nopeui_layout_element_theme_resources_test)
 
 add_executable(nopeui_layout_element_test layout/element_layout_test.cpp)
 target_link_libraries(nopeui_layout_element_test PRIVATE nopeui_controls nopeui_layout)
