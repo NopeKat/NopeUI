@@ -150,6 +150,7 @@ add_library(nopeui_markup STATIC
     src/markup/xaml_parser.cpp
     src/markup/xaml_properties.cpp
     src/markup/xaml_resources.cpp
+    src/markup/xaml_source.cpp
     src/markup/xaml_style.cpp
     src/markup/xaml_template.cpp
     src/markup/xaml_value.cpp

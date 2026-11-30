@@ -32,6 +32,10 @@ inline int HexValue(wchar_t value) noexcept {
     return static_cast<int>(value - L'A') + 10;
 }
 
+// Defined by the source unit: text preparation shared with the parser.
+std::wstring NormalizeSource(std::wstring_view source);
+bool DecodeEntities(std::wstring_view raw, std::wstring* out);
+
 // Defined by the value unit: name, attribute and value conversion helpers
 // shared by the loader and by anything else that reads markup attributes.
 std::wstring LocalName(std::wstring_view name);
