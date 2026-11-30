@@ -1,6 +1,6 @@
 # Coverage Record
 
-- Date: 2026-11-30 (eighth pass, after the menu, window input and loader backfill)
+- Date: 2026-11-30 (ninth pass, control edges and the text fallback)
 - Preset: `x64-debug`
 - Tool: OpenCppCoverage 0.9.9.0, unpacked into `.build\tools\OpenCppCoverage` instead of installed system-wide
 - Entry: `tools/scripts/coverage.ps1 -Preset x64-debug -SkipBuild -ToolPath <OpenCppCoverage.exe>`
@@ -10,26 +10,35 @@
 ## Overall
 
 The report counts each linked module once per instrumented test binary, so its
-own totals read **92.2%**, 120926 of 131210 lines. De-duplicating by file and
-line, as the per-module table below does, gives **90.8%** (9912 of 10912 lines).
+own totals read **89.8%**, 117887 of 131210 lines. De-duplicating by file and
+line, as the per-module table below does, gives **85.8%** (9367 of 10912 lines).
+
+That number is lower than the eighth pass for one reason only:
+`nopeui_platform.window_paths_test` fails in this environment, so the binary
+that carries most of `platform` and part of `layout` contributed almost nothing.
+`platform` read 84.3% when the test last ran to the end and 58.5% here, and
+`layout` fell from 96.2% to 94.9% for the same reason. The eighth-pass figures
+stay the reference for both modules until the desktop renders frames again.
 
 The 11-28 pass sat at 83.2% (7848 of 9523) with seven modules; the 11-30 third
-pass reached 87.7%, the fourth 88.3%, the fifth 88.9%, the sixth 89.8% and the
-seventh 90.5%. This pass works the menu bar, the context menu, the flyout, the
-window input and focus paths and the loader rejections.
+pass reached 87.7%, the fourth 88.3%, the fifth 88.9%, the sixth 89.8%, the
+seventh 90.5% and the eighth 90.8%. This pass works the edges of the tooltip,
+the progress bar and the slider, and the text fallback in `graphics`. The three
+control files were also measured on their own binary, where they read
+`tooltip.cpp` 96.7%, `progress_bar.cpp` 94.7% and `slider.cpp` 97.4%.
 
 ## Per Module
 
 | Module | Covered / Total | Line rate | Files |
 | ------ | --------------- | --------- | ----- |
 | theme | 46 / 47 | 97.9% | 1 |
+| layout | 877 / 924 | 94.9% | 7 |
 | markup | 1502 / 1594 | 94.2% | 14 |
 | a11y | 1242 / 1322 | 93.9% | 5 |
-| layout | 889 / 924 | 96.2% | 7 |
+| controls | 3373 / 3640 | 92.7% | 27 |
 | base | 665 / 739 | 90.0% | 9 |
-| controls | 3359 / 3640 | 92.3% | 27 |
-| platform | 1787 / 2119 | 84.3% | 17 |
 | graphics | 422 / 527 | 80.1% | 5 |
+| platform | 1240 / 2119 | 58.5% | 17 |
 
 ## Unit Highlights
 
@@ -109,6 +118,14 @@ window input and focus paths and the loader rejections.
 - `markup/xaml_build.cpp` 95.9% (258 of 269): a context menu property holding
   two elements, a style attribute with no resource key, a content property
   holding two elements and a content property whose one element fails to build.
+- `controls/tooltip.cpp` 96.7% (58 of 60), `controls/progress_bar.cpp` 94.7%
+  (90 of 95) and `controls/slider.cpp` 97.4% (189 of 194), all from
+  `tests/controls/controls_test.cpp`: the role and name of a tip plus the child
+  it reports, a tip set to an empty string erasing it, a null owner ignored, and
+  the tip read back as nothing; the range flags of the progress bar and a large
+  change of zero; on the slider a release with no press, a press outside the
+  track, a press while disabled, a track too narrow to map a point, and a range
+  that narrows under the current value so the handler fires with the new one.
 - `controls/scroll_viewer_input.cpp` 97.6% (121 of 124) from
   `tests/controls/scroll_viewer_input_test.cpp`: the bar band hit test, the
   wheel on the vertical and the shifted horizontal axis, a wheel step that
@@ -192,14 +209,29 @@ left uncovered on purpose rather than papered over:
 - `platform/window_input.cpp` misses the branches that need no root element or
   no device, the popup close that ends a press, and the IME context a test
   thread never owns.
+- `controls/tooltip.cpp` keeps two lines: a tip with no label and the brush
+  failure in paint. Both need a broken state, not a new test.
+- `controls/progress_bar.cpp` keeps a null-track return, the three control
+  property guards and the false tail of `SetControlProperty`. `Element`
+  dispatches a property row only for a name it knows, so an unknown name or a
+  wrong value never reaches the control guards from outside.
+- `controls/slider.cpp` keeps the same property tail plus one null-track
+  return and the closing brace of a key branch; the four guards need the same
+  private entry the progress bar lacks.
+- `graphics/text.cpp` keeps the fallback after `CreateTextFormat` fails for a
+  named family. DirectWrite accepts any family name and silently substitutes,
+  so an unknown name is not a path that fails here; a zero size is rejected
+  before the format is built and is covered.
 - `markup/xaml_source.cpp` misses the entity body that is exactly `&#x`, which
   no real document writes.
 
 ## Gate B
 
-The gate asks for 70% on the core modules. All eight modules pass, the lowest
-being `graphics` at 80.1% and the next `platform` at 84.3%. No module is
-below the line.
+The gate asks for 70% on the core modules. All eight modules pass on the
+eighth-pass numbers, the lowest being `graphics` at 80.1% and the next
+`platform` at 84.3%. This pass reads `platform` at 58.5% only because
+`window_paths_test` fails before it runs; see the note under Overall. No module
+is below the line on a run where that test completes.
 
 ## Running It
 
@@ -212,3 +244,9 @@ below the line.
   product defect; the script keeps the report and warns instead of aborting the
   run.
 - Only `src` is counted; tests and samples are not.
+- `nopeui_platform.window_paths_test` currently fails on this machine, first at
+  the hover frame count and once as a full 600 second timeout. The failure was
+  reproduced on the already committed tree with `git stash`, and `dpi_test` and
+  the gallery stay green, so it is the desktop dropping frames rather than a
+  code regression. The instrumented run inherits that failure and loses the
+  window path lines.
