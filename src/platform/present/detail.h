@@ -1,6 +1,13 @@
 #ifndef NOPEUI_PLATFORM_PRESENT_DETAIL_H_
 #define NOPEUI_PLATFORM_PRESENT_DETAIL_H_
 
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+
 #include <Windows.h>
 
 #include <dwmapi.h>
@@ -9,6 +16,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <mutex>
 #include <string>
 
 #include "nopeui/base/diagnostic.h"
@@ -32,6 +40,28 @@ constexpr UINT kFlipMaxFrameLatency = 2;
 // target index makes every frame after the first fail before Present.
 constexpr int kFlipTargetCount = 1;
 
+// The wait from a submit to the next vblank, in milliseconds, from numbers
+// alone. Keeping the arithmetic separate lets a test pin the loop without a
+// compositor that happens to be between vblanks.
+inline double VblankWaitMilliseconds(
+    LONGLONG submit_qpc,
+    LONGLONG vblank_qpc,
+    LONGLONG refresh_period_qpc,
+    LONGLONG now_qpc,
+    LONGLONG frequency) noexcept {
+    if (vblank_qpc <= 0 || refresh_period_qpc <= 0 || frequency <= 0) {
+        return 0.0;
+    }
+    LONGLONG next_vblank = vblank_qpc;
+    while (next_vblank <= now_qpc) {
+        next_vblank += refresh_period_qpc;
+    }
+    const double milliseconds =
+        static_cast<double>(next_vblank - submit_qpc) * 1000.0 /
+        static_cast<double>(frequency);
+    return std::max(0.0, milliseconds);
+}
+
 inline double MillisecondsToNextVblank(LONGLONG submit_qpc) noexcept {
     DWM_TIMING_INFO timing{};
     timing.cbSize = sizeof(timing);
@@ -48,14 +78,12 @@ inline double MillisecondsToNextVblank(LONGLONG submit_qpc) noexcept {
         return 0.0;
     }
 
-    LONGLONG next_vblank = timing.qpcVBlank;
-    while (next_vblank <= now.QuadPart) {
-        next_vblank += timing.qpcRefreshPeriod;
-    }
-    const double milliseconds =
-        static_cast<double>(next_vblank - submit_qpc) * 1000.0 /
-        static_cast<double>(frequency.QuadPart);
-    return std::max(0.0, milliseconds);
+    return VblankWaitMilliseconds(
+        submit_qpc,
+        timing.qpcVBlank,
+        timing.qpcRefreshPeriod,
+        now.QuadPart,
+        frequency.QuadPart);
 }
 
 
