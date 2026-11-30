@@ -1,6 +1,6 @@
 # Coverage Record
 
-- Date: 2026-11-30 (third pass, after the module split and the test backfill)
+- Date: 2026-11-30 (fourth pass, after the base element and palette backfill)
 - Preset: `x64-debug`
 - Tool: OpenCppCoverage 0.9.9.0, unpacked into `.build\tools\OpenCppCoverage` instead of installed system-wide
 - Entry: `tools/scripts/coverage.ps1 -Preset x64-debug -SkipBuild -ToolPath <OpenCppCoverage.exe>`
@@ -10,56 +10,74 @@
 ## Overall
 
 The report counts each linked module once per instrumented test binary, so its
-own totals read **87.9%**, 99142 of 112823 lines. De-duplicating by file and
-line, as the per-module table below does, gives **87.7%** (9567 of 10906 lines).
+own totals read **89.1%**, 107640 of 120806 lines. De-duplicating by file and
+line, as the per-module table below does, gives **88.3%** (9633 of 10912 lines).
 
-The 11-28 pass sat at 83.2% (7848 of 9523) with seven modules. This pass adds
-the accessibility module to the count and follows the split of the large
-`diagnostic`, `markup` and `platform` files into topic units, which moved the
-untested parts into files small enough to cover on their own.
+The 11-28 pass sat at 83.2% (7848 of 9523) with seven modules; the 11-30 third
+pass reached 87.7% by adding the accessibility module and the markup test
+backfill. This pass works the base element, the attribute application unit and
+the system palette mapping.
 
 ## Per Module
 
 | Module | Covered / Total | Line rate | Files |
 | ------ | --------------- | --------- | ----- |
-| theme | 43 / 44 | 97.7% | 1 |
+| theme | 46 / 47 | 97.9% | 1 |
 | markup | 1501 / 1594 | 94.2% | 14 |
-| a11y | 1223 / 1319 | 92.7% | 5 |
-| layout | 805 / 924 | 87.1% | 7 |
+| a11y | 1243 / 1322 | 94.0% | 5 |
+| layout | 848 / 924 | 91.8% | 7 |
 | base | 643 / 739 | 87.0% | 9 |
-| controls | 3166 / 3640 | 87.0% | 27 |
-| platform | 1764 / 2119 | 83.2% | 17 |
+| controls | 3168 / 3640 | 87.0% | 27 |
+| platform | 1762 / 2119 | 83.2% | 17 |
 | graphics | 422 / 527 | 80.1% | 5 |
 
 ## Unit Highlights
 
-- `markup/xaml_scalar.cpp` 98.3% (114 of 116) and `markup/xaml_source.cpp`
-  97.3% (71 of 73) from `tests/markup/xaml_scalar_test.cpp`, which calls the
-  converters and the entity decoder directly instead of going through a page.
-- `markup/xaml_events.cpp` 100%, `markup/xaml_menu.cpp` 92.0% (80 of 87) and
-  `markup/xaml_template.cpp` 99.1% (218 of 220) from the events, menu and
-  template tests. These drive a real press and release on a button, Enter in a
-  text box, the context menu rows and each template shape.
-- `markup/xaml_style.cpp` 100% (104 of 104) without a dedicated test: the
-  resource tests already walk setters, triggers and style precedence.
-- `base/diagnostic_log.cpp` 95.3% (82 of 86) from
-  `tests/base/diagnostic_internal_test.cpp`, which reads the internal entry
-  points: level names, timestamps, log paths, directory creation, directory
-  resolution, the no-file guard and rotation with a small size limit.
-- `platform/window_popup.cpp` 64.7% (33 of 51): the window test now replaces an
-  open popup, ignores a null popup request and cancels a pending tooltip timer
-  when a popup opens.
+- `layout/element.cpp` 96.1% (246 of 256) from `tests/layout/element_base_test.cpp`
+  next to the existing layout test: size setters and their zero clamps, the
+  measure and arrange maths with margin, every alignment, min and max clamping,
+  hit testing into a panel and on a disabled tree, theme inheritance, the
+  invalidation route that prefers the relayout handler, and the popup request
+  plumbing with its requester replacement.
+- `theme/theme.cpp` 97.9% (46 of 47). The registry read keeps its shape but the
+  mapping from `AppsUseLightTheme` to a palette moved into
+  `ThemeForAppsUseLightTheme`, so `tests/theme/theme_system_test.cpp` checks
+  both values without touching the machine setting.
+- `markup/xaml_properties.cpp` 93.9% (108 of 115) from
+  `tests/markup/xaml_properties_test.cpp`: dock sides, flex direction by name
+  and number, attached properties, border padding compared against a directly
+  padded border, the image source and stretch rejections, stack orientation,
+  theme resources that resolve and ones that do not, the read-only text rule
+  and the local attribute winning over a style setter.
+- `a11y/automation_text.cpp` 94.2% (291 of 309) after the word move fix below.
+
+## Word Move Fix
+
+`ITextRangeProvider::Move` with `TextUnit_Word` used to report the words moved
+and then shift the offsets by that same number, so moving one word moved the
+caret a single code unit. The unit now returns the two numbers separately: the
+offsets shift by the characters the words span while the caller still gets the
+word count back. `tests/a11y/text_range_test.cpp` pins both, including a two
+word jump and a backward move.
 
 ## Remaining Gaps
 
 Every remaining gap needs something the test process does not control, so it is
 left uncovered on purpose rather than papered over:
 
+- `theme/theme.cpp` misses the fallback when the personalise key cannot be read,
+  which needs a broken registry on the machine.
+- `layout/element.cpp` misses the destructor branches that release a context
+  menu and a popup requester, the `VerticalAlignment` setter, the alignment
+  branches that a fixed size short circuits, and the paint clip helpers, which
+  need a device.
+- `markup/xaml_properties.cpp` misses two internal rejection returns, the image
+  UTF-8 conversion failure and one property setter that refuses a value.
 - `platform/window_popup.cpp` lines 14-30 build the overlay root when a popup is
   requested before any content exists. `SetContent` always builds that root
   first, so the branch is defensive only.
 - `platform/window_focus.cpp` misses the backward traversal wrap, which needs a
-  real Shift key state through `GetKeyState`, and the no-root guard.
+  real Shift key state through `GetKeyState`.
 - `base/diagnostic_environment.cpp` misses the service pack suffix, the
   "unknown" OS fallback, a command line longer than 400 characters and the
   catch-all, all of which depend on the machine or on a fault.
@@ -79,7 +97,7 @@ being `graphics` at 80.1%. No module is below the line.
 - Coverage runs on the Debug build. `tools/scripts/coverage.ps1` writes a runner
   in the temp directory and reads the paths from the environment, and it passes
   `--modules "*nopeui*"` so only project modules are counted.
-- ctest holds 39 tests. `nopeui_markup.fuzz_test` fails under instrumentation: it
+- ctest holds 42 tests. `nopeui_markup.fuzz_test` fails under instrumentation: it
   asks for at least 20000 iterations within 5 seconds, and the instrumentation
   pushes throughput below that floor. That is measurement overhead, not a
   product defect; the script keeps the report and warns instead of aborting the
