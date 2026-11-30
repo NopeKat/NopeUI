@@ -144,6 +144,16 @@ word jump and a backward move.
 Every remaining gap needs something the test process does not control, so it is
 left uncovered on purpose rather than papered over:
 
+- Control property tables all keep the same unreachable tail. Seventeen
+  controls implement `SetControlProperty`: `border`, `button`, `check_box`,
+  `content_presenter`, `dock_panel`, `flex_panel`, `grid`, `image`, `label`,
+  `progress_bar`, `radio_button`, `scroll_viewer`, `slider`, `stack_panel`,
+  `text_box`, `toggle_button` and `toggle_switch`. Each closes with
+  `return false` for a name it does not know, and the ones that take a typed
+  value also reject a value of the wrong type inside the branch. `Element`
+  dispatches a row only after the name matched the control table and the value
+  passed the row's type, so no outside caller can reach either guard. The
+  per-file entries below name the lines this leaves open.
 - `theme/theme.cpp` misses the fallback when the personalise key cannot be read,
   which needs a broken registry on the machine.
 - `layout/element.cpp` misses the destructor branches that release a context
@@ -181,8 +191,10 @@ left uncovered on purpose rather than papered over:
   mean faking a broken device, so they stay.
 - `platform/window_render.cpp` 80.7% (130 of 161) misses the same kind of guard:
   a null graphics object, `TakeDeviceLost` and the recreate post, a frame that
-  the compositor dropped, a layout with a non-positive size and the recreate
-  path. `tests/platform/window_paths_test.cpp` already drives every message that
+  the compositor dropped, a layout with a non-positive size, and the tail of the
+  recreate path that only runs once a device keeps failing: the retry now stops after
+  five attempts and logs the first failure, so the counter and the log guard stay open
+  until a machine loses its device for good. `tests/platform/window_paths_test.cpp` already drives every message that
   reaches this file (`WM_TIMER` for the retry, commit and resize-settle timers,
   `WM_PAINT`, the recreate message), so the rest is defence against a device
   that is gone, not a path a healthy window takes.
