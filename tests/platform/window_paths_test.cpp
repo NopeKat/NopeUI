@@ -323,6 +323,22 @@ int main() {
     NOPEUI_CHECK(window->LastResizeMilliseconds() >= 0.0);
     window->RenderFrame();
 
+    // A sizing that proposes the size the window already has is dropped. Sent
+    // twice so a pending resize from the drag above is consumed first and the
+    // early return runs either way, instead of depending on where the drag
+    // happened to end.
+    RECT unchanged = WindowRectOf(window->Handle(), 0);
+    SendMessageW(window->Handle(), WM_SIZING, WMSZ_BOTTOMRIGHT,
+        reinterpret_cast<LPARAM>(&unchanged));
+    SendMessageW(window->Handle(), WM_SIZING, WMSZ_BOTTOMRIGHT,
+        reinterpret_cast<LPARAM>(&unchanged));
+
+    // A proposal smaller than the borders leaves no client area, so the sizing
+    // is ignored instead of asking for a zero-sized surface.
+    RECT tiny{0, 0, 4, 4};
+    SendMessageW(window->Handle(), WM_SIZING, WMSZ_BOTTOMRIGHT,
+        reinterpret_cast<LPARAM>(&tiny));
+
     // Border drags use the same live-resize entry as the caption buttons.
     SendMessageW(window->Handle(), WM_NCLBUTTONDOWN, HTLEFT, 0);
     SendMessageW(window->Handle(), WM_TIMER, kLiveResizeTimerId, 0);
