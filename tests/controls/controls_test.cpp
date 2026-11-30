@@ -584,6 +584,7 @@ int main() {
         NOPEUI_CHECK(content->Bounds().x == 16.0f);
         NOPEUI_CHECK(content->Bounds().y == 14.0f);
 
+        NOPEUI_CHECK(e.AccessibilityRole() == nopeui::AccessibleRole::Group);
         flyout->SetContent(nopeui::Ref<nopeui::Element>{});
         e.Measure(nopeui::Size{300.0f, 200.0f});
         e.Paint(target);
@@ -638,7 +639,24 @@ int main() {
         NOPEUI_CHECK(e.InvokeAccessibilityMenuItem(2));
         NOPEUI_CHECK(activated == 2);
         NOPEUI_CHECK(!e.InvokeAccessibilityMenuItem(99));
+        NOPEUI_CHECK(e.AccessibilityRole() == nopeui::AccessibleRole::Menu);
+
+        // A click on the padding above the first row hits no item, and a row
+        // scrolled out of the picture reports no bounds.
+        e.OnPopupOpened();
+        e.OnPointerDown(nopeui::Point{40.0f, 2.0f});
+        e.OnPointerUp(nopeui::Point{40.0f, 2.0f});
+        NOPEUI_CHECK(activated == 2);
+        e.OnWheel(-WHEEL_DELTA);
+        e.OnWheel(-WHEEL_DELTA);
+        NOPEUI_CHECK(e.AccessibilityMenuItemBounds(0).IsEmpty());
         e.OnPointerLeave();
+
+        // An empty menu ignores every key.
+        auto empty_menu = nopeui::ContextMenu::Create();
+        nopeui::Element& empty_e = *empty_menu;
+        NOPEUI_CHECK(!empty_e.OnKeyDown(VK_DOWN));
+        NOPEUI_CHECK(!empty_e.OnKeyDown(VK_RETURN));
     }
 
     // Menu bar hover, activation, keys and automation.
@@ -698,10 +716,29 @@ int main() {
         NOPEUI_CHECK(e.InvokeAccessibilityMenuItem(1));
         NOPEUI_CHECK(bar->ActiveMenuIndex() == 1);
 
+        // Past the last item there is no hit, and the bar still reports its
+        // role and refuses an item index it does not have.
+        e.OnPointerMove(nopeui::Point{380.0f, 15.0f});
+        e.OnPointerDown(nopeui::Point{380.0f, 15.0f});
+        e.OnPointerUp(nopeui::Point{380.0f, 15.0f});
+        NOPEUI_CHECK(e.AccessibilityRole() == nopeui::AccessibleRole::MenuBar);
+        NOPEUI_CHECK(e.AccessibilityMenuItemBounds(9).IsEmpty());
+
+        // A bar squeezed narrower than its first title has no room to report.
+        e.Arrange(nopeui::Rect{0.0f, 0.0f, 20.0f, 30.0f});
+        NOPEUI_CHECK(e.AccessibilityMenuItemBounds(1).IsEmpty());
+        e.Arrange(nopeui::Rect{0.0f, 0.0f, 400.0f, 30.0f});
+
         e.SetEnabled(false);
         NOPEUI_CHECK(!e.OnKeyDown(VK_RIGHT));
         e.Paint(target);
         e.SetEnabled(true);
+
+        // An empty bar takes no focus and no key.
+        auto empty_bar = nopeui::MenuBar::Create();
+        nopeui::Element& empty_e = *empty_bar;
+        NOPEUI_CHECK(!empty_e.IsFocusable());
+        NOPEUI_CHECK(!empty_e.OnKeyDown(VK_RIGHT));
     }
 
     // Scroll viewer: vertical and horizontal bars, wheel, keys and drag.

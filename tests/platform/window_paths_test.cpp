@@ -186,6 +186,15 @@ int main() {
     NOPEUI_CHECK(window->FocusedElement() == button.Get());
     ClickAt(window->Handle(), input_point, scale);
     NOPEUI_CHECK(window->FocusedElement() == input.Get());
+    // Holding a button captures the pointer, so moves follow the pressed
+    // element instead of the element under the cursor.
+    SendMouseMessage(
+        window->Handle(), WM_LBUTTONDOWN, button_point, scale, MK_LBUTTON);
+    NOPEUI_CHECK(window->FocusedElement() == button.Get());
+    SendMouseMessage(
+        window->Handle(), WM_MOUSEMOVE, header_point, scale, MK_LBUTTON);
+    SendMouseMessage(window->Handle(), WM_LBUTTONUP, header_point, scale);
+
 
     // Keyboard, character and focus traversal paths.
     SendMessageW(window->Handle(), WM_KEYDOWN, VK_RETURN, 0);
@@ -308,6 +317,7 @@ int main() {
         window->Handle(), WM_LBUTTONDOWN, button_point, scale, MK_LBUTTON);
     SendMessageW(window->Handle(), WM_CAPTURECHANGED, 0, 0);
 
+
     // Wheel input reaches the element under the pointer.
     SendWheel(window->Handle(), input_point, WHEEL_DELTA, scale);
     SendWheel(window->Handle(), input_point, 0, scale);
@@ -362,6 +372,48 @@ int main() {
     PumpMessages();
     NOPEUI_CHECK(!window->HasPopup());
 
+    // A tooltip popup yields to either mouse button, and a plain popup is
+    // closed instead of replaced.
+    SendMouseMessage(window->Handle(), WM_MOUSEMOVE, tip_point, scale);
+    SendMessageW(window->Handle(), WM_TIMER, kToolTipTimerId, 0);
+    NOPEUI_CHECK(window->HasPopup());
+    SendMouseMessage(
+        window->Handle(), WM_LBUTTONDOWN, tip_point, scale, MK_LBUTTON);
+    PumpMessages();
+    NOPEUI_CHECK(!window->HasPopup());
+    SendMouseMessage(window->Handle(), WM_LBUTTONUP, tip_point, scale);
+
+    SendMouseMessage(window->Handle(), WM_MOUSEMOVE, tip_point, scale);
+    SendMessageW(window->Handle(), WM_TIMER, kToolTipTimerId, 0);
+    NOPEUI_CHECK(window->HasPopup());
+    SendMouseMessage(
+        window->Handle(), WM_RBUTTONDOWN, tip_point, scale, MK_RBUTTON);
+    PumpMessages();
+    NOPEUI_CHECK(!window->HasPopup());
+
+    window->ShowPopup(
+        nopeui::ToolTip::Create(L"Plain popup"), MakePoint(40.0f, 40.0f));
+    NOPEUI_CHECK(window->HasPopup());
+    SendMouseMessage(
+        window->Handle(), WM_RBUTTONDOWN, MakePoint(790.0f, 590.0f), scale,
+        MK_RBUTTON);
+    PumpMessages();
+    NOPEUI_CHECK(!window->HasPopup());
+    window->ClosePopup();
+
+    // A wheel outside an open popup dismisses it before it scrolls anything.
+    window->ShowPopup(
+        nopeui::ToolTip::Create(L"Wheel popup"), MakePoint(40.0f, 40.0f));
+    NOPEUI_CHECK(window->HasPopup());
+    SendWheel(window->Handle(), MakePoint(790.0f, 590.0f), -WHEEL_DELTA, scale);
+    PumpMessages();
+    NOPEUI_CHECK(!window->HasPopup());
+
+    // A hover without a tooltip leaves the pending timer with nothing to show.
+    SendMouseMessage(window->Handle(), WM_MOUSEMOVE, header_point, scale);
+    SendMessageW(window->Handle(), WM_TIMER, kToolTipTimerId, 0);
+    NOPEUI_CHECK(!window->HasPopup());
+
     // Right click opens the context menu of the hit element.
     SendMouseMessage(window->Handle(), WM_MOUSEMOVE, button_point, scale);
     SendMouseMessage(window->Handle(), WM_RBUTTONDOWN, button_point, scale, MK_RBUTTON);
@@ -382,6 +434,38 @@ int main() {
     NOPEUI_CHECK(!window->HasPopup());
     SendMessageW(window->Handle(), WM_SETFOCUS, 0, 0);
     SendMessageW(window->Handle(), WM_PAINT, 0, 0);
+
+    // Keys and characters without a focused element stop at the window, and a
+    // key the control ignores walks up the tree to the panel.
+    window->FocusFromAccessibility(nullptr);
+    SendMessageW(window->Handle(), WM_KEYDOWN, VK_F5, 0);
+    SendMessageW(window->Handle(), WM_CHAR, static_cast<WPARAM>(L'z'), 0);
+    SendMessageW(window->Handle(), WM_IME_STARTCOMPOSITION, 0, 0);
+    window->FocusFromAccessibility(input.Get());
+    SendMessageW(window->Handle(), WM_KEYDOWN, VK_F5, 0);
+    SendMessageW(window->Handle(), WM_KEYUP, VK_F5, 0);
+
+    // Shift and Tab wrap backwards from the first stop to the last one.
+    window->FocusFromAccessibility(button.Get());
+    {
+        BYTE state[256] = {};
+        ::GetKeyboardState(state);
+        const BYTE saved_shift = state[VK_SHIFT];
+        state[VK_SHIFT] = 0x80;
+        ::SetKeyboardState(state);
+        SendMessageW(window->Handle(), WM_KEYDOWN, VK_TAB, 0);
+        state[VK_SHIFT] = saved_shift;
+        ::SetKeyboardState(state);
+    }
+    NOPEUI_CHECK(window->FocusedElement() == input.Get());
+
+    // A tree without any focusable element leaves the focus nowhere.
+    auto empty_panel = nopeui::StackPanel::Create(0.0f);
+    window->SetContent(empty_panel);
+    SendMessageW(window->Handle(), WM_KEYDOWN, VK_TAB, 0);
+    NOPEUI_CHECK(window->FocusedElement() == nullptr);
+    window->SetContent(panel);
+    window->FocusFromAccessibility(nullptr);
 
     // Clearing and replacing content rebuilds the overlay root.
     window->SetContent(nopeui::Ref<nopeui::Element>());

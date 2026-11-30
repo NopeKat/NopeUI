@@ -323,6 +323,26 @@ bool CheckContextMenu() {
         L"<Border xmlns=\"https://nopeui.local/xaml\">"
         L"<Border.ContextMenu/></Border>",
         "ContextMenu property expects one element"));
+    BUILD_CHECK(ExpectFailure(
+        L"<Border xmlns=\"https://nopeui.local/xaml\">"
+        L"<Border.ContextMenu><Label/><Label/></Border.ContextMenu></Border>",
+        "ContextMenu property expects one element"));
+
+    // A style attribute has to name a resource, and a content property holds
+    // exactly one element whose own build can still fail.
+    BUILD_CHECK(ExpectFailure(
+        L"<Label xmlns=\"https://nopeui.local/xaml\" Style=\"\"/>",
+        "Style requires a resource key"));
+    BUILD_CHECK(ExpectFailure(
+        L"<ContentPresenter xmlns=\"https://nopeui.local/xaml\">"
+        L"<ContentPresenter.Content><Label/><Label/></ContentPresenter.Content>"
+        L"</ContentPresenter>",
+        "Content property expects one element"));
+    BUILD_CHECK(ExpectFailure(
+        L"<ContentPresenter xmlns=\"https://nopeui.local/xaml\">"
+        L"<ContentPresenter.Content><Label Style=\"\"/></ContentPresenter.Content>"
+        L"</ContentPresenter>",
+        "Style requires a resource key"));
     return true;
 }
 
