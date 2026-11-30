@@ -43,7 +43,7 @@ Toolchain versions are pinned to CMake 4.4.4, Visual Studio 18 2026, MSVC 14.52.
 
 `-Preset` accepts `x64-debug` or `x64-release`. The scripts prefer CMake from PATH; when it is missing, they locate the winget-installed CMake 4.4.4 automatically. `NOPEUI_CMAKE` can point at a specific `cmake.exe`.
 
-The full steps for reproducing from scratch on a clean machine are in `docs/REPRODUCE.md`, covering toolchain installation, building, the smoke run, and each check command. The preview package is produced by `.\tools\scripts\package.ps1`, which writes `.build\package\NopeUI-<version>-win-x64.zip` and a matching checksum file.
+The full steps for reproducing from scratch on a clean machine are covered by the project's out-of-tree notes, which walk toolchain installation, building, the smoke run, and each check command. The preview package is produced by `.\tools\scripts\package.ps1`, which writes `.build\package\NopeUI-<version>-win-x64.zip` and a matching checksum file.
 
 The frame benchmark runs at a fixed 120 Hz cadence by default and only counts frames that actually `Commit`; `--unpaced` drops the cadence, `--full` runs whole frames, `--no-throttle` turns commit throttling off, and `--async-commit` enables async commit. `--rects N` and `--text N` generate synthetic heavy content; by default the same small region is drawn repeatedly, `--virtual` switches to a row-unrolled virtual long list that only draws rows inside the current content area, and `--scroll N` moves that list N pixels per frame to exercise the clipping path during scrolling. The benchmark disables async commit by default so it can be compared against the synchronous path; a running window uses async commit by default. The output adds `queue`, `present`, and `submitted/completed/dropped/waits` statistics, where `present` is the latency from commit to display estimated from the DWM vblank:
 
@@ -172,7 +172,6 @@ The tree currently has `include/`, `src/`, `tests/`, and `tools/`; the rest are 
 - `tests/`: unit tests, golden images, UIA, and fuzzing
 - `tools/`: golden image rendering and image comparison sources
 - `tools/scripts/`: local build, test, and packaging scripts
-- `docs/`: bilingual documentation
 - `designer/`: NopeUI Designer
 - `samples/`: the Gallery and other samples
 
