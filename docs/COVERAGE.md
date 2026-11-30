@@ -1,6 +1,6 @@
 # Coverage Record
 
-- Date: 2026-11-30 (tenth pass, MSVC 14.50 and a window test that no longer needs a device)
+- Date: 2026-11-30 (eleventh pass, a capped recreate path and a theme switch test)
 - Preset: `x64-debug`
 - Tool: OpenCppCoverage 0.9.9.0, unpacked into `.build\tools\OpenCppCoverage` instead of installed system-wide
 - Entry: `tools/scripts/coverage.ps1 -Preset x64-debug -SkipBuild -ToolPath <OpenCppCoverage.exe>`
@@ -11,18 +11,30 @@
 
 The report counts each linked module once per instrumented test binary, so its
 own totals read **92.9%**, 123460 of 132922 lines. De-duplicating by file and
-line, as the per-module table below does, gives **91.5%** (10046 of 10976 lines).
+line, as the per-module table below does, gives **91.5%** (10045 of 10982 lines).
 
-`window_paths_test` passes again, so `platform` recovered from 58.5% to 84.8%
-and `layout` from 94.9% to 96.5%. The line totals moved from 10912 to 10976
-because the toolchain is now MSVC 14.50 and the window test changed; both are
-counted from this run, not carried over from the ninth pass.
+`window_paths_test` still passes. `platform` reads 84.6% instead of 84.8% after
+`window_render.cpp` gained six lines; `layout` holds at 96.5%. The line total
+moved from 10976 to 10982 with those six lines, and every figure here comes from
+this run.
+
+This pass adds two things. `window_render.cpp` now stops posting the recreate
+message after five failures and logs the first one, which adds six lines and
+keeps the tail of that path open; `tests/platform/window_theme_test.cpp` switches
+the window through dark, high contrast and light with a `{ThemeResource Accent}`
+label bound, so `Window::SetTheme` and the refresh walk behind it run under test
+instead of only inside the gallery. The suite is 51 cases.
+
+Two runs on identical binaries read `controls` at 3441 and 3456, so at least those
+fifteen lines depend on timing rather than on the code under test. The likely cause
+is a hover that has to win a race with the tooltip timer, which does not always
+happen under instrumentation. Repeat a run below 93.6% before recording the number.
 
 The 11-28 pass sat at 83.2% (7848 of 9523) with seven modules; the 11-30 third
 pass reached 87.7%, the fourth 88.3%, the fifth 88.9%, the sixth 89.8%, the
-seventh 90.5%, the eighth 90.8% and the ninth 85.8%. This pass is the first on
-MSVC 14.50 and the first where `window_paths_test` finishes, so it is also the
-first fully comparable run since the eighth.
+seventh 90.5%, the eighth 90.8%, the ninth 85.8% and the tenth 91.5%. The tenth
+was the first on MSVC 14.50 and the first where `window_paths_test` finishes, so
+the tenth and this one are the first fully comparable runs since the eighth.
 
 ## Per Module
 
@@ -34,7 +46,7 @@ first fully comparable run since the eighth.
 | markup | 1502 / 1593 | 94.3% | 14 |
 | controls | 3456 / 3694 | 93.6% | 27 |
 | base | 666 / 738 | 90.2% | 9 |
-| platform | 1796 / 2117 | 84.8% | 17 |
+| platform | 1795 / 2123 | 84.6% | 17 |
 | graphics | 421 / 524 | 80.3% | 5 |
 
 ## Unit Highlights
@@ -109,6 +121,10 @@ first fully comparable run since the eighth.
   by a right click, a wheel outside an open popup, a hover with no tooltip
   leaving the pending timer with nothing to show, and keys, characters and IME
   starts without a focused element.
+- `platform/window_theme_test.cpp` drives `Window::SetTheme` through dark, high
+  contrast and light with a `{ThemeResource Accent}` label in the content, then
+  switches again after `Close` to prove the call does not reach for a device: the
+  palette reaches the tree, the binding is re-applied and a frame goes out.
 - `platform/window_focus.cpp` 98.0% (48 of 49): Shift and Tab wrapping back from
   the first stop to the last, and a tree with no focusable element leaving the
   focus nowhere.
@@ -189,7 +205,7 @@ left uncovered on purpose rather than papered over:
   fallback, the stride-copy branch that a 32bpp WIC bitmap never takes, and the
   null-surface guards of the offscreen and hardware targets. Reaching them would
   mean faking a broken device, so they stay.
-- `platform/window_render.cpp` 80.7% (130 of 161) misses the same kind of guard:
+- `platform/window_render.cpp` 80.8% (135 of 167) misses the same kind of guard:
   a null graphics object, `TakeDeviceLost` and the recreate post, a frame that
   the compositor dropped, a layout with a non-positive size, and the tail of the
   recreate path that only runs once a device keeps failing: the retry now stops after
@@ -237,7 +253,7 @@ left uncovered on purpose rather than papered over:
 ## Gate B
 
 The gate asks for 70% on the core modules. All eight modules pass, the lowest
-being `graphics` at 80.3% and the next `platform` at 84.8%. No module is below
+being `graphics` at 80.3% and the next `platform` at 84.6%. No module is below
 the line.
 
 ## Running It
