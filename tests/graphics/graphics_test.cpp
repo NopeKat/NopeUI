@@ -39,6 +39,11 @@ int main() {
         NOPEUI_CHECK(!nopeui::graphics::OffscreenSurface::Create(32, 32, 0.0f).ok());
         NOPEUI_CHECK(!nopeui::graphics::HardwareSurface::Create(0, 32).ok());
         NOPEUI_CHECK(!nopeui::graphics::HardwareSurface::Create(32, 32, -1.0f).ok());
+        // A size past the D3D11 texture limit is refused by the device, so the
+        // guard after CreateTexture2D runs on a healthy machine.
+        auto too_wide = nopeui::graphics::HardwareSurface::Create(20000, 16);
+        NOPEUI_CHECK(!too_wide.ok());
+        NOPEUI_CHECK(too_wide.error().code == nopeui::ErrorCode::PlatformFailure);
     }
 
     // Text runs cover the styles the label and text box use.
