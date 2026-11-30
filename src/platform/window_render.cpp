@@ -77,7 +77,10 @@ void Window::RenderFrame() noexcept {
         return;
     }
     if (graphics_->TakeDeviceLost()) {
-        if (!recreate_pending_ && hwnd_ != nullptr) {
+        // A device that keeps failing leaves the window frozen, so give up
+        // after a few attempts instead of posting the recreate forever.
+        if (!recreate_pending_ && hwnd_ != nullptr &&
+            recreate_failures_ < kMaxRecreateFailures) {
             recreate_pending_ = true;
             PostMessageW(hwnd_, kRecreateGraphicsMessage, 0, 0);
         }
@@ -239,8 +242,19 @@ void Window::RecreateGraphics() noexcept {
     }
     auto graphics = WindowGraphics::Create(hwnd_, width, height);
     if (!graphics.ok()) {
+        // Silent failure here reads as a frozen window, so say why once and
+        // count it; RenderFrame stops asking after kMaxRecreateFailures.
+        ++recreate_failures_;
+        if (!recreate_failure_logged_) {
+            recreate_failure_logged_ = true;
+            LogMessage(
+                LogLevel::Error,
+                "graphics recreate failed: " + graphics.error().message);
+        }
         return;
     }
+    recreate_failures_ = 0;
+    recreate_failure_logged_ = false;
     const UINT dpi = QueryWindowDpi(hwnd_);
     scale_ = DpiScaleFrom(dpi);
     graphics_ = std::move(graphics).value();

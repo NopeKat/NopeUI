@@ -226,6 +226,8 @@ private:
     bool resize_deferred_ = false;
     bool live_resizing_ = false;
     bool recreate_pending_ = false;
+    unsigned recreate_failures_ = 0;
+    bool recreate_failure_logged_ = false;
     bool dpi_change_active_ = false;
     UINT pending_dpi_ = 0;
     double last_resize_ms_ = 0.0;

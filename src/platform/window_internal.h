@@ -23,6 +23,8 @@ constexpr UINT_PTR kToolTipTimerId = 4;
 constexpr UINT_PTR kFrameRetryTimerId = 5;
 constexpr UINT kToolTipDelayMs = 600;
 constexpr UINT kFrameRetryIntervalMs = 4;
+// How many recreate attempts a lost device gets before the window stops asking.
+constexpr unsigned kMaxRecreateFailures = 5;
 constexpr UINT kClosePopupMessage = WM_APP + 7;
 constexpr UINT kRecreateGraphicsMessage = WM_APP + 8;
 constexpr UINT kLiveResizeIntervalMs = 8;
