@@ -67,6 +67,10 @@ nopeui_add_test(nopeui_platform.window_paths_test nopeui_platform_window_paths_t
 # seconds, so the budget stays generous instead of racing the machine.
 set_tests_properties(nopeui_platform.window_paths_test PROPERTIES TIMEOUT 600)
 
+add_executable(nopeui_platform_window_theme_test platform/window_theme_test.cpp)
+target_link_libraries(nopeui_platform_window_theme_test PRIVATE nopeui_platform nopeui_controls nopeui_theme)
+nopeui_add_test(nopeui_platform.window_theme_test nopeui_platform_window_theme_test)
+
 add_executable(nopeui_layout_element_base_test layout/element_base_test.cpp)
 target_link_libraries(nopeui_layout_element_base_test PRIVATE nopeui_layout nopeui_controls nopeui_theme)
 nopeui_add_test(nopeui_layout.element_base_test nopeui_layout_element_base_test)
