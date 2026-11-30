@@ -1,6 +1,6 @@
 # Coverage Record
 
-- Date: 2026-11-30 (fourth pass, after the base element and palette backfill)
+- Date: 2026-11-30 (fifth pass, after the property store, resource and watchdog backfill)
 - Preset: `x64-debug`
 - Tool: OpenCppCoverage 0.9.9.0, unpacked into `.build\tools\OpenCppCoverage` instead of installed system-wide
 - Entry: `tools/scripts/coverage.ps1 -Preset x64-debug -SkipBuild -ToolPath <OpenCppCoverage.exe>`
@@ -10,13 +10,13 @@
 ## Overall
 
 The report counts each linked module once per instrumented test binary, so its
-own totals read **89.1%**, 107640 of 120806 lines. De-duplicating by file and
-line, as the per-module table below does, gives **88.3%** (9633 of 10912 lines).
+own totals read **90.2%**, 110910 of 122897 lines. De-duplicating by file and
+line, as the per-module table below does, gives **88.9%** (9697 of 10912 lines).
 
 The 11-28 pass sat at 83.2% (7848 of 9523) with seven modules; the 11-30 third
-pass reached 87.7% by adding the accessibility module and the markup test
-backfill. This pass works the base element, the attribute application unit and
-the system palette mapping.
+pass reached 87.7% and the fourth pass 88.3%. This pass works the property
+store, the resource and theme binding plumbing on the element, and the watchdog
+thread.
 
 ## Per Module
 
@@ -25,10 +25,10 @@ the system palette mapping.
 | theme | 46 / 47 | 97.9% | 1 |
 | markup | 1501 / 1594 | 94.2% | 14 |
 | a11y | 1243 / 1322 | 94.0% | 5 |
-| layout | 848 / 924 | 91.8% | 7 |
-| base | 643 / 739 | 87.0% | 9 |
+| layout | 889 / 924 | 96.2% | 7 |
+| base | 665 / 739 | 90.0% | 9 |
 | controls | 3168 / 3640 | 87.0% | 27 |
-| platform | 1762 / 2119 | 83.2% | 17 |
+| platform | 1763 / 2119 | 83.2% | 17 |
 | graphics | 422 / 527 | 80.1% | 5 |
 
 ## Unit Highlights
@@ -50,6 +50,20 @@ the system palette mapping.
   theme resources that resolve and ones that do not, the read-only text rule
   and the local attribute winning over a style setter.
 - `a11y/automation_text.cpp` 94.2% (291 of 309) after the word move fix below.
+- `layout/property_store.cpp` 96.8% (360 of 372) from
+  `tests/layout/property_store_test.cpp`: every size and alignment row, a
+  margin that only takes a thickness, the control default when a control has no
+  getter, the fallback for an unknown name and the trigger layers.
+- `layout/element_styles.cpp` 98.5% (67 of 68) and
+  `layout/element_properties.cpp` 88.0% (81 of 92) from
+  `tests/layout/element_theme_resources_test.cpp`: local resources, lookup up
+  the tree, bindings that resolve now and bindings that wait for the refresh, a
+  child that keeps the refresh failing, the property list, the attached entry
+  points and two owners writing one trigger setter.
+- `base/diagnostic_watchdog.cpp` 96.8% (60 of 62) from
+  `tests/base/diagnostic_watchdog_test.cpp`: a visible window that stops
+  answering makes the probe time out, log the hang and write one dump; pumping
+  again clears the guard, and the resource sampler keeps reporting.
 
 ## Word Move Fix
 
@@ -83,6 +97,15 @@ left uncovered on purpose rather than papered over:
   catch-all, all of which depend on the machine or on a fault.
 - `base/diagnostic_log.cpp` misses the `LOCALAPPDATA` buffer overflow guard and
   two directory failure paths that need an unwritable parent.
+- `layout/property_store.cpp` misses the control row default for a control that
+  has no getter, the foreground reset taken when the element never had one, the
+  thickness and number fallbacks that `SetProperty` reaches only after the type
+  check passed, and the re-entry guards in the trigger layer.
+- `layout/element_properties.cpp` keeps only the base virtuals for the control
+  table, the getter and the setter: a control that inherits all three keeps them
+  unreachable from outside.
+- `base/diagnostic_watchdog.cpp` misses the failed dump fallback and the guard
+  reset after it, which need a dump writer that cannot create the file.
 - `markup/xaml_menu.cpp` misses the two internal type-mismatch guards and the
   menu bar command lambda, which runs inside the window popup layer.
 - `markup/xaml_template.cpp` misses the internal panel mismatch guard.
@@ -97,7 +120,7 @@ being `graphics` at 80.1%. No module is below the line.
 - Coverage runs on the Debug build. `tools/scripts/coverage.ps1` writes a runner
   in the temp directory and reads the paths from the environment, and it passes
   `--modules "*nopeui*"` so only project modules are counted.
-- ctest holds 42 tests. `nopeui_markup.fuzz_test` fails under instrumentation: it
+- ctest holds 44 tests. `nopeui_markup.fuzz_test` fails under instrumentation: it
   asks for at least 20000 iterations within 5 seconds, and the instrumentation
   pushes throughput below that floor. That is measurement overhead, not a
   product defect; the script keeps the report and warns instead of aborting the
