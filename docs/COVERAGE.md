@@ -1,6 +1,6 @@
 # Coverage Record
 
-- Date: 2026-11-30 (fifth pass, after the property store, resource and watchdog backfill)
+- Date: 2026-11-30 (sixth pass, after the control input and paint backfill)
 - Preset: `x64-debug`
 - Tool: OpenCppCoverage 0.9.9.0, unpacked into `.build\tools\OpenCppCoverage` instead of installed system-wide
 - Entry: `tools/scripts/coverage.ps1 -Preset x64-debug -SkipBuild -ToolPath <OpenCppCoverage.exe>`
@@ -10,13 +10,12 @@
 ## Overall
 
 The report counts each linked module once per instrumented test binary, so its
-own totals read **90.2%**, 110910 of 122897 lines. De-duplicating by file and
-line, as the per-module table below does, gives **88.9%** (9697 of 10912 lines).
+own totals read **91.3%**, 115925 of 126956 lines. De-duplicating by file and
+line, as the per-module table below does, gives **89.8%** (9797 of 10912 lines).
 
 The 11-28 pass sat at 83.2% (7848 of 9523) with seven modules; the 11-30 third
-pass reached 87.7% and the fourth pass 88.3%. This pass works the property
-store, the resource and theme binding plumbing on the element, and the watchdog
-thread.
+pass reached 87.7%, the fourth 88.3% and the fifth 88.9%. This pass works the
+text box editing half, the toggle switch and the dock panel.
 
 ## Per Module
 
@@ -24,11 +23,11 @@ thread.
 | ------ | --------------- | --------- | ----- |
 | theme | 46 / 47 | 97.9% | 1 |
 | markup | 1501 / 1594 | 94.2% | 14 |
-| a11y | 1243 / 1322 | 94.0% | 5 |
+| a11y | 1242 / 1322 | 93.9% | 5 |
 | layout | 889 / 924 | 96.2% | 7 |
 | base | 665 / 739 | 90.0% | 9 |
-| controls | 3168 / 3640 | 87.0% | 27 |
-| platform | 1763 / 2119 | 83.2% | 17 |
+| controls | 3268 / 3640 | 89.8% | 27 |
+| platform | 1764 / 2119 | 83.2% | 17 |
 | graphics | 422 / 527 | 80.1% | 5 |
 
 ## Unit Highlights
@@ -64,6 +63,20 @@ thread.
   `tests/base/diagnostic_watchdog_test.cpp`: a visible window that stops
   answering makes the probe time out, log the hang and write one dump; pumping
   again clears the guard, and the resource sampler keeps reporting.
+- `controls/text_box_edit.cpp` 88.8% (175 of 197) from
+  `tests/controls/text_box_edit_test.cpp`: click and drag placement, Ctrl+A,
+  Ctrl+C, Ctrl+X and Ctrl+V through a faked keyboard state, selecting and
+  replacing, Home, End, Enter, IME composition and commit, and the disabled
+  guards. The clipboard helpers are entered either way; whether the clipboard
+  itself answers depends on the desktop, so nothing asserts its contents.
+- `controls/toggle_switch.cpp` 88.3% (128 of 145) from
+  `tests/controls/toggle_switch_test.cpp`: the four track states painted onto
+  an offscreen target, press and release inside and outside, the space key,
+  the disabled guards, the property row and the automation toggle.
+- `controls/dock_panel.cpp` 85.5% (118 of 138) from
+  `tests/controls/dock_panel_test.cpp`: the four edges in order, the last child
+  fill switch through the property row, a null child, hit testing from the
+  front and a painted frame.
 
 ## Word Move Fix
 
@@ -109,6 +122,17 @@ left uncovered on purpose rather than papered over:
 - `markup/xaml_menu.cpp` misses the two internal type-mismatch guards and the
   menu bar command lambda, which runs inside the window popup layer.
 - `markup/xaml_template.cpp` misses the internal panel mismatch guard.
+- `graphics` at 80.1% is the lowest module and almost every remaining line is a
+  failure guard: HRESULT checks after each WIC, D2D and D3D call, the WARP
+  fallback, the stride-copy branch that a 32bpp WIC bitmap never takes, and the
+  null-surface guards of the offscreen and hardware targets. Reaching them would
+  mean faking a broken device, so they stay.
+- `controls/text_box_edit.cpp` misses the branches that need the real clipboard
+  to fail or to hold text the test wrote before the run.
+- `controls/toggle_switch.cpp` misses the focus ring, which needs a focused
+  element, and the brush failures.
+- `controls/dock_panel.cpp` misses the focus collection, which is protected, and
+  the disabled early return behind it.
 
 ## Gate B
 
@@ -120,7 +144,7 @@ being `graphics` at 80.1%. No module is below the line.
 - Coverage runs on the Debug build. `tools/scripts/coverage.ps1` writes a runner
   in the temp directory and reads the paths from the environment, and it passes
   `--modules "*nopeui*"` so only project modules are counted.
-- ctest holds 44 tests. `nopeui_markup.fuzz_test` fails under instrumentation: it
+- ctest holds 47 tests. `nopeui_markup.fuzz_test` fails under instrumentation: it
   asks for at least 20000 iterations within 5 seconds, and the instrumentation
   pushes throughput below that floor. That is measurement overhead, not a
   product defect; the script keeps the report and warns instead of aborting the
