@@ -173,7 +173,11 @@ int main() {
     const nopeui::Point header_point = CenterOf(*header);
     const nopeui::Point tip_point = CenterOf(*tip_owner);
 
-    // Pointer hover enters, stays and leaves elements.
+    // Pointer hover enters, stays and leaves elements. Park the pointer away
+    // from the controls first: the real cursor can already sit on one of them,
+    // and then a synthetic move to the same spot changes nothing to render.
+    SendMouseMessage(
+        window->Handle(), WM_MOUSEMOVE, MakePoint(780.0f, 580.0f), scale);
     const std::uint64_t frames_before_hover = window->FrameCount();
     SendMouseMessage(window->Handle(), WM_MOUSEMOVE, button_point, scale);
     SendMouseMessage(window->Handle(), WM_MOUSEMOVE, button_point, scale);
