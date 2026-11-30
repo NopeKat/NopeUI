@@ -111,6 +111,12 @@ int main() {
         return 1;
     }
     auto window = std::move(created).value();
+    // Software rendering keeps the D3D device out of the picture. This test is
+    // about window message plumbing, and a desktop that drops the device midway
+    // would freeze the frame counter and stall the recreate for the rest of the
+    // run.
+    window->SetSoftwareRender(true);
+
     // Synchronous commits keep the frame and commit counters moving per call.
     window->SetAsyncCommit(false);
     window->SetCommitThrottle(false);
@@ -174,14 +180,20 @@ int main() {
     const nopeui::Point tip_point = CenterOf(*tip_owner);
 
     // Pointer hover enters, stays and leaves elements. Park the pointer away
-    // from the controls first: the real cursor can already sit on one of them,
-    // and then a synthetic move to the same spot changes nothing to render.
+    // from the owners first: the real cursor can already sit on one of them, and
+    // then a synthetic move to the same spot enters nothing. The tooltip timer
+    // only arms after the pointer entered an owner, so a popup from that timer
+    // proves the hover path ran without depending on a composited frame.
     SendMouseMessage(
         window->Handle(), WM_MOUSEMOVE, MakePoint(780.0f, 580.0f), scale);
-    const std::uint64_t frames_before_hover = window->FrameCount();
-    SendMouseMessage(window->Handle(), WM_MOUSEMOVE, button_point, scale);
-    SendMouseMessage(window->Handle(), WM_MOUSEMOVE, button_point, scale);
-    NOPEUI_CHECK(window->FrameCount() > frames_before_hover);
+    SendMouseMessage(window->Handle(), WM_MOUSEMOVE, tip_point, scale);
+    SendMouseMessage(window->Handle(), WM_MOUSEMOVE, tip_point, scale);
+    SendMessageW(window->Handle(), WM_TIMER, kToolTipTimerId, 0);
+    NOPEUI_CHECK(window->HasPopup());
+    SendMouseMessage(
+        window->Handle(), WM_MOUSEMOVE, MakePoint(795.0f, 595.0f), scale);
+    PumpMessages();
+    NOPEUI_CHECK(!window->HasPopup());
     SendMouseMessage(window->Handle(), WM_MOUSEMOVE, header_point, scale);
     SendMouseMessage(window->Handle(), WM_MOUSELEAVE, header_point, scale);
 
