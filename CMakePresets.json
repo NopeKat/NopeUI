@@ -11,6 +11,7 @@
       "displayName": "x64 Debug (Visual Studio 18 2026)",
       "generator": "Visual Studio 18 2026",
       "architecture": "x64",
+      "toolset": "version=14.50.35717",
       "binaryDir": "${sourceDir}/.build/x64-debug",
       "cacheVariables": {
         "CMAKE_CONFIGURATION_TYPES": "Debug"
@@ -21,6 +22,7 @@
       "displayName": "x64 Release (Visual Studio 18 2026)",
       "generator": "Visual Studio 18 2026",
       "architecture": "x64",
+      "toolset": "version=14.50.35717",
       "binaryDir": "${sourceDir}/.build/x64-release",
       "cacheVariables": {
         "CMAKE_CONFIGURATION_TYPES": "Release"
