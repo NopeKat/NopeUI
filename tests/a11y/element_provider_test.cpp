@@ -91,6 +91,28 @@ public:
         toggle_on = !toggle_on;
     }
 
+    bool HasAccessibilitySelectionItem() const noexcept override {
+        return selection_item;
+    }
+    bool AccessibilityIsSelected() const noexcept override {
+        return selection_selected;
+    }
+    void SelectAccessibility() noexcept override {
+        ++select_calls;
+        selection_selected = true;
+    }
+    void AddToAccessibilitySelection() noexcept override {
+        ++add_calls;
+        selection_selected = true;
+    }
+    void RemoveFromAccessibilitySelection() noexcept override {
+        ++remove_calls;
+        selection_selected = false;
+    }
+    Element* AccessibilitySelectionContainer() noexcept override {
+        return selection_container;
+    }
+
     bool HasAccessibilityValue() const noexcept override {
         return has_value;
     }
@@ -169,6 +191,12 @@ public:
     int invoked = 0;
     bool toggle = false;
     bool toggle_on = false;
+    bool selection_item = false;
+    bool selection_selected = false;
+    int select_calls = 0;
+    int add_calls = 0;
+    int remove_calls = 0;
+    Element* selection_container = nullptr;
     bool has_value = false;
     bool value_accepts = true;
     std::wstring value_text = L"stub";
@@ -625,6 +653,68 @@ int main() {
         box_fragment->Release();
     }
 
+    // SelectionItem: pattern availability, state, container and the three
+    // actions map straight onto the element hooks.
+    {
+        auto selectable = StubElement::Create();
+        selectable->role = AccessibleRole::ListItem;
+        selectable->name = L"Row";
+        selectable->selection_item = true;
+        selectable->selection_container = selectable.Get();
+
+        IRawElementProviderFragment* fragment =
+            nopeui::detail_automation::MakeElementProvider(
+                &host, selectable.Get(), nullptr);
+        NOPEUI_CHECK(fragment != nullptr);
+
+        void* object = nullptr;
+        NOPEUI_CHECK(fragment->QueryInterface(
+            __uuidof(ISelectionItemProvider), &object) == S_OK);
+        NOPEUI_CHECK(object != nullptr);
+        auto* selection = static_cast<ISelectionItemProvider*>(object);
+        BOOL selected = TRUE;
+        NOPEUI_CHECK(selection->get_IsSelected(&selected) == S_OK);
+        NOPEUI_CHECK(selected == FALSE);
+        NOPEUI_CHECK(selection->Select() == S_OK);
+        NOPEUI_CHECK(selectable->select_calls == 1);
+        NOPEUI_CHECK(selectable->selection_selected);
+        NOPEUI_CHECK(selection->AddToSelection() == S_OK);
+        NOPEUI_CHECK(selectable->add_calls == 1);
+        NOPEUI_CHECK(selection->RemoveFromSelection() == S_OK);
+        NOPEUI_CHECK(selectable->remove_calls == 1);
+        NOPEUI_CHECK(!selectable->selection_selected);
+
+        IRawElementProviderSimple* container = nullptr;
+        NOPEUI_CHECK(selection->get_SelectionContainer(&container) == S_OK);
+        NOPEUI_CHECK(container != nullptr);
+        VARIANT name{};
+        NOPEUI_CHECK(container->GetPropertyValue(UIA_NamePropertyId, &name) == S_OK);
+        NOPEUI_CHECK(name.vt == VT_BSTR);
+        NOPEUI_CHECK(std::wstring(name.bstrVal) == L"Row");
+        VariantClear(&name);
+        container->Release();
+        selection->Release();
+
+        IRawElementProviderSimple* simple = SimpleOf(fragment);
+        NOPEUI_CHECK(simple != nullptr);
+        IUnknown* pattern = nullptr;
+        NOPEUI_CHECK(simple->GetPatternProvider(
+            UIA_SelectionItemPatternId, &pattern) == S_OK);
+        NOPEUI_CHECK(pattern != nullptr);
+        pattern->Release();
+        VARIANT value{};
+        NOPEUI_CHECK(simple->GetPropertyValue(
+            UIA_IsSelectionItemPatternAvailablePropertyId, &value) == S_OK);
+        NOPEUI_CHECK(value.vt == VT_BOOL && value.boolVal == VARIANT_TRUE);
+        VariantClear(&value);
+        NOPEUI_CHECK(simple->GetPropertyValue(
+            UIA_SelectionItemIsSelectedPropertyId, &value) == S_OK);
+        NOPEUI_CHECK(value.vt == VT_BOOL && value.boolVal == VARIANT_FALSE);
+        VariantClear(&value);
+        simple->Release();
+        fragment->Release();
+    }
+
     // Every role maps to its UI Automation control type.
     {
         struct RoleCase {
@@ -642,6 +732,8 @@ int main() {
             {AccessibleRole::Group, UIA_GroupControlTypeId},
             {AccessibleRole::Window, UIA_WindowControlTypeId},
             {AccessibleRole::MenuBar, UIA_MenuBarControlTypeId},
+            {AccessibleRole::List, UIA_ListControlTypeId},
+            {AccessibleRole::ListItem, UIA_ListItemControlTypeId},
             {AccessibleRole::Menu, UIA_MenuControlTypeId},
             {AccessibleRole::MenuItem, UIA_MenuItemControlTypeId},
             {AccessibleRole::Pane, UIA_PaneControlTypeId},

@@ -55,6 +55,10 @@ PROPERTYID ControlTypeForRole(AccessibleRole role) noexcept {
             return UIA_MenuControlTypeId;
         case AccessibleRole::MenuItem:
             return UIA_MenuItemControlTypeId;
+        case AccessibleRole::List:
+            return UIA_ListControlTypeId;
+        case AccessibleRole::ListItem:
+            return UIA_ListItemControlTypeId;
         case AccessibleRole::Pane:
             break;
     }
@@ -89,7 +93,8 @@ class ElementProvider final : public IRawElementProviderSimple,
                               public IValueProvider,
                               public IRangeValueProvider,
                               public IScrollProvider,
-                              public ITextProvider {
+                              public ITextProvider,
+                              public ISelectionItemProvider {
 public:
     ElementProvider(
         AutomationHost* window,
@@ -133,6 +138,9 @@ public:
         } else if (iid == __uuidof(ITextProvider) &&
                    element_ != nullptr && element_->HasAccessibilityText()) {
             *object = static_cast<ITextProvider*>(this);
+        } else if (iid == __uuidof(ISelectionItemProvider) &&
+                   element_ != nullptr && element_->HasAccessibilitySelectionItem()) {
+            *object = static_cast<ISelectionItemProvider*>(this);
         } else if (iid == __uuidof(IUnknown)) {
             *object = static_cast<IRawElementProviderSimple*>(this);
         }
@@ -186,6 +194,9 @@ public:
             *provider = static_cast<IUnknown*>(static_cast<IScrollProvider*>(this));
         } else if (pattern == UIA_TextPatternId && element_->HasAccessibilityText()) {
             *provider = static_cast<IUnknown*>(static_cast<ITextProvider*>(this));
+        } else if (pattern == UIA_SelectionItemPatternId &&
+                   element_->HasAccessibilitySelectionItem()) {
+            *provider = static_cast<IUnknown*>(static_cast<ISelectionItemProvider*>(this));
         }
         if (*provider != nullptr) {
             (*provider)->AddRef();
@@ -239,6 +250,14 @@ public:
                 break;
             case UIA_IsTextPatternAvailablePropertyId:
                 VariantBool(value, element_->HasAccessibilityText());
+                break;
+            case UIA_IsSelectionItemPatternAvailablePropertyId:
+                VariantBool(value, element_->HasAccessibilitySelectionItem());
+                break;
+            case UIA_SelectionItemIsSelectedPropertyId:
+                if (element_->HasAccessibilitySelectionItem()) {
+                    VariantBool(value, element_->AccessibilityIsSelected());
+                }
                 break;
             case UIA_RangeValueValuePropertyId:
                 if (element_->HasAccessibilityRange()) {
@@ -503,6 +522,65 @@ public:
             return UIA_E_ELEMENTNOTENABLED;
         }
         element_->ToggleAccessibility();
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE get_IsSelected(BOOL* selected) override {
+        if (selected == nullptr) {
+            return E_INVALIDARG;
+        }
+        *selected = element_ != nullptr && element_->AccessibilityIsSelected()
+            ? TRUE
+            : FALSE;
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE get_SelectionContainer(
+        IRawElementProviderSimple** container) override {
+        if (container == nullptr) {
+            return E_INVALIDARG;
+        }
+        *container = nullptr;
+        if (element_ == nullptr) {
+            return S_OK;
+        }
+        Element* owner = element_->AccessibilitySelectionContainer();
+        if (owner != nullptr) {
+            *container = MakeElementProviderSimple(window_, owner, root_);
+        }
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE Select() override {
+        if (element_ == nullptr || !element_->HasAccessibilitySelectionItem()) {
+            return UIA_E_NOTSUPPORTED;
+        }
+        if (!element_->IsEnabled()) {
+            return UIA_E_ELEMENTNOTENABLED;
+        }
+        element_->SelectAccessibility();
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE AddToSelection() override {
+        if (element_ == nullptr || !element_->HasAccessibilitySelectionItem()) {
+            return UIA_E_NOTSUPPORTED;
+        }
+        if (!element_->IsEnabled()) {
+            return UIA_E_ELEMENTNOTENABLED;
+        }
+        element_->AddToAccessibilitySelection();
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE RemoveFromSelection() override {
+        if (element_ == nullptr || !element_->HasAccessibilitySelectionItem()) {
+            return UIA_E_NOTSUPPORTED;
+        }
+        if (!element_->IsEnabled()) {
+            return UIA_E_ELEMENTNOTENABLED;
+        }
+        element_->RemoveFromAccessibilitySelection();
         return S_OK;
     }
 
