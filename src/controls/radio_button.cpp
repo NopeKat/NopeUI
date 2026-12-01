@@ -199,11 +199,48 @@ bool RadioButton::IsFocusable() const noexcept {
 }
 
 bool RadioButton::OnKeyDown(unsigned int key) noexcept {
-    if (!IsEnabled() || key != VK_SPACE) {
+    if (!IsEnabled()) {
         return false;
     }
-    pressed_ = true;
-    Invalidate();
+    if (key == VK_SPACE) {
+        pressed_ = true;
+        Invalidate();
+        return true;
+    }
+
+    int step = 0;
+    if (key == VK_LEFT || key == VK_UP) {
+        step = -1;
+    } else if (key == VK_RIGHT || key == VK_DOWN) {
+        step = 1;
+    } else {
+        return false;
+    }
+    if (Parent() == nullptr) {
+        return false;
+    }
+
+    std::vector<Element*> children;
+    Parent()->CollectChildren(children);
+    std::vector<RadioButton*> radios;
+    for (Element* child : children) {
+        auto* radio = dynamic_cast<RadioButton*>(child);
+        if (radio != nullptr && radio->IsEnabled()) {
+            radios.push_back(radio);
+        }
+    }
+    if (radios.size() < 2) {
+        return false;
+    }
+    const auto current = std::find(radios.begin(), radios.end(), this);
+    if (current == radios.end()) {
+        return false;
+    }
+    const std::size_t index = static_cast<std::size_t>(current - radios.begin());
+    const std::size_t count = radios.size();
+    const std::size_t next = (index + static_cast<std::size_t>(step) + count) % count;
+    radios[next]->SetChecked(true);
+    radios[next]->RequestFocus();
     return true;
 }
 

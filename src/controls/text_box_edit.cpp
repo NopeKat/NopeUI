@@ -91,6 +91,7 @@ void TextBox::OnPointerDown(Point point) noexcept {
         return;
     }
     ClearComposition();
+    caret_visible_ = true;
     if (run_ == nullptr) {
         caret_ = 0;
         anchor_ = 0;
@@ -115,6 +116,7 @@ void TextBox::OnPointerMove(Point point) noexcept {
     }
     const float local_x = point.x - (bounds_.x + kPaddingX) + scroll_x_;
     caret_ = run_->IndexFromX(std::max(0.0f, local_x));
+    caret_visible_ = true;
     Invalidate();
 }
 
@@ -148,6 +150,7 @@ bool TextBox::OnKeyDown(unsigned int key) noexcept {
                 return true;
             case 'X':
                 if (HasSelection()) {
+                    RecordEdit();
                     WriteClipboardText(
                         text_.substr(SelectionStart(), SelectionEnd() - SelectionStart()));
                     DropSelection();
@@ -158,6 +161,7 @@ bool TextBox::OnKeyDown(unsigned int key) noexcept {
                 if (pasted.empty()) {
                     return true;
                 }
+                RecordEdit();
                 DropSelection();
                 text_.insert(caret_, pasted);
                 caret_ += pasted.size();
@@ -166,6 +170,17 @@ bool TextBox::OnKeyDown(unsigned int key) noexcept {
                 InvalidateLayout();
                 return true;
             }
+            case 'Z':
+                // Shift+Z follows the common redo convention; plain Z undoes.
+                if (shift) {
+                    Redo();
+                } else {
+                    Undo();
+                }
+                return true;
+            case 'Y':
+                Redo();
+                return true;
             default:
                 break;
         }
@@ -174,8 +189,10 @@ bool TextBox::OnKeyDown(unsigned int key) noexcept {
     switch (key) {
         case VK_BACK:
             if (HasSelection()) {
+                RecordEdit();
                 DropSelection();
             } else if (caret_ > 0) {
+                RecordEdit();
                 const std::size_t previous = PreviousCharacter(text_, caret_);
                 text_.erase(previous, caret_ - previous);
                 caret_ = previous;
@@ -186,8 +203,10 @@ bool TextBox::OnKeyDown(unsigned int key) noexcept {
             return true;
         case VK_DELETE:
             if (HasSelection()) {
+                RecordEdit();
                 DropSelection();
             } else if (caret_ < text_.size()) {
+                RecordEdit();
                 const std::size_t next = NextCharacter(text_, caret_);
                 text_.erase(caret_, next - caret_);
                 RebuildRun();
@@ -231,6 +250,7 @@ bool TextBox::OnChar(wchar_t character) noexcept {
     if (character < 0x20 || character == 0x7F) {
         return false;
     }
+    RecordEdit();
     if (HasSelection()) {
         DropSelection();
     }
@@ -268,6 +288,7 @@ void TextBox::OnImeResult(std::wstring_view text) noexcept {
         Invalidate();
         return;
     }
+    RecordEdit();
     if (HasSelection()) {
         DropSelection();
     }

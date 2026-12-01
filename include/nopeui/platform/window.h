@@ -27,6 +27,7 @@ namespace nopeui {
 
 class OverlayRoot;
 class StyleSheet;
+class TextInput;
 class WindowGraphics;
 
 struct FrameTimings {
@@ -188,6 +189,8 @@ private:
     void FocusElement(Element* element) noexcept;
     void MoveFocus(bool forward) noexcept;
     void ClearFocus() noexcept;
+    void UpdateCaretBlinkTimer() noexcept;
+    void OnCaretBlinkTimer() noexcept;
     bool OnKeyDown(unsigned int key) noexcept;
     bool OnKeyUp(unsigned int key) noexcept;
     bool OnChar(wchar_t character) noexcept;
@@ -195,10 +198,13 @@ private:
     void OnImeComposition(std::wstring_view text) noexcept;
     void OnImeResult(std::wstring_view text) noexcept;
     void OnImeEnd() noexcept;
+    void OnImeMessage(LPARAM flags) noexcept;
+    void UpdateTextInputClient() noexcept;
     void ApplyStyleSheet() noexcept;
 
     HWND hwnd_ = nullptr;
     std::unique_ptr<WindowGraphics> graphics_;
+    std::unique_ptr<TextInput> text_input_;
     Theme theme_;
     OverlayRoot* root_ = nullptr;
     Ref<Element> content_;

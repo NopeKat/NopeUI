@@ -157,7 +157,7 @@ void TextBox::PaintContent(ID2D1RenderTarget* target) noexcept {
             colors.text_disabled);
     }
 
-    if (focused) {
+    if (focused && caret_visible_) {
         const std::size_t index = composing_ ? caret_ + composition_.size() : caret_;
         const float caret_x = display != nullptr
             ? text_x + display->CaretX(index)

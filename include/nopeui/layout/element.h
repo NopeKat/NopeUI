@@ -18,6 +18,7 @@
 #include "nopeui/layout/layout_types.h"
 #include "nopeui/layout/property_store.h"
 #include "nopeui/layout/property_trigger.h"
+#include "nopeui/base/text_input.h"
 
 struct ID2D1RenderTarget;
 
@@ -36,7 +37,7 @@ struct AttachedPropertyMetadata;
 // desired size. Arrange takes a slot as well and places the content inside it
 // according to Width/Height, Min/Max and the alignment pair. Containers therefore
 // pass slots, not final rectangles.
-class Element : public RefCounted {
+class Element : public RefCounted, public TextInputClient {
 public:
     using PropertyChangedEvent =
         Event<const PropertyMetadata&, const PropertyValue&, const PropertyValue&>;
@@ -256,6 +257,21 @@ public:
     }
     virtual void CollectFocusable(std::vector<Element*>& elements) noexcept;
 
+    // A control asks the window to move logical focus here. The request walks
+    // to the root, which holds the handler installed by Window.
+    void SetFocusRequestHandler(std::function<void(Element*)> handler) noexcept {
+        focus_request_ = std::move(handler);
+    }
+    void RequestFocus() noexcept;
+
+    // Caret blinking is owned by the host timer; a focused control opts in and
+    // repaints itself on each tick.
+    virtual bool WantsCaretBlink() const noexcept {
+        return false;
+    }
+    virtual void OnCaretBlink() noexcept {}
+    virtual void OnFocusChanged(bool) noexcept {}
+
     // Accessibility metadata and automation actions. Controls override the
     // parts they support; the window maps them to UI Automation properties.
     void SetAccessibilityName(std::wstring name) {
@@ -442,6 +458,15 @@ public:
         return Point{bounds_.x, bounds_.y + bounds_.height};
     }
 
+    // TextInputClient bridge: keeps the existing IME virtuals as the control
+    // facing surface while the platform talks to the extracted interface.
+    void OnCompositionStart() noexcept override;
+    void OnCompositionUpdate(std::wstring_view text) noexcept override;
+    void OnCompositionCommit(std::wstring_view text) noexcept override;
+    void OnCompositionCancel() noexcept override;
+    Point CandidateAnchor() const noexcept override;
+    TextInputOptions InputOptions() const noexcept override;
+
     // Wheel input walks from the hit element up to the nearest scrollable
     // ancestor. Returns true when one of them handled the delta.
     virtual bool OnWheel(int) noexcept {
@@ -500,6 +525,7 @@ private:
     std::function<void(Ref<Element>, Point)> popup_show_;
     std::function<void()> popup_close_;
     std::function<void()> popup_closed_;
+    std::function<void(Element*)> focus_request_;
     // Kept alive through the popup lifetime so a close can still reach it.
     Element* popup_requester_ = nullptr;
     std::wstring accessibility_name_;

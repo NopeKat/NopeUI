@@ -36,6 +36,7 @@
 
 #include "host/overlay_root.h"
 #include "present/detail.h"
+#include "text_input_imm32.h"
 #include "present/window_graphics.h"
 #include "window_internal.h"
 
@@ -143,6 +144,7 @@ Result<Ref<Window>> Window::Create(int width, int height, std::u16string_view ti
     }
 
     window->scale_ = DpiScaleFrom(dpi);
+    window->text_input_ = std::make_unique<Imm32TextInput>(hwnd, window->scale_);
     window->graphics_ = std::move(graphics).value();
     window->graphics_->SetDpi(static_cast<float>(dpi));
     window->graphics_->SetPalette(PaletteFromTheme(window->theme_));
@@ -158,6 +160,7 @@ Result<Ref<Window>> Window::Create(int width, int height, std::u16string_view ti
 
 Window::~Window() {
     ReleaseAutomation(this);
+    text_input_.reset();
     ReleaseGraphics();
     if (root_ != nullptr) {
         root_->Release();
@@ -244,6 +247,10 @@ void Window::SetContent(Ref<Element> content) noexcept {
                     ShowPopup(std::move(popup), anchor);
                 },
                 [this] { ClosePopup(); });
+            root_->SetFocusRequestHandler([this](Element* element) {
+                FocusElement(element);
+                RenderFrame();
+            });
         }
         root_->SetPrimaryContent(content_);
         content_->RefreshThemeResources();

@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "nopeui/base/ref.h"
 #include "nopeui/graphics/text.h"
@@ -43,6 +44,9 @@ protected:
     void OnPointerLeave() noexcept override;
     void OnPointerDown(Point point) noexcept override;
     bool IsFocusable() const noexcept override;
+    bool WantsCaretBlink() const noexcept override;
+    void OnCaretBlink() noexcept override;
+    void OnFocusChanged(bool focused) noexcept override;
     bool OnKeyDown(unsigned int key) noexcept override;
     bool OnChar(wchar_t character) noexcept override;
     void OnPointerMove(Point point) noexcept override;
@@ -67,6 +71,12 @@ protected:
     bool SetControlProperty(std::wstring_view name, const PropertyValue& value) noexcept override;
 
 private:
+    struct EditState {
+        std::wstring text;
+        std::size_t caret = 0;
+        std::size_t anchor = 0;
+    };
+
     TextBox() noexcept = default;
 
     void RebuildRun() noexcept;
@@ -76,6 +86,10 @@ private:
     void DropSelection() noexcept;
     void MoveCaret(std::size_t position, bool extend) noexcept;
     void EnsureCaretVisible() noexcept;
+    void RecordEdit() noexcept;
+    void ApplyEditState(const EditState& state) noexcept;
+    void Undo() noexcept;
+    void Redo() noexcept;
     std::size_t SelectionStart() const noexcept;
     std::size_t SelectionEnd() const noexcept;
     bool HasSelection() const noexcept;
@@ -88,12 +102,15 @@ private:
     std::unique_ptr<graphics::TextRun> placeholder_run_;
     std::unique_ptr<graphics::TextRun> composition_run_;
     std::function<void()> submit_;
+    std::vector<EditState> undo_stack_;
+    std::vector<EditState> redo_stack_;
     std::size_t caret_ = 0;
     std::size_t anchor_ = 0;
     float scroll_x_ = 0.0f;
     bool hovered_ = false;
     bool dragging_ = false;
     bool composing_ = false;
+    bool caret_visible_ = true;
 };
 
 }  // namespace nopeui

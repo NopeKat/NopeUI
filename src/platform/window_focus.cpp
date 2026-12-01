@@ -1,6 +1,7 @@
 #include "nopeui/platform/window.h"
 
 #include "nopeui/a11y/automation.h"
+#include "nopeui/base/text_input.h"
 
 #include "host/overlay_root.h"
 #include "window_internal.h"
@@ -15,10 +16,12 @@ void Window::FocusElement(Element* element) noexcept {
     }
     if (focused_ != nullptr) {
         focused_->SetFocused(false);
+        focused_->OnFocusChanged(false);
     }
     focused_ = element;
     if (focused_ != nullptr) {
         focused_->SetFocused(true);
+        focused_->OnFocusChanged(true);
         Element* node = focused_->Parent();
         while (node != nullptr) {
             node->BringChildIntoView(focused_);
@@ -26,6 +29,39 @@ void Window::FocusElement(Element* element) noexcept {
         }
     }
     NotifyAutomationFocus(this, focused_);
+    UpdateTextInputClient();
+    UpdateCaretBlinkTimer();
+}
+
+void Window::UpdateTextInputClient() noexcept {
+    if (text_input_ == nullptr) {
+        return;
+    }
+    text_input_->SetClient(dynamic_cast<TextInputClient*>(focused_));
+    text_input_->UpdateCandidateAnchor();
+}
+
+void Window::UpdateCaretBlinkTimer() noexcept {
+    if (hwnd_ == nullptr) {
+        return;
+    }
+    KillTimer(hwnd_, kCaretBlinkTimerId);
+    if (focused_ == nullptr || !focused_->WantsCaretBlink()) {
+        return;
+    }
+    UINT interval = GetCaretBlinkTime();
+    if (interval == 0) {
+        interval = 530;
+    }
+    SetTimer(hwnd_, kCaretBlinkTimerId, interval, nullptr);
+}
+
+void Window::OnCaretBlinkTimer() noexcept {
+    if (focused_ == nullptr || !focused_->WantsCaretBlink()) {
+        UpdateCaretBlinkTimer();
+        return;
+    }
+    focused_->OnCaretBlink();
 }
 
 void Window::FocusFromAccessibility(Element* element) noexcept {
@@ -69,7 +105,10 @@ void Window::ClearFocus() noexcept {
         return;
     }
     focused_->SetFocused(false);
+    focused_->OnFocusChanged(false);
     focused_ = nullptr;
+    UpdateTextInputClient();
+    UpdateCaretBlinkTimer();
     RenderFrame();
 }
 

@@ -1,6 +1,5 @@
 #include "nopeui/platform/window.h"
 
-#include <imm.h>
 #include <windowsx.h>
 
 #include <mutex>
@@ -219,12 +218,7 @@ LRESULT CALLBACK Window::WndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM 
 
         case WM_IME_COMPOSITION:
             if (window != nullptr) {
-                if ((lparam & GCS_RESULTSTR) != 0) {
-                    window->OnImeResult(ReadImeString(hwnd, GCS_RESULTSTR));
-                }
-                if ((lparam & GCS_COMPSTR) != 0) {
-                    window->OnImeComposition(ReadImeString(hwnd, GCS_COMPSTR));
-                }
+                window->OnImeMessage(lparam);
                 return 0;
             }
             break;
@@ -273,6 +267,10 @@ LRESULT CALLBACK Window::WndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM 
             }
             if (window != nullptr && wparam == kToolTipTimerId) {
                 window->OnToolTipTimer();
+                return 0;
+            }
+            if (window != nullptr && wparam == kCaretBlinkTimerId) {
+                window->OnCaretBlinkTimer();
                 return 0;
             }
             if (window != nullptr && wparam == kFrameRetryTimerId) {

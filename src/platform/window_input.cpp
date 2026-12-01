@@ -19,6 +19,7 @@
 #include "nopeui/graphics/scene.h"
 #include "nopeui/layout/style.h"
 #include "nopeui/a11y/automation.h"
+#include "nopeui/base/text_input.h"
 
 #include <algorithm>
 #include <atomic>
@@ -283,21 +284,23 @@ bool Window::OnChar(wchar_t character) noexcept {
 }
 
 void Window::OnImeStart() noexcept {
-    if (focused_ == nullptr) {
+    if (text_input_ != nullptr) {
+        text_input_->BeginComposition();
         return;
     }
-    focused_->OnImeStart();
-    HIMC context = ImmGetContext(hwnd_);
-    if (context == nullptr) {
+    if (focused_ != nullptr) {
+        focused_->OnImeStart();
+    }
+}
+
+void Window::OnImeMessage(LPARAM flags) noexcept {
+    if (text_input_ == nullptr) {
         return;
     }
-    COMPOSITIONFORM form{};
-    form.dwStyle = CFS_POINT;
-    const Point caret = focused_->ImeCaretPoint();
-    form.ptCurrentPos.x = static_cast<LONG>(caret.x);
-    form.ptCurrentPos.y = static_cast<LONG>(caret.y);
-    ImmSetCompositionWindow(context, &form);
-    ImmReleaseContext(hwnd_, context);
+    TextInputChanges changes;
+    changes.result = (flags & GCS_RESULTSTR) != 0;
+    changes.composition = (flags & GCS_COMPSTR) != 0;
+    text_input_->UpdateComposition(changes);
 }
 
 void Window::OnImeComposition(std::wstring_view text) noexcept {
@@ -313,6 +316,10 @@ void Window::OnImeResult(std::wstring_view text) noexcept {
 }
 
 void Window::OnImeEnd() noexcept {
+    if (text_input_ != nullptr) {
+        text_input_->EndComposition();
+        return;
+    }
     if (focused_ != nullptr) {
         focused_->OnImeEnd();
     }

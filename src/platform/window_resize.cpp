@@ -4,7 +4,6 @@
 #include <dcomp.h>
 #include <d3d11.h>
 #include <dwrite.h>
-#include <imm.h>
 #include <dwmapi.h>
 #include <dxgi.h>
 #include <dxgi1_2.h>
@@ -18,6 +17,7 @@
 #include "nopeui/graphics/offscreen.h"
 #include "nopeui/graphics/scene.h"
 #include "nopeui/layout/style.h"
+#include "nopeui/base/text_input.h"
 
 #include <algorithm>
 #include <atomic>
@@ -49,6 +49,9 @@ void Window::UpdateClientMetrics(int pixel_width, int pixel_height) noexcept {
     const UINT dpi = dpi_change_active_ && pending_dpi_ != 0 ? pending_dpi_
                                                              : QueryWindowDpi(hwnd_);
     scale_ = DpiScaleFrom(dpi);
+    if (text_input_ != nullptr) {
+        text_input_->SetDpiScale(scale_);
+    }
     if (graphics_ != nullptr) {
         graphics_->SetDpi(static_cast<float>(dpi));
     }
@@ -70,6 +73,9 @@ void Window::ApplyDpi(UINT dpi) noexcept {
     pending_dpi_ = dpi;
     dpi_change_active_ = true;
     scale_ = DpiScaleFrom(dpi);
+    if (text_input_ != nullptr) {
+        text_input_->SetDpiScale(scale_);
+    }
     if (graphics_ != nullptr) {
         graphics_->SetDpi(static_cast<float>(dpi));
     }

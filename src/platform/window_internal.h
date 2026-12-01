@@ -3,8 +3,6 @@
 
 #include <Windows.h>
 
-#include <imm.h>
-
 #include <mutex>
 #include <string>
 #include <string_view>
@@ -21,6 +19,7 @@ constexpr UINT_PTR kLiveResizeTimerId = 2;
 constexpr UINT_PTR kResizeSettleTimerId = 3;
 constexpr UINT_PTR kToolTipTimerId = 4;
 constexpr UINT_PTR kFrameRetryTimerId = 5;
+constexpr UINT_PTR kCaretBlinkTimerId = 6;
 constexpr UINT kToolTipDelayMs = 600;
 constexpr UINT kFrameRetryIntervalMs = 4;
 // How many recreate attempts a lost device gets before the window stops asking.
@@ -60,26 +59,6 @@ inline std::wstring ToWideString(std::u16string_view text) {
     }
     return result;
 }
-
-inline std::wstring ReadImeString(HWND hwnd, DWORD type) {
-    HIMC context = ImmGetContext(hwnd);
-    if (context == nullptr) {
-        return {};
-    }
-    const LONG bytes = ImmGetCompositionStringW(context, type, nullptr, 0);
-    std::wstring text;
-    if (bytes > 0) {
-        text.resize(static_cast<std::size_t>(bytes) / sizeof(wchar_t));
-        ImmGetCompositionStringW(
-            context,
-            type,
-            text.data(),
-            static_cast<DWORD>(bytes));
-    }
-    ImmReleaseContext(hwnd, context);
-    return text;
-}
-
 
 namespace nopeui {
 inline graphics::ScenePalette PaletteFromTheme(const Theme& theme) noexcept {

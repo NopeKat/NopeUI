@@ -95,8 +95,8 @@ int main() {
     {
         ModifierScope control(VK_CONTROL);
         NOPEUI_CHECK(element->OnKeyDown('V'));
-        // A letter that has no shortcut falls through to the key switch.
-        NOPEUI_CHECK(!element->OnKeyDown('Z'));
+        // Ctrl+Z is now the undo shortcut and must be consumed.
+        NOPEUI_CHECK(element->OnKeyDown('Z'));
     }
     NOPEUI_CHECK(!box->Text().empty());
 
@@ -154,6 +154,56 @@ int main() {
     element->OnImeResult(L"");
     element->OnImeEnd();
     NOPEUI_CHECK(box->Text() == L"ni");
+
+    // Undo and redo restore both the text and the caret. A fresh edit drops
+    // the redo branch, and SetText starts a new history.
+    box->SetText(L"abc");
+    NOPEUI_CHECK(element->OnChar(L'd'));
+    NOPEUI_CHECK(box->Text() == L"abcd");
+    {
+        ModifierScope control(VK_CONTROL);
+        NOPEUI_CHECK(element->OnKeyDown('Z'));
+    }
+    NOPEUI_CHECK(box->Text() == L"abc");
+    {
+        ModifierScope control(VK_CONTROL);
+        NOPEUI_CHECK(element->OnKeyDown('Y'));
+    }
+    NOPEUI_CHECK(box->Text() == L"abcd");
+    {
+        ModifierScope control(VK_CONTROL);
+        NOPEUI_CHECK(element->OnKeyDown('Z'));
+    }
+    NOPEUI_CHECK(element->OnChar(L'X'));
+    NOPEUI_CHECK(box->Text() == L"abcX");
+    {
+        ModifierScope control(VK_CONTROL);
+        NOPEUI_CHECK(element->OnKeyDown('Y'));
+    }
+    NOPEUI_CHECK(box->Text() == L"abcX");
+    NOPEUI_CHECK(element->OnKeyDown(VK_BACK));
+    NOPEUI_CHECK(box->Text() == L"abc");
+    {
+        ModifierScope control(VK_CONTROL);
+        NOPEUI_CHECK(element->OnKeyDown('Z'));
+    }
+    NOPEUI_CHECK(box->Text() == L"abcX");
+    box->SetText(L"fresh");
+    {
+        ModifierScope control(VK_CONTROL);
+        NOPEUI_CHECK(element->OnKeyDown('Z'));
+    }
+    NOPEUI_CHECK(box->Text() == L"fresh");
+
+    // Caret blink is driven by the host timer but never repaints unfocused.
+    element->SetFocused(true);
+    NOPEUI_CHECK(element->WantsCaretBlink());
+    element->OnCaretBlink();
+    element->OnCaretBlink();
+    element->OnFocusChanged(true);
+    element->SetFocused(false);
+    NOPEUI_CHECK(!element->WantsCaretBlink());
+    element->OnCaretBlink();
 
     // The box takes focus only while it is enabled.
     NOPEUI_CHECK(element->IsFocusable());

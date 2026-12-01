@@ -268,6 +268,29 @@ int main() {
         NOPEUI_CHECK(!second->IsChecked());
         NOPEUI_CHECK(first_e.GetProperty(L"Label", &value));
         NOPEUI_CHECK(!first_e.SetProperty(L"Label", nopeui::PropertyValue(2.0f)));
+
+        // Arrow keys select the next radio in visual order and hand focus to
+        // it through the root's focus request handler.
+        nopeui::Element* focus_request = nullptr;
+        panel->SetFocusRequestHandler(
+            [&](nopeui::Element* element) { focus_request = element; });
+        first_e.SetFocused(true);
+        NOPEUI_CHECK(first_e.OnKeyDown(VK_RIGHT));
+        NOPEUI_CHECK(second->IsChecked());
+        NOPEUI_CHECK(!first->IsChecked());
+        NOPEUI_CHECK(focus_request == second.Get());
+        NOPEUI_CHECK(second_e.OnKeyDown(VK_LEFT));
+        NOPEUI_CHECK(first->IsChecked());
+        NOPEUI_CHECK(focus_request == first.Get());
+        NOPEUI_CHECK(second_e.OnKeyDown(VK_DOWN));
+        NOPEUI_CHECK(focus_request == first.Get());
+        NOPEUI_CHECK(!second_e.OnKeyDown(VK_TAB));
+        second_e.SetEnabled(false);
+        focus_request = nullptr;
+        NOPEUI_CHECK(!first_e.OnKeyDown(VK_RIGHT));
+        NOPEUI_CHECK(focus_request == nullptr);
+        second_e.SetEnabled(true);
+
         panel->Paint(target);
         first_e.OnPointerLeave();
     }

@@ -317,6 +317,16 @@ void Element::RequestPopup(Ref<Element> popup, Point anchor) {
     }
 }
 
+void Element::RequestFocus() noexcept {
+    Element* root = this;
+    while (root->parent_ != nullptr) {
+        root = root->parent_;
+    }
+    if (root->focus_request_) {
+        root->focus_request_(this);
+    }
+}
+
 void Element::RequestClosePopup() {
     Element* root = this;
     while (root->parent_ != nullptr) {
@@ -344,6 +354,30 @@ void Element::SetEnabled(bool enabled) noexcept {
     Invalidate();
     // Triggers and bindings watch this property, so report it like SetProperty.
     properties_.Raise(kIsEnabledProperty, PropertyValue(old), PropertyValue(enabled_));
+}
+
+void Element::OnCompositionStart() noexcept {
+    OnImeStart();
+}
+
+void Element::OnCompositionUpdate(std::wstring_view text) noexcept {
+    OnImeComposition(text);
+}
+
+void Element::OnCompositionCommit(std::wstring_view text) noexcept {
+    OnImeResult(text);
+}
+
+void Element::OnCompositionCancel() noexcept {
+    OnImeEnd();
+}
+
+Point Element::CandidateAnchor() const noexcept {
+    return ImeCaretPoint();
+}
+
+TextInputOptions Element::InputOptions() const noexcept {
+    return {};
 }
 
 bool Element::BubbleWheel(int delta) noexcept {
