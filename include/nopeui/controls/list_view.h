@@ -36,6 +36,11 @@ struct ListViewRow {
     std::wstring title;
     std::wstring detail;
     std::vector<std::wstring> cells;
+    // Identity of the row across data refreshes. When it is left at
+    // kNoItemIndex the view falls back to the index, so a plain list does not
+    // need keys, while a list that sorts or filters keeps its selection on the
+    // same row.
+    std::size_t key = kNoItemIndex;
 
     std::wstring_view CellText(std::size_t index) const noexcept {
         if (index < cells.size()) {
@@ -124,12 +129,17 @@ public:
     static Ref<ListView> Create() noexcept;
 
     void SetRows(std::vector<ListViewRow> rows) noexcept;
+    // Replaces the data. Selection follows the row key, so a caller that sorts
+    // or filters its own rows and hands them back keeps the same row selected
+    // and is told the new index.
+    void SetItems(std::vector<ListViewRow> items) noexcept;
     void SetRowCount(std::size_t count) noexcept;
     std::size_t RowCount() const noexcept {
         return rows_.size();
     }
     void SetRow(std::size_t index, ListViewRow row) noexcept;
     const ListViewRow& Row(std::size_t index) const noexcept;
+    std::size_t IndexOfKey(std::size_t key) const noexcept;
 
     void SetRowHeight(float height) noexcept;
     float RowHeight() const noexcept {
@@ -182,6 +192,10 @@ public:
     std::size_t SelectedIndex() const noexcept {
         return selected_;
     }
+    // Key of the selected row, or kNoItemIndex when nothing is selected or the
+    // row has no key.
+    std::size_t SelectedKey() const noexcept;
+    void SetSelectedKey(std::size_t key) noexcept;
     void ClearSelection() noexcept;
     void SetOnSelectionChanged(std::function<void(std::size_t)> handler) {
         selection_changed_ = std::move(handler);

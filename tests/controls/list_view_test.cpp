@@ -3,6 +3,7 @@
 
 #include "../test_check.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <string>
 #include <vector>
@@ -224,6 +225,21 @@ int main() {
     header_element->OnPointerUp(nopeui::Point{0.0f, 10.0f});
     NOPEUI_CHECK(view->ColumnWidths()[0] == 40.0f);
 
+    // The pointer asks for the horizontal resize shape only over a separator,
+    // and keeps it for the whole drag even after leaving the strip.
+    const float separator = view->ColumnOffsets()[1];
+    NOPEUI_CHECK(header_element->Cursor() == nopeui::CursorType::Arrow);
+    header_element->OnPointerMove(nopeui::Point{separator, 10.0f});
+    NOPEUI_CHECK(header_element->Cursor() == nopeui::CursorType::SizeHorizontal);
+    header_element->OnPointerMove(nopeui::Point{separator + 80.0f, 10.0f});
+    NOPEUI_CHECK(header_element->Cursor() == nopeui::CursorType::Arrow);
+    header_element->OnPointerLeave();
+    NOPEUI_CHECK(header_element->Cursor() == nopeui::CursorType::Arrow);
+    header_element->OnPointerDown(nopeui::Point{separator, 10.0f});
+    NOPEUI_CHECK(header_element->Cursor() == nopeui::CursorType::SizeHorizontal);
+    header_element->OnPointerUp(nopeui::Point{separator, 10.0f});
+    NOPEUI_CHECK(header_element->Cursor() == nopeui::CursorType::Arrow);
+
     // Dropping the columns returns the row to the title and detail pair.
     view->SetColumns({});
     NOPEUI_CHECK(view->HeaderHeight() == 0.0f);
@@ -234,9 +250,55 @@ int main() {
     NOPEUI_CHECK(plain_item->ColumnWidths().empty());
     NOPEUI_CHECK(plain_item->Bounds().y == 0.0f);
 
-    view->SetSelectedIndex(30);
-    view->SetRowCount(10);
-    NOPEUI_CHECK(view->RowCount() == 10);
+    // Rows carry a key so a sorted data set keeps its selection: the caller
+    // reorders its own vector and hands it back, and the same row stays
+    // selected at its new index.
+    std::vector<nopeui::ListViewRow> keyed;
+    for (std::size_t index = 0; index < 5; ++index) {
+        nopeui::ListViewRow keyed_row;
+        keyed_row.title = L"Key " + std::to_wstring(index);
+        keyed_row.key = index * 10;
+        keyed.push_back(std::move(keyed_row));
+    }
+    view->SetItems(keyed);
+    view->Measure(nopeui::Size{520.0f, 320.0f});
+    view->Arrange(nopeui::Rect{0.0f, 0.0f, 520.0f, 320.0f});
+    view->SetSelectedIndex(3);
+    NOPEUI_CHECK(view->SelectedKey() == 30);
+
+    std::reverse(keyed.begin(), keyed.end());
+    changed = nopeui::kNoItemIndex;
+    view->SetItems(keyed);
+    NOPEUI_CHECK(view->SelectedIndex() == 1);
+    NOPEUI_CHECK(view->SelectedKey() == 30);
+    NOPEUI_CHECK(changed == 1);
+    NOPEUI_CHECK(view->Row(1).title == L"Key 3");
+
+    NOPEUI_CHECK(view->IndexOfKey(40) == 0);
+    NOPEUI_CHECK(view->IndexOfKey(999) == nopeui::kNoItemIndex);
+    view->SetSelectedKey(10);
+    NOPEUI_CHECK(view->SelectedIndex() == 3);
+    NOPEUI_CHECK(view->SelectedKey() == 10);
+
+    // A refresh that drops the selected row clears the selection.
+    std::vector<nopeui::ListViewRow> without;
+    without.push_back(keyed[0]);
+    without.push_back(keyed[1]);
+    view->SetItems(without);
+    NOPEUI_CHECK(view->SelectedIndex() == nopeui::kNoItemIndex);
+    NOPEUI_CHECK(view->SelectedKey() == nopeui::kNoItemIndex);
+
+    // Rows without keys keep the index-based behaviour.
+    view->SetItems(MakeRows(6));
+    view->SetSelectedIndex(2);
+    view->SetItems(MakeRows(6));
+    NOPEUI_CHECK(view->SelectedIndex() == 2);
+
+    // Shrinking the row count clears a selection that no longer exists.
+    view->SetItems(MakeRows(10));
+    view->SetSelectedIndex(7);
+    view->SetRowCount(4);
+    NOPEUI_CHECK(view->RowCount() == 4);
     NOPEUI_CHECK(view->SelectedIndex() == nopeui::kNoItemIndex);
 
     return 0;

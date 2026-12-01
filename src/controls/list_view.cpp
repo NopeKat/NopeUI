@@ -306,14 +306,53 @@ void ListView::Initialize() noexcept {
 }
 
 void ListView::SetRows(std::vector<ListViewRow> rows) noexcept {
-    rows_ = std::move(rows);
-    if (selected_ >= rows_.size()) {
-        selected_ = kNoItemIndex;
+    SetItems(std::move(rows));
+}
+
+void ListView::SetItems(std::vector<ListViewRow> items) noexcept {
+    const std::size_t previous_key = SelectedKey();
+    const std::size_t previous_index = selected_;
+    rows_ = std::move(items);
+    std::size_t next = kNoItemIndex;
+    if (previous_key != kNoItemIndex) {
+        next = IndexOfKey(previous_key);
+    } else if (previous_index < rows_.size()) {
+        next = previous_index;
     }
+    selected_ = next;
     panel_->SetItemCount(rows_.size());
     panel_->SetSelectedIndex(selected_);
     UpdateRealizedSelection();
+    if (next != previous_index && next != kNoItemIndex) {
+        // The row moved because the data was sorted or filtered, so the caller
+        // hears the new index and the row is brought into view again.
+        ScrollRowIntoView(next);
+        NotifySelection();
+    }
     InvalidateLayout();
+}
+
+std::size_t ListView::IndexOfKey(std::size_t key) const noexcept {
+    if (key == kNoItemIndex) {
+        return kNoItemIndex;
+    }
+    for (std::size_t index = 0; index < rows_.size(); ++index) {
+        if (rows_[index].key == key) {
+            return index;
+        }
+    }
+    return kNoItemIndex;
+}
+
+std::size_t ListView::SelectedKey() const noexcept {
+    return selected_ < rows_.size() ? rows_[selected_].key : kNoItemIndex;
+}
+
+void ListView::SetSelectedKey(std::size_t key) noexcept {
+    const std::size_t index = IndexOfKey(key);
+    if (index != kNoItemIndex) {
+        SetSelectedIndex(index);
+    }
 }
 
 void ListView::SetRowCount(std::size_t count) noexcept {
