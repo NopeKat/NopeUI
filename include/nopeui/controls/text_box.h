@@ -37,6 +37,9 @@ public:
         return L"TextBox";
     }
 
+    // An enabled editor shows the text caret pointer; a disabled one does not.
+    CursorType Cursor() const noexcept override;
+
 protected:
     Size MeasureOverride(Size available) noexcept override;
     void PaintContent(ID2D1RenderTarget* target) noexcept override;

@@ -18,6 +18,12 @@ int main() {
     auto text = nopeui::TextBox::Create();
     nopeui::Element* element = text.Get();
 
+    // An enabled editor shows the text caret pointer; a disabled one does not.
+    NOPEUI_CHECK(element->Cursor() == nopeui::CursorType::Text);
+    element->SetEnabled(false);
+    NOPEUI_CHECK(element->Cursor() == nopeui::CursorType::Arrow);
+    element->SetEnabled(true);
+
     // Backspace at the end removes the whole surrogate pair, not one half.
     text->SetText(kSurrogate);
     NOPEUI_CHECK(text->Text().size() == 2);

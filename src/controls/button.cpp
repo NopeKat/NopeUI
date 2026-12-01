@@ -250,6 +250,10 @@ bool Button::IsFocusable() const noexcept {
     return IsEnabled();
 }
 
+CursorType Button::Cursor() const noexcept {
+    return IsEnabled() ? CursorType::Hand : CursorType::Arrow;
+}
+
 bool Button::OnKeyDown(unsigned int key) noexcept {
     if (!IsEnabled() || (key != VK_SPACE && key != VK_RETURN)) {
         return false;

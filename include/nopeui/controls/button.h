@@ -36,6 +36,9 @@ public:
         return L"Button";
     }
 
+    // An enabled button reads as clickable, so it asks for the hand pointer.
+    CursorType Cursor() const noexcept override;
+
     // Root of the instantiated visual tree template, or null when the button
     // still uses the default theme chrome or legacy named parts.
     Element* TemplateRoot() const noexcept {

@@ -128,6 +128,10 @@ bool TextBox::IsFocusable() const noexcept {
     return IsEnabled();
 }
 
+CursorType TextBox::Cursor() const noexcept {
+    return IsEnabled() ? CursorType::Text : CursorType::Arrow;
+}
+
 bool TextBox::OnKeyDown(unsigned int key) noexcept {
     if (!IsEnabled()) {
         return false;

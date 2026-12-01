@@ -460,6 +460,8 @@ int main() {
         button->SetOnClick([&clicks] { ++clicks; });
         e.Measure(nopeui::Size{120.0f, 32.0f});
         e.Arrange(nopeui::Rect{0.0f, 0.0f, 120.0f, 32.0f});
+        // An enabled button reads as clickable.
+        NOPEUI_CHECK(e.Cursor() == nopeui::CursorType::Hand);
 
         e.Paint(target);
         e.OnPointerEnter();
@@ -480,6 +482,7 @@ int main() {
         e.InvokeAccessibility();
         NOPEUI_CHECK(clicks == 3);
         NOPEUI_CHECK(!e.OnKeyDown(VK_SPACE));
+        NOPEUI_CHECK(e.Cursor() == nopeui::CursorType::Arrow);
         e.Paint(target);
         e.SetEnabled(true);
         e.SetFocused(true);
