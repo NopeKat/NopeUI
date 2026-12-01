@@ -86,6 +86,81 @@ int main() {
     NOPEUI_CHECK(focusables.size() == 1);
     NOPEUI_CHECK(focusables[0] == view_element);
 
+    // Columns: a pinned name column plus two columns that share the rest.
+    NOPEUI_CHECK(view->HeaderHeight() == 0.0f);
+    view->SetColumns(std::vector<nopeui::ListViewColumn>{
+        nopeui::ListViewColumn{L"Name", 120.0f},
+        nopeui::ListViewColumn{L"Status", 0.0f},
+        nopeui::ListViewColumn{L"Detail", 0.0f}});
+    NOPEUI_CHECK(view->ColumnCount() == 3);
+    NOPEUI_CHECK(view->HeaderHeight() == 32.0f);
+
+    const std::vector<float> widths = view->ResolveColumnWidths(520.0f);
+    NOPEUI_CHECK(widths.size() == 3);
+    NOPEUI_CHECK(widths[0] == 120.0f);
+    NOPEUI_CHECK(widths[1] == 200.0f);
+    NOPEUI_CHECK(widths[2] == 200.0f);
+    const std::vector<float> offsets = view->ResolveColumnOffsets(520.0f);
+    NOPEUI_CHECK(offsets.size() == 3);
+    NOPEUI_CHECK(offsets[0] == 0.0f);
+    NOPEUI_CHECK(offsets[1] == 120.0f);
+    NOPEUI_CHECK(offsets[2] == 320.0f);
+
+    // A fixed layout never grows and always keeps its widths.
+    const std::vector<float> fixed = view->ResolveColumnWidths(60.0f);
+    NOPEUI_CHECK(fixed[0] == 120.0f);
+    NOPEUI_CHECK(fixed[1] == 0.0f);
+
+    // Rows carry one string per column; the title and detail stay the
+    // fallback for the first two cells.
+    view->SetRowCount(40);
+    nopeui::ListViewRow cells_row;
+    cells_row.title = L"Ignored";
+    cells_row.cells = {L"Alpha", L"Ready", L"First row"};
+    view->SetRow(0, cells_row);
+    view->SetSelectedIndex(0);
+
+    view->Measure(nopeui::Size{520.0f, 320.0f});
+    view->Arrange(nopeui::Rect{0.0f, 0.0f, 520.0f, 320.0f});
+    NOPEUI_CHECK(view->ColumnWidths().size() == 3);
+    NOPEUI_CHECK(view->ColumnWidths()[1] == 200.0f);
+
+    auto* cell_item = static_cast<nopeui::ListViewItem*>(view->ContainerFor(0));
+    NOPEUI_CHECK(cell_item != nullptr);
+    NOPEUI_CHECK(cell_item->CellText(0) == L"Alpha");
+    NOPEUI_CHECK(cell_item->CellText(1) == L"Ready");
+    NOPEUI_CHECK(cell_item->CellText(2) == L"First row");
+    NOPEUI_CHECK(cell_item->ColumnWidths().size() == 3);
+    NOPEUI_CHECK(cell_item->ColumnWidths()[2] == 200.0f);
+    NOPEUI_CHECK(static_cast<nopeui::Element*>(cell_item)->AccessibilityName() == L"Alpha");
+
+    // The header pushes the scrolling content down by its own height.
+    NOPEUI_CHECK(cell_item->Bounds().y == 32.0f);
+    NOPEUI_CHECK(static_cast<nopeui::Element*>(view->ContainerFor(1))->Bounds().y == 68.0f);
+
+    // A click on the header belongs to the list, not to a row.
+    NOPEUI_CHECK(view_element->HitTest(nopeui::Point{10.0f, 10.0f}) == view_element);
+    NOPEUI_CHECK(view_element->HitTest(nopeui::Point{10.0f, 100.0f}) != view_element);
+
+    // Resizing re-splits the filling columns and reaches realized rows.
+    view->Measure(nopeui::Size{620.0f, 320.0f});
+    view->Arrange(nopeui::Rect{0.0f, 0.0f, 620.0f, 320.0f});
+    NOPEUI_CHECK(view->ColumnWidths()[1] == 250.0f);
+    cell_item = static_cast<nopeui::ListViewItem*>(view->ContainerFor(0));
+    NOPEUI_CHECK(cell_item != nullptr);
+    NOPEUI_CHECK(cell_item->ColumnWidths()[1] == 250.0f);
+
+    // Dropping the columns returns the row to the title and detail pair.
+    view->SetColumns({});
+    NOPEUI_CHECK(view->HeaderHeight() == 0.0f);
+    view->Measure(nopeui::Size{520.0f, 320.0f});
+    view->Arrange(nopeui::Rect{0.0f, 0.0f, 520.0f, 320.0f});
+    auto* plain_item = static_cast<nopeui::ListViewItem*>(view->ContainerFor(0));
+    NOPEUI_CHECK(plain_item != nullptr);
+    NOPEUI_CHECK(plain_item->ColumnWidths().empty());
+    NOPEUI_CHECK(plain_item->Bounds().y == 0.0f);
+
+    view->SetSelectedIndex(30);
     view->SetRowCount(10);
     NOPEUI_CHECK(view->RowCount() == 10);
     NOPEUI_CHECK(view->SelectedIndex() == nopeui::kNoItemIndex);
