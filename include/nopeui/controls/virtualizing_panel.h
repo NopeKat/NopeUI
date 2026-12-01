@@ -14,7 +14,8 @@
 
 namespace nopeui {
 
-inline constexpr std::size_t kNoItemIndex = std::numeric_limits<std::size_t>::max();
+inline constexpr std::size_t kNoItemIndex =
+    (std::numeric_limits<std::size_t>::max)();
 
 // Visible row range for a fixed-height list. The formula is the one the
 // text-list benchmark uses: map the viewport edges plus scroll into row
@@ -35,7 +36,7 @@ inline std::pair<std::size_t, std::size_t> VisibleIndexRange(
     const float first = top > 0.0f ? top / item_height : 0.0f;
     const float last = bottom / item_height;
     const std::size_t begin = static_cast<std::size_t>(first);
-    const std::size_t end = std::min(
+    const std::size_t end = (std::min)(
         item_count - 1,
         static_cast<std::size_t>(last > 0.0f ? last : 0.0f));
     if (begin > end) {

@@ -304,6 +304,22 @@ public:
     virtual void InvokeAccessibility() noexcept {}
     virtual void ToggleAccessibility() noexcept {}
 
+    // Selection item support for list-like controls. The container is the
+    // element that owns the selection, reported back through UIA as
+    // SelectionContainer; it may be null when the item has no owner.
+    virtual bool HasAccessibilitySelectionItem() const noexcept {
+        return false;
+    }
+    virtual bool AccessibilityIsSelected() const noexcept {
+        return false;
+    }
+    virtual void SelectAccessibility() noexcept {}
+    virtual void AddToAccessibilitySelection() noexcept {}
+    virtual void RemoveFromAccessibilitySelection() noexcept {}
+    virtual Element* AccessibilitySelectionContainer() noexcept {
+        return nullptr;
+    }
+
     // Radio buttons in one parent form a group; a newly selected button asks
     // its siblings to clear their own state.
     virtual void DeselectRadioGroup(const Element*) noexcept {}
