@@ -1,5 +1,6 @@
 // Real UI Automation client for the Scroll pattern: find a named ScrollViewer,
-// ask for the Scroll pattern and drive SetScrollPercent, then check the offset.
+// ask for the Scroll pattern, drive SetScrollPercent and the incremental
+// Scroll amounts, then check the resulting offsets.
 
 #include "../test_check.h"
 
@@ -15,6 +16,7 @@
 #include <uiautomation.h>
 #include <wrl/client.h>
 
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -25,6 +27,12 @@
 using Microsoft::WRL::ComPtr;
 
 namespace {
+
+// The provider multiplies and divides a percent to reach an offset, so the
+// result can differ from the direct product by a rounding step.
+bool NearlyEqual(float left, float right) {
+    return std::fabs(left - right) <= 1.0f;
+}
 
 std::vector<std::wstring> MakeItems(std::size_t count) {
     std::vector<std::wstring> items;
@@ -111,9 +119,57 @@ int main() {
         UIA_ScrollPatternNoScroll, 0.0)));
     NOPEUI_CHECK(viewer->VerticalOffset() == 0.0f);
 
+    // Incremental Scroll moves by a fixed share of the whole scrollable range:
+    // 5 percent for a small step and 20 percent for a large one. The range
+    // itself comes from the pattern, where 100 percent is the last offset.
+    NOPEUI_CHECK(SUCCEEDED(scroll->SetScrollPercent(
+        UIA_ScrollPatternNoScroll, 100.0)));
+    const float full = viewer->VerticalOffset();
+    NOPEUI_CHECK(full > 0.0f);
+    NOPEUI_CHECK(SUCCEEDED(scroll->SetScrollPercent(
+        UIA_ScrollPatternNoScroll, 0.0)));
+    NOPEUI_CHECK(viewer->VerticalOffset() == 0.0f);
+
+    NOPEUI_CHECK(SUCCEEDED(scroll->Scroll(
+        ScrollAmount_NoAmount, ScrollAmount_SmallIncrement)));
+    NOPEUI_CHECK(NearlyEqual(viewer->VerticalOffset(), full * 0.05f));
+    double step_percent = -1.0;
+    NOPEUI_CHECK(SUCCEEDED(scroll->get_CurrentVerticalScrollPercent(&step_percent)));
+    NOPEUI_CHECK(step_percent > 4.0 && step_percent < 6.0);
+
+    NOPEUI_CHECK(SUCCEEDED(scroll->Scroll(
+        ScrollAmount_NoAmount, ScrollAmount_LargeIncrement)));
+    NOPEUI_CHECK(NearlyEqual(viewer->VerticalOffset(), full * 0.25f));
+
+    NOPEUI_CHECK(SUCCEEDED(scroll->Scroll(
+        ScrollAmount_NoAmount, ScrollAmount_SmallDecrement)));
+    NOPEUI_CHECK(NearlyEqual(viewer->VerticalOffset(), full * 0.20f));
+
+    // A horizontal step on a viewer that only scrolls vertically leaves the
+    // offset alone and still succeeds.
+    NOPEUI_CHECK(SUCCEEDED(scroll->Scroll(
+        ScrollAmount_SmallIncrement, ScrollAmount_NoAmount)));
+    NOPEUI_CHECK(NearlyEqual(viewer->VerticalOffset(), full * 0.20f));
+
+    // Decrementing past the top stops at zero rather than going negative.
+    for (int step = 0; step < 4; ++step) {
+        NOPEUI_CHECK(SUCCEEDED(scroll->Scroll(
+            ScrollAmount_NoAmount, ScrollAmount_LargeDecrement)));
+    }
+    NOPEUI_CHECK(viewer->VerticalOffset() == 0.0f);
+
+    // Incrementing past the bottom stops at the last offset.
+    NOPEUI_CHECK(SUCCEEDED(scroll->SetScrollPercent(
+        UIA_ScrollPatternNoScroll, 100.0)));
+    const float bottom = viewer->VerticalOffset();
+    NOPEUI_CHECK(NearlyEqual(bottom, full));
+    NOPEUI_CHECK(SUCCEEDED(scroll->Scroll(
+        ScrollAmount_NoAmount, ScrollAmount_LargeIncrement)));
+    NOPEUI_CHECK(viewer->VerticalOffset() == bottom);
+
     NOPEUI_CHECK(SUCCEEDED(scroll->SetScrollPercent(
         UIA_ScrollPatternNoScroll, UIA_ScrollPatternNoScroll)));
-    NOPEUI_CHECK(viewer->VerticalOffset() == 0.0f);
+    NOPEUI_CHECK(viewer->VerticalOffset() == bottom);
 
     window->Close();
     if (SUCCEEDED(initialized)) {
