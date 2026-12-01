@@ -227,6 +227,15 @@ target_link_libraries(nopeui_a11y_window_entry_test
     PRIVATE nopeui_a11y nopeui_controls uiautomationcore oleaut32 ole32 user32)
 nopeui_add_test(nopeui_a11y.window_entry_test nopeui_a11y_window_entry_test)
 
+add_executable(nopeui_a11y_selection_client_test a11y/selection_client_test.cpp)
+target_link_libraries(nopeui_a11y_selection_client_test
+    PRIVATE nopeui_platform nopeui_controls nopeui_a11y nopeui_theme
+            uiautomationcore oleaut32 ole32 user32)
+nopeui_add_test(nopeui_a11y.selection_client_test nopeui_a11y_selection_client_test)
+# The client talks to the provider through UI Automation, so give the COM
+# round trip more room than a plain unit test.
+set_tests_properties(nopeui_a11y.selection_client_test PROPERTIES TIMEOUT 120)
+
 # Script driven checks live in tools/scripts next to the code they guard.
 find_program(NOPEUI_PWSH_EXECUTABLE pwsh)
 if(NOPEUI_PWSH_EXECUTABLE)

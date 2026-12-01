@@ -86,6 +86,109 @@ bool WindowScreenRect(AutomationHost* window, UiaRect* rect) {
 
 
 
+// ITextProvider and ISelectionProvider both declare GetSelection(SAFEARRAY**),
+// so a single provider object cannot implement both. The selection pattern is
+// handed to this small adapter instead.
+class SelectionProvider final : public ISelectionProvider {
+public:
+    SelectionProvider(
+        AutomationHost* window,
+        Element* element,
+        IRawElementProviderFragmentRoot* root) noexcept
+        : window_(window), element_(element), root_(root) {
+        if (root_ != nullptr) {
+            root_->AddRef();
+        }
+    }
+
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** object) override {
+        if (object == nullptr) {
+            return E_INVALIDARG;
+        }
+        *object = nullptr;
+        if (iid == __uuidof(ISelectionProvider) || iid == __uuidof(IUnknown)) {
+            *object = static_cast<ISelectionProvider*>(this);
+            AddRef();
+            return S_OK;
+        }
+        return E_NOINTERFACE;
+    }
+
+    ULONG STDMETHODCALLTYPE AddRef() override {
+        return static_cast<ULONG>(InterlockedIncrement(&references_));
+    }
+
+    ULONG STDMETHODCALLTYPE Release() override {
+        const LONG remaining = InterlockedDecrement(&references_);
+        if (remaining == 0) {
+            if (root_ != nullptr) {
+                root_->Release();
+            }
+            delete this;
+        }
+        return static_cast<ULONG>(remaining);
+    }
+
+    HRESULT STDMETHODCALLTYPE GetSelection(SAFEARRAY** selection) override {
+        if (selection == nullptr) {
+            return E_INVALIDARG;
+        }
+        *selection = nullptr;
+        if (element_ == nullptr) {
+            return UIA_E_NOTSUPPORTED;
+        }
+        std::vector<Element*> items;
+        element_->CollectAccessibilitySelection(items);
+        SAFEARRAY* array = SafeArrayCreateVector(
+            VT_UNKNOWN, 0, static_cast<ULONG>(items.size()));
+        if (array == nullptr) {
+            return E_OUTOFMEMORY;
+        }
+        for (LONG index = 0; index < static_cast<LONG>(items.size()); ++index) {
+            IRawElementProviderSimple* provider = MakeElementProviderSimple(
+                window_, items[static_cast<std::size_t>(index)], root_);
+            if (provider == nullptr) {
+                continue;
+            }
+            const HRESULT result = SafeArrayPutElement(
+                array, &index, reinterpret_cast<void*>(provider));
+            provider->Release();
+            if (FAILED(result)) {
+                SafeArrayDestroy(array);
+                return result;
+            }
+        }
+        *selection = array;
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE get_CanSelectMultiple(BOOL* multiple) override {
+        if (multiple == nullptr) {
+            return E_INVALIDARG;
+        }
+        *multiple = element_ != nullptr && element_->AccessibilityCanSelectMultiple()
+            ? TRUE
+            : FALSE;
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE get_IsSelectionRequired(BOOL* required) override {
+        if (required == nullptr) {
+            return E_INVALIDARG;
+        }
+        *required = element_ != nullptr && element_->AccessibilityIsSelectionRequired()
+            ? TRUE
+            : FALSE;
+        return S_OK;
+    }
+
+private:
+    AutomationHost* window_ = nullptr;
+    Element* element_ = nullptr;
+    IRawElementProviderFragmentRoot* root_ = nullptr;
+    LONG references_ = 1;
+};
+
 class ElementProvider final : public IRawElementProviderSimple,
                               public IRawElementProviderFragment,
                               public IInvokeProvider,
@@ -141,6 +244,14 @@ public:
         } else if (iid == __uuidof(ISelectionItemProvider) &&
                    element_ != nullptr && element_->HasAccessibilitySelectionItem()) {
             *object = static_cast<ISelectionItemProvider*>(this);
+        } else if (iid == __uuidof(ISelectionProvider) &&
+                   element_ != nullptr && element_->HasAccessibilitySelection()) {
+            // ITextProvider and ISelectionProvider both declare
+            // GetSelection(SAFEARRAY**), so the selection pattern gets its own
+            // small object instead of sharing this multiple-inheritance class.
+            *object = static_cast<ISelectionProvider*>(
+                new SelectionProvider(window_, element_, root_));
+            return S_OK;
         } else if (iid == __uuidof(IUnknown)) {
             *object = static_cast<IRawElementProviderSimple*>(this);
         }
@@ -197,6 +308,11 @@ public:
         } else if (pattern == UIA_SelectionItemPatternId &&
                    element_->HasAccessibilitySelectionItem()) {
             *provider = static_cast<IUnknown*>(static_cast<ISelectionItemProvider*>(this));
+        } else if (pattern == UIA_SelectionPatternId &&
+                   element_->HasAccessibilitySelection()) {
+            *provider = static_cast<IUnknown*>(
+                new SelectionProvider(window_, element_, root_));
+            return S_OK;
         }
         if (*provider != nullptr) {
             (*provider)->AddRef();
@@ -257,6 +373,19 @@ public:
             case UIA_SelectionItemIsSelectedPropertyId:
                 if (element_->HasAccessibilitySelectionItem()) {
                     VariantBool(value, element_->AccessibilityIsSelected());
+                }
+                break;
+            case UIA_IsSelectionPatternAvailablePropertyId:
+                VariantBool(value, element_->HasAccessibilitySelection());
+                break;
+            case UIA_SelectionCanSelectMultiplePropertyId:
+                if (element_->HasAccessibilitySelection()) {
+                    VariantBool(value, element_->AccessibilityCanSelectMultiple());
+                }
+                break;
+            case UIA_SelectionIsSelectionRequiredPropertyId:
+                if (element_->HasAccessibilitySelection()) {
+                    VariantBool(value, element_->AccessibilityIsSelectionRequired());
                 }
                 break;
             case UIA_RangeValueValuePropertyId:

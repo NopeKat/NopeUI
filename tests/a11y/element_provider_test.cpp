@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "a11y/automation_internal.h"
 
@@ -113,6 +114,20 @@ public:
         return selection_container;
     }
 
+    bool HasAccessibilitySelection() const noexcept override {
+        return selection;
+    }
+    bool AccessibilityCanSelectMultiple() const noexcept override {
+        return selection_multiple;
+    }
+    bool AccessibilityIsSelectionRequired() const noexcept override {
+        return selection_required;
+    }
+    void CollectAccessibilitySelection(std::vector<Element*>& elements) noexcept override {
+        elements.insert(
+            elements.end(), selection_items.begin(), selection_items.end());
+    }
+
     bool HasAccessibilityValue() const noexcept override {
         return has_value;
     }
@@ -197,6 +212,10 @@ public:
     int add_calls = 0;
     int remove_calls = 0;
     Element* selection_container = nullptr;
+    bool selection = false;
+    bool selection_multiple = false;
+    bool selection_required = false;
+    std::vector<Element*> selection_items;
     bool has_value = false;
     bool value_accepts = true;
     std::wstring value_text = L"stub";
@@ -709,6 +728,72 @@ int main() {
         VariantClear(&value);
         NOPEUI_CHECK(simple->GetPropertyValue(
             UIA_SelectionItemIsSelectedPropertyId, &value) == S_OK);
+        NOPEUI_CHECK(value.vt == VT_BOOL && value.boolVal == VARIANT_FALSE);
+        VariantClear(&value);
+        simple->Release();
+        fragment->Release();
+    }
+
+    // Selection: the container reports its selected items and the two flags.
+    {
+        auto selected_item = StubElement::Create();
+        selected_item->role = AccessibleRole::ListItem;
+        selected_item->name = L"Row";
+        auto container = StubElement::Create();
+        container->selection = true;
+        container->selection_items.push_back(selected_item.Get());
+
+        IRawElementProviderFragment* fragment =
+            nopeui::detail_automation::MakeElementProvider(
+                &host, container.Get(), nullptr);
+        NOPEUI_CHECK(fragment != nullptr);
+        void* object = nullptr;
+        NOPEUI_CHECK(fragment->QueryInterface(
+            __uuidof(ISelectionProvider), &object) == S_OK);
+        NOPEUI_CHECK(object != nullptr);
+        auto* selection_pattern = static_cast<ISelectionProvider*>(object);
+
+        BOOL multiple = TRUE;
+        BOOL required = TRUE;
+        NOPEUI_CHECK(selection_pattern->get_CanSelectMultiple(&multiple) == S_OK);
+        NOPEUI_CHECK(multiple == FALSE);
+        NOPEUI_CHECK(selection_pattern->get_IsSelectionRequired(&required) == S_OK);
+        NOPEUI_CHECK(required == FALSE);
+
+        SAFEARRAY* selected = nullptr;
+        NOPEUI_CHECK(selection_pattern->GetSelection(&selected) == S_OK);
+        NOPEUI_CHECK(selected != nullptr);
+        LONG lower = 0;
+        LONG upper = -1;
+        NOPEUI_CHECK(SafeArrayGetLBound(selected, 1, &lower) == S_OK);
+        NOPEUI_CHECK(SafeArrayGetUBound(selected, 1, &upper) == S_OK);
+        NOPEUI_CHECK(lower == 0);
+        NOPEUI_CHECK(upper == 0);
+        IRawElementProviderSimple* item = nullptr;
+        NOPEUI_CHECK(SafeArrayGetElement(selected, &lower, &item) == S_OK);
+        NOPEUI_CHECK(item != nullptr);
+        item->Release();
+        SafeArrayDestroy(selected);
+        selection_pattern->Release();
+
+        IRawElementProviderSimple* simple = SimpleOf(fragment);
+        NOPEUI_CHECK(simple != nullptr);
+        IUnknown* pattern = nullptr;
+        NOPEUI_CHECK(simple->GetPatternProvider(
+            UIA_SelectionPatternId, &pattern) == S_OK);
+        NOPEUI_CHECK(pattern != nullptr);
+        pattern->Release();
+        VARIANT value{};
+        NOPEUI_CHECK(simple->GetPropertyValue(
+            UIA_IsSelectionPatternAvailablePropertyId, &value) == S_OK);
+        NOPEUI_CHECK(value.vt == VT_BOOL && value.boolVal == VARIANT_TRUE);
+        VariantClear(&value);
+        NOPEUI_CHECK(simple->GetPropertyValue(
+            UIA_SelectionCanSelectMultiplePropertyId, &value) == S_OK);
+        NOPEUI_CHECK(value.vt == VT_BOOL && value.boolVal == VARIANT_FALSE);
+        VariantClear(&value);
+        NOPEUI_CHECK(simple->GetPropertyValue(
+            UIA_SelectionIsSelectionRequiredPropertyId, &value) == S_OK);
         NOPEUI_CHECK(value.vt == VT_BOOL && value.boolVal == VARIANT_FALSE);
         VariantClear(&value);
         simple->Release();
