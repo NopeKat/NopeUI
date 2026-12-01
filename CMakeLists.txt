@@ -138,6 +138,7 @@ add_library(nopeui_controls STATIC
     src/controls/toggle_button.cpp
     src/controls/toggle_switch.cpp
     src/controls/tooltip.cpp
+    src/controls/virtualizing_panel.cpp
 )
 
 target_link_libraries(nopeui_controls
