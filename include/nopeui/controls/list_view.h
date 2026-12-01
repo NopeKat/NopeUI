@@ -187,6 +187,10 @@ public:
     void SetOnSortRequested(std::function<void(std::size_t, bool)> handler) {
         sort_requested_ = std::move(handler);
     }
+    // Orders the rows by the text of one column and leaves the selection on the
+    // same row. The comparison ignores case, so a caller that only wants the
+    // usual column sort does not need its own comparator.
+    void SortBy(std::size_t column, bool ascending) noexcept;
 
     void SetSelectedIndex(std::size_t index) noexcept;
     std::size_t SelectedIndex() const noexcept {

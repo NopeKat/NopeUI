@@ -294,6 +294,37 @@ int main() {
     view->SetItems(MakeRows(6));
     NOPEUI_CHECK(view->SelectedIndex() == 2);
 
+    // SortBy orders by the column text, ignores case and keeps the selection
+    // on the same row.
+    view->SetColumns(std::vector<nopeui::ListViewColumn>{
+        nopeui::ListViewColumn{L"Name", 0.0f}});
+    std::vector<nopeui::ListViewRow> sortable;
+    sortable.push_back(nopeui::ListViewRow{L"bravo", L"", {}, 1});
+    sortable.push_back(nopeui::ListViewRow{L"Alpha", L"", {}, 2});
+    sortable.push_back(nopeui::ListViewRow{L"charlie", L"", {}, 3});
+    view->SetItems(sortable);
+    view->Measure(nopeui::Size{520.0f, 320.0f});
+    view->Arrange(nopeui::Rect{0.0f, 0.0f, 520.0f, 320.0f});
+    view->SetSelectedKey(2);
+    NOPEUI_CHECK(view->SelectedIndex() == 1);
+
+    view->SortBy(0, true);
+    NOPEUI_CHECK(view->Row(0).title == L"Alpha");
+    NOPEUI_CHECK(view->Row(1).title == L"bravo");
+    NOPEUI_CHECK(view->Row(2).title == L"charlie");
+    NOPEUI_CHECK(view->SelectedIndex() == 0);
+    NOPEUI_CHECK(view->SelectedKey() == 2);
+    NOPEUI_CHECK(view->SortColumn() == 0);
+    NOPEUI_CHECK(view->SortAscending());
+    NOPEUI_CHECK(view->Header()->Item(0)->IsSorted());
+
+    view->SortBy(0, false);
+    NOPEUI_CHECK(view->Row(0).title == L"charlie");
+    NOPEUI_CHECK(view->Row(2).title == L"Alpha");
+    NOPEUI_CHECK(view->SelectedIndex() == 2);
+    NOPEUI_CHECK(view->SelectedKey() == 2);
+    NOPEUI_CHECK(!view->SortAscending());
+
     // Shrinking the row count clears a selection that no longer exists.
     view->SetItems(MakeRows(10));
     view->SetSelectedIndex(7);

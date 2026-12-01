@@ -12,6 +12,7 @@
 #include <wrl/client.h>
 
 #include <algorithm>
+#include <cwctype>
 #include <utility>
 
 #include "nopeui/controls/control_state.h"
@@ -25,6 +26,25 @@ using Microsoft::WRL::ComPtr;
 namespace {
 constexpr float kPaddingX = kListViewColumnPadding;
 constexpr float kUnboundedHeight = 100000.0f;
+
+// Case-insensitive comparison used by SortBy: cell text is user data, so
+// "Alpha" sorts before "bravo" instead of after it.
+int CompareCellText(std::wstring_view left, std::wstring_view right) noexcept {
+    const std::size_t count = (std::min)(left.size(), right.size());
+    for (std::size_t index = 0; index < count; ++index) {
+        const wchar_t left_char =
+            static_cast<wchar_t>(std::towlower(left[index]));
+        const wchar_t right_char =
+            static_cast<wchar_t>(std::towlower(right[index]));
+        if (left_char != right_char) {
+            return left_char < right_char ? -1 : 1;
+        }
+    }
+    if (left.size() == right.size()) {
+        return 0;
+    }
+    return left.size() < right.size() ? -1 : 1;
+}
 }  // namespace
 
 Ref<ListViewItem> ListViewItem::Create() noexcept {
@@ -467,6 +487,26 @@ void ListView::SetSort(std::size_t column, bool ascending) noexcept {
         header_->SetSort(sort_column_, sort_ascending_);
     }
     Invalidate();
+}
+
+void ListView::SortBy(std::size_t column, bool ascending) noexcept {
+    if (!rows_.empty()) {
+        std::vector<ListViewRow> sorted = rows_;
+        std::stable_sort(
+            sorted.begin(),
+            sorted.end(),
+            [column, ascending](
+                const ListViewRow& left,
+                const ListViewRow& right) {
+                const int order =
+                    CompareCellText(left.CellText(column), right.CellText(column));
+                return ascending ? order < 0 : order > 0;
+            });
+        SetSort(column, ascending);
+        SetItems(std::move(sorted));
+        return;
+    }
+    SetSort(column, ascending);
 }
 
 void ListView::SetHeaderHeight(float height) noexcept {
