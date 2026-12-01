@@ -182,6 +182,9 @@ private:
     void OnRightMouseDown(Point point) noexcept;
     void OnMouseLeave() noexcept;
     void CancelPointerPress() noexcept;
+    // Shows the pointer shape the element under the pointer asks for, or the
+    // one the element holding the pointer through a drag keeps asking for.
+    void ApplyCursor() noexcept;
     void OnMouseWheel(Point point, int delta) noexcept;
     void OnToolTipTimer() noexcept;
     void UpdateToolTipTimer() noexcept;

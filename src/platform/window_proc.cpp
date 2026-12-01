@@ -126,6 +126,15 @@ LRESULT CALLBACK Window::WndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM 
         case WM_ERASEBKGND:
             return 1;
 
+        case WM_SETCURSOR:
+            // The client area shape follows the element under the pointer, or
+            // the element holding the pointer through a drag.
+            if (window != nullptr && LOWORD(lparam) == HTCLIENT) {
+                window->ApplyCursor();
+                return TRUE;
+            }
+            break;
+
         case WM_MOUSEMOVE:
             if (window != nullptr) {
                 window->OnMouseMove(window->ToClientDip(

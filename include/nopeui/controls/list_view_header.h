@@ -112,6 +112,10 @@ public:
         return L"ListViewHeader";
     }
 
+    // A separator under the pointer, or an active resize drag, asks for the
+    // horizontal resize pointer.
+    CursorType Cursor() const noexcept override;
+
 protected:
     Size MeasureOverride(Size available) noexcept override;
     Size ArrangeOverride(Size final_size) noexcept override;

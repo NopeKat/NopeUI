@@ -15,8 +15,10 @@
 #include <Windows.h>
 #include <oleauto.h>
 #include <uiautomation.h>
+#include <windowsx.h>
 #include <wrl/client.h>
 
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -141,6 +143,35 @@ int main() {
     // The header strip itself carries no name, so a reader announces the items
     // rather than an unlabelled container.
     NOPEUI_CHECK(NameOf(header.Get()).empty());
+
+    // Over a separator the window shows the horizontal resize pointer, so a
+    // drag that changes a column width looks like one.
+    const float separator_x = view->ColumnOffsets()[1];
+    const LPARAM position = MAKELPARAM(
+        static_cast<int>(std::lround(separator_x * window->DpiScale())),
+        static_cast<int>(std::lround(4.0f * window->DpiScale())));
+    SendMessageW(window->Handle(), WM_MOUSEMOVE, 0, position);
+    SendMessageW(
+        window->Handle(),
+        WM_SETCURSOR,
+        reinterpret_cast<WPARAM>(window->Handle()),
+        MAKELPARAM(HTCLIENT, WM_MOUSEMOVE));
+    NOPEUI_CHECK(GetCursor() == LoadCursorA(nullptr, IDC_SIZEWE));
+
+    // Away from a separator the pointer goes back to the arrow.
+    SendMessageW(
+        window->Handle(),
+        WM_MOUSEMOVE,
+        0,
+        MAKELPARAM(
+            static_cast<int>(std::lround((separator_x + 40.0f) * window->DpiScale())),
+            static_cast<int>(std::lround(4.0f * window->DpiScale()))));
+    SendMessageW(
+        window->Handle(),
+        WM_SETCURSOR,
+        reinterpret_cast<WPARAM>(window->Handle()),
+        MAKELPARAM(HTCLIENT, WM_MOUSEMOVE));
+    NOPEUI_CHECK(GetCursor() == LoadCursorA(nullptr, IDC_ARROW));
 
     window->Close();
     if (SUCCEEDED(initialized)) {

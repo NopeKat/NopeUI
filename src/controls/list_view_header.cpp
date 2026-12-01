@@ -311,4 +311,11 @@ AccessibleRole ListViewHeader::AccessibilityRole() const noexcept {
     return AccessibleRole::Header;
 }
 
+CursorType ListViewHeader::Cursor() const noexcept {
+    if (resize_column_ != kNoItemIndex || hot_separator_ != kNoItemIndex) {
+        return CursorType::SizeHorizontal;
+    }
+    return CursorType::Arrow;
+}
+
 }  // namespace nopeui

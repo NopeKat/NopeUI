@@ -175,6 +175,35 @@ void Window::OnMouseLeave() noexcept {
     RenderFrame();
 }
 
+void Window::ApplyCursor() noexcept {
+    // A held pointer owns the shape: a drag can travel far from the element
+    // that started it, and the resize pointer must not flicker back.
+    Element* target = pressed_;
+    if (target == nullptr && root_ != nullptr) {
+        target = root_->HitTest(pointer_);
+    }
+    // The IDC_* names come from MAKEINTRESOURCE, which is the ANSI form when
+    // the platform target does not define UNICODE.
+    LPCSTR name = IDC_ARROW;
+    switch (target != nullptr ? target->Cursor() : CursorType::Arrow) {
+        case CursorType::SizeHorizontal:
+            name = IDC_SIZEWE;
+            break;
+        case CursorType::SizeVertical:
+            name = IDC_SIZENS;
+            break;
+        case CursorType::Text:
+            name = IDC_IBEAM;
+            break;
+        case CursorType::Hand:
+            name = IDC_HAND;
+            break;
+        case CursorType::Arrow:
+            break;
+    }
+    ::SetCursor(::LoadCursorA(nullptr, name));
+}
+
 void Window::CancelPointerPress() noexcept {
     if (pressed_ == nullptr) {
         return;

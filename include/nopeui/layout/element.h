@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "nopeui/base/accessibility.h"
+#include "nopeui/base/cursor.h"
 #include "nopeui/base/event.h"
 #include "nopeui/base/geometry.h"
 #include "nopeui/properties/property_value.h"
@@ -115,6 +116,12 @@ public:
     // Stable type name used by style selectors and diagnostics.
     virtual std::wstring_view TypeName() const noexcept {
         return L"Element";
+    }
+
+    // Pointer shape the host shows while this element is under the pointer, or
+    // while it holds the pointer through a drag.
+    virtual CursorType Cursor() const noexcept {
+        return CursorType::Arrow;
     }
 
     // Optional key for keyed styles within one type.
