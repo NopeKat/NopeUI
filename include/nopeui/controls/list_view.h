@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "nopeui/base/ref.h"
+#include "nopeui/controls/list_view_header.h"
 #include "nopeui/controls/scroll_viewer.h"
 #include "nopeui/controls/virtualizing_panel.h"
 #include "nopeui/graphics/text.h"
@@ -159,6 +160,23 @@ public:
         return columns_.empty() ? 0.0f : header_height_;
     }
     void SetHeaderHeight(float height) noexcept;
+    ListViewHeader* Header() const noexcept {
+        return header_ ? header_.Get() : nullptr;
+    }
+
+    // Sorted column and direction, drawn as a marker under the header label.
+    // The view does not reorder its rows; it reports the request and leaves the
+    // ordering to the caller.
+    void SetSort(std::size_t column, bool ascending) noexcept;
+    std::size_t SortColumn() const noexcept {
+        return sort_column_;
+    }
+    bool SortAscending() const noexcept {
+        return sort_ascending_;
+    }
+    void SetOnSortRequested(std::function<void(std::size_t, bool)> handler) {
+        sort_requested_ = std::move(handler);
+    }
 
     void SetSelectedIndex(std::size_t index) noexcept;
     std::size_t SelectedIndex() const noexcept {
@@ -201,24 +219,28 @@ private:
     ListView() noexcept = default;
 
     void Initialize() noexcept;
+    void EnsureHeader() noexcept;
+    void ArrangeHeader() noexcept;
     void MoveSelection(int delta) noexcept;
     void UpdateRealizedSelection() noexcept;
     void SyncRealizedColumns() noexcept;
     void UpdateColumnLayout(float content_width) noexcept;
-    void PaintHeader(ID2D1RenderTarget* target) noexcept;
     void NotifySelection() noexcept;
 
     Ref<ScrollViewer> scroll_;
     Ref<VirtualizingPanel> panel_;
+    Ref<ListViewHeader> header_;
     std::vector<ListViewRow> rows_;
     std::vector<ListViewColumn> columns_;
-    std::vector<std::unique_ptr<graphics::TextRun>> header_runs_;
     std::vector<float> column_widths_;
     std::vector<float> column_offsets_;
     std::function<void(std::size_t)> selection_changed_;
+    std::function<void(std::size_t, bool)> sort_requested_;
     std::size_t selected_ = kNoItemIndex;
+    std::size_t sort_column_ = kNoItemIndex;
     float row_height_ = 36.0f;
     float header_height_ = 32.0f;
+    bool sort_ascending_ = true;
 };
 
 }  // namespace nopeui

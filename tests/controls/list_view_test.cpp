@@ -138,17 +138,91 @@ int main() {
     NOPEUI_CHECK(cell_item->Bounds().y == 32.0f);
     NOPEUI_CHECK(static_cast<nopeui::Element*>(view->ContainerFor(1))->Bounds().y == 68.0f);
 
-    // A click on the header belongs to the list, not to a row.
-    NOPEUI_CHECK(view_element->HitTest(nopeui::Point{10.0f, 10.0f}) == view_element);
-    NOPEUI_CHECK(view_element->HitTest(nopeui::Point{10.0f, 100.0f}) != view_element);
+    // The header is its own element above the rows, with one header item per
+    // column, so the accessibility tree can reach the columns.
+    auto* header = view->Header();
+    NOPEUI_CHECK(header != nullptr);
+    nopeui::Element* header_element = header;
+    NOPEUI_CHECK(header_element->TypeName() == L"ListViewHeader");
+    NOPEUI_CHECK(header_element->AccessibilityRole() == nopeui::AccessibleRole::Header);
+    NOPEUI_CHECK(header->ColumnCount() == 3);
+    NOPEUI_CHECK(header->Item(0)->Text() == L"Name");
+    NOPEUI_CHECK(header->Item(1)->Text() == L"Status");
+    NOPEUI_CHECK(header->Item(2)->Text() == L"Detail");
+    for (std::size_t index = 0; index < 3; ++index) {
+        auto* item = header->Item(index);
+        nopeui::Element* item_element = item;
+        NOPEUI_CHECK(item_element->AccessibilityRole() == nopeui::AccessibleRole::HeaderItem);
+        NOPEUI_CHECK(item_element->AccessibilityName() == item->Text());
+        NOPEUI_CHECK(item->Bounds().x == view->ColumnOffsets()[index]);
+        NOPEUI_CHECK(item->Bounds().width == view->ColumnWidths()[index]);
+    }
+    NOPEUI_CHECK(view_element->HitTest(nopeui::Point{10.0f, 10.0f}) == header_element);
+    NOPEUI_CHECK(view_element->HitTest(nopeui::Point{10.0f, 100.0f}) != header_element);
 
-    // Resizing re-splits the filling columns and reaches realized rows.
-    view->Measure(nopeui::Size{620.0f, 320.0f});
-    view->Arrange(nopeui::Rect{0.0f, 0.0f, 620.0f, 320.0f});
-    NOPEUI_CHECK(view->ColumnWidths()[1] == 250.0f);
+    std::vector<nopeui::Element*> children;
+    view_element->CollectChildren(children);
+    NOPEUI_CHECK(children.size() == 2);
+    NOPEUI_CHECK(children[0] == header_element);
+    std::vector<nopeui::Element*> header_children;
+    header_element->CollectChildren(header_children);
+    NOPEUI_CHECK(header_children.size() == 3);
+    NOPEUI_CHECK(header_children[1] == header->Item(1));
+
+    // A click on a header asks for a sort; a second click flips the direction.
+    std::size_t sorted_column = nopeui::kNoItemIndex;
+    bool sorted_ascending = false;
+    view->SetOnSortRequested([&](std::size_t index, bool ascending) {
+        sorted_column = index;
+        sorted_ascending = ascending;
+    });
+    header_element->OnPointerDown(nopeui::Point{150.0f, 10.0f});
+    header_element->OnPointerUp(nopeui::Point{150.0f, 10.0f});
+    NOPEUI_CHECK(sorted_column == 1);
+    NOPEUI_CHECK(sorted_ascending);
+    NOPEUI_CHECK(view->SortColumn() == 1);
+    NOPEUI_CHECK(view->SortAscending());
+    NOPEUI_CHECK(header->Item(1)->IsSorted());
+    NOPEUI_CHECK(!header->Item(0)->IsSorted());
+
+    header_element->OnPointerDown(nopeui::Point{150.0f, 10.0f});
+    header_element->OnPointerUp(nopeui::Point{150.0f, 10.0f});
+    NOPEUI_CHECK(sorted_column == 1);
+    NOPEUI_CHECK(!sorted_ascending);
+    NOPEUI_CHECK(!view->SortAscending());
+
+    // Dragging the separator after the first column pins that column to the
+    // new width and re-splits the columns that still fill.
+    NOPEUI_CHECK(header->SeparatorAt(120.0f) == 1);
+    NOPEUI_CHECK(header->SeparatorAt(150.0f) == nopeui::kNoItemIndex);
+    nopeui::Element* first_header_item = header->Item(0);
+    nopeui::Element* second_header_item = header->Item(1);
+    header_element->OnPointerDown(nopeui::Point{120.0f, 10.0f});
+    header_element->OnPointerMove(nopeui::Point{160.0f, 10.0f});
+    header_element->OnPointerUp(nopeui::Point{160.0f, 10.0f});
+    NOPEUI_CHECK(view->Columns()[0].width == 160.0f);
+    NOPEUI_CHECK(view->ColumnWidths()[0] == 160.0f);
+    NOPEUI_CHECK(view->ColumnWidths()[1] == 180.0f);
+    NOPEUI_CHECK(first_header_item->Bounds().width == 160.0f);
+    NOPEUI_CHECK(second_header_item->Bounds().x == 160.0f);
     cell_item = static_cast<nopeui::ListViewItem*>(view->ContainerFor(0));
     NOPEUI_CHECK(cell_item != nullptr);
-    NOPEUI_CHECK(cell_item->ColumnWidths()[1] == 250.0f);
+    NOPEUI_CHECK(cell_item->ColumnWidths()[0] == 160.0f);
+
+    // Resizing the window re-splits the filling columns and reaches realized
+    // rows.
+    view->Measure(nopeui::Size{620.0f, 320.0f});
+    view->Arrange(nopeui::Rect{0.0f, 0.0f, 620.0f, 320.0f});
+    NOPEUI_CHECK(view->ColumnWidths()[1] == 230.0f);
+    cell_item = static_cast<nopeui::ListViewItem*>(view->ContainerFor(0));
+    NOPEUI_CHECK(cell_item != nullptr);
+    NOPEUI_CHECK(cell_item->ColumnWidths()[1] == 230.0f);
+
+    // A drag cannot collapse a column below the minimum width.
+    header_element->OnPointerDown(nopeui::Point{160.0f, 10.0f});
+    header_element->OnPointerMove(nopeui::Point{0.0f, 10.0f});
+    header_element->OnPointerUp(nopeui::Point{0.0f, 10.0f});
+    NOPEUI_CHECK(view->ColumnWidths()[0] == 40.0f);
 
     // Dropping the columns returns the row to the title and detail pair.
     view->SetColumns({});

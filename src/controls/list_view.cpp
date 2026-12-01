@@ -23,9 +23,8 @@ namespace nopeui {
 using Microsoft::WRL::ComPtr;
 
 namespace {
-constexpr float kPaddingX = 12.0f;
+constexpr float kPaddingX = kListViewColumnPadding;
 constexpr float kUnboundedHeight = 100000.0f;
-constexpr float kMinColumnWidth = 16.0f;
 }  // namespace
 
 Ref<ListViewItem> ListViewItem::Create() noexcept {
@@ -357,14 +356,78 @@ void ListView::SetRowHeight(float height) noexcept {
     InvalidateLayout();
 }
 
+void ListView::EnsureHeader() noexcept {
+    if (header_) {
+        return;
+    }
+    header_ = ListViewHeader::Create();
+    header_->SetParent(this);
+    header_->SetOnColumnClicked([this](std::size_t index) {
+        if (index >= columns_.size()) {
+            return;
+        }
+        const bool ascending = index == sort_column_ ? !sort_ascending_ : true;
+        SetSort(index, ascending);
+        if (sort_requested_) {
+            sort_requested_(index, ascending);
+        }
+    });
+    header_->SetOnColumnResized([this](std::size_t index, float width) {
+        if (index >= columns_.size()) {
+            return;
+        }
+        // Resizing pins the column: it stops sharing the leftover space with
+        // the other filling columns until it is given a width of zero again.
+        columns_[index].width = width;
+        UpdateColumnLayout(bounds_.width);
+        ArrangeHeader();
+        SyncRealizedColumns();
+        Invalidate();
+    });
+}
+
+void ListView::ArrangeHeader() noexcept {
+    if (!header_ || columns_.empty()) {
+        return;
+    }
+    header_->SetColumnLayout(column_widths_, column_offsets_);
+    header_->Arrange(Rect{
+        bounds_.x,
+        bounds_.y,
+        bounds_.width,
+        header_height_});
+}
+
 void ListView::SetColumns(std::vector<ListViewColumn> columns) noexcept {
     columns_ = std::move(columns);
-    header_runs_.clear();
     column_widths_.clear();
     column_offsets_.clear();
+    if (columns_.empty()) {
+        UpdateColumnLayout(bounds_.width);
+        SyncRealizedColumns();
+        InvalidateLayout();
+        return;
+    }
+    EnsureHeader();
+    std::vector<std::wstring> headers;
+    headers.reserve(columns_.size());
+    for (const ListViewColumn& column : columns_) {
+        headers.push_back(column.header);
+    }
+    header_->SetColumns(std::move(headers));
+    header_->SetSort(sort_column_, sort_ascending_);
     UpdateColumnLayout(bounds_.width);
     SyncRealizedColumns();
     InvalidateLayout();
+}
+
+void ListView::SetSort(std::size_t column, bool ascending) noexcept {
+    sort_column_ = column < columns_.size() ? column : kNoItemIndex;
+    sort_ascending_ = ascending;
+    if (header_) {
+        header_->SetSort(sort_column_, sort_ascending_);
+    }
+    Invalidate();
 }
 
 void ListView::SetHeaderHeight(float height) noexcept {
@@ -430,24 +493,8 @@ void ListView::UpdateColumnLayout(float content_width) noexcept {
     }
     column_widths_ = std::move(widths);
     column_offsets_ = std::move(offsets);
-
-    // The header runs are trimmed to their column, so a resize rebuilds them
-    // together with the layout that produced the new widths.
-    header_runs_.clear();
-    header_runs_.resize(columns_.size());
-    for (std::size_t index = 0; index < columns_.size(); ++index) {
-        const float limit = column_widths_[index] - 2.0f * kPaddingX;
-        if (columns_[index].header.empty() || limit < 8.0f) {
-            continue;
-        }
-        graphics::TextStyle style;
-        style.size = 12.0f;
-        style.bold = true;
-        style.ellipsis = true;
-        auto created = graphics::TextRun::Create(columns_[index].header, style, limit);
-        if (created.ok()) {
-            header_runs_[index] = std::move(created.value());
-        }
+    if (header_) {
+        header_->SetColumnLayout(column_widths_, column_offsets_);
     }
 }
 
@@ -576,6 +623,9 @@ Size ListView::MeasureOverride(Size available) noexcept {
         height = header + row_height_ *
                  static_cast<float>(std::min<std::size_t>(rows_.size(), 10));
     }
+    if (header > 0.0f && header_) {
+        header_->Measure(Size{available.width, header});
+    }
     const float content = (std::max)(0.0f, height - header);
     scroll_->Measure(Size{available.width, content});
     return Size{available.width, height};
@@ -584,6 +634,7 @@ Size ListView::MeasureOverride(Size available) noexcept {
 Size ListView::ArrangeOverride(Size final_size) noexcept {
     const float header = HeaderHeight();
     UpdateColumnLayout(final_size.width);
+    ArrangeHeader();
     const float content = (std::max)(0.0f, final_size.height - header);
     scroll_->Arrange(Rect{bounds_.x, bounds_.y + header, final_size.width, content});
     // Rows realized before this arrange still carry the previous widths.
@@ -591,54 +642,10 @@ Size ListView::ArrangeOverride(Size final_size) noexcept {
     return final_size;
 }
 
-void ListView::PaintHeader(ID2D1RenderTarget* target) noexcept {
-    const float header = HeaderHeight();
-    if (header <= 0.0f) {
-        return;
-    }
-    const Theme& colors = Colors();
-    ComPtr<ID2D1SolidColorBrush> brush;
-    if (SUCCEEDED(target->CreateSolidColorBrush(
-            D2D1::ColorF(colors.surface),
-            brush.GetAddressOf()))) {
-        target->FillRectangle(
-            D2D1::RectF(bounds_.x, bounds_.y, bounds_.Right(), bounds_.y + header),
-            brush.Get());
-        brush->SetColor(D2D1::ColorF(colors.surface_border));
-        target->FillRectangle(
-            D2D1::RectF(
-                bounds_.x,
-                bounds_.y + header - 1.0f,
-                bounds_.Right(),
-                bounds_.y + header),
-            brush.Get());
-        for (std::size_t index = 1; index < column_offsets_.size(); ++index) {
-            const float x = bounds_.x + column_offsets_[index];
-            target->FillRectangle(
-                D2D1::RectF(x, bounds_.y, x + 1.0f, bounds_.y + header - 1.0f),
-                brush.Get());
-        }
-    }
-
-    const std::uint32_t text_color = IsEnabled()
-        ? colors.text_secondary
-        : colors.text_disabled;
-    for (std::size_t index = 0; index < header_runs_.size(); ++index) {
-        if (header_runs_[index] == nullptr || index >= column_offsets_.size()) {
-            continue;
-        }
-        const Size size = header_runs_[index]->Measure();
-        header_runs_[index]->Draw(
-            target,
-            Point{
-                bounds_.x + column_offsets_[index] + kPaddingX,
-                bounds_.y + (header - size.height) / 2.0f},
-            text_color);
-    }
-}
-
 void ListView::PaintContent(ID2D1RenderTarget* target) noexcept {
-    PaintHeader(target);
+    if (header_ && HeaderHeight() > 0.0f) {
+        header_->Paint(target);
+    }
     scroll_->Paint(target);
 }
 
@@ -649,12 +656,18 @@ Element* ListView::HitTestOverride(Point point) noexcept {
     // The header is part of the list, not of the scrolling content, so a click
     // above the rows never reaches a row container.
     if (point.y < bounds_.y + HeaderHeight()) {
+        if (header_) {
+            return header_->HitTest(point);
+        }
         return this;
     }
     return scroll_->HitTest(point);
 }
 
 void ListView::CollectChildren(std::vector<Element*>& elements) noexcept {
+    if (header_ && HeaderHeight() > 0.0f) {
+        elements.push_back(header_.Get());
+    }
     elements.push_back(scroll_.Get());
 }
 
