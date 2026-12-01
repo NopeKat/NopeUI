@@ -33,7 +33,20 @@ void VirtualizingPanel::SetItemHeight(float height) noexcept {
 
 float VirtualizingPanel::MaxScrollOffset() const noexcept {
     const float extent = static_cast<float>(item_count_) * item_height_;
-    return std::max(0.0f, extent - bounds_.height);
+    return std::max(0.0f, extent - ViewportHeight());
+}
+
+float VirtualizingPanel::ViewportHeight() const noexcept {
+    return external_scroll_ ? external_viewport_.height : bounds_.height;
+}
+
+void VirtualizingPanel::SetExternalViewport(
+    Size viewport,
+    float offset_x,
+    float offset_y) noexcept {
+    (void)offset_x;
+    external_viewport_ = viewport;
+    scroll_offset_ = std::clamp(offset_y, 0.0f, MaxScrollOffset());
 }
 
 void VirtualizingPanel::SetScrollOffset(float offset) noexcept {
@@ -47,7 +60,7 @@ void VirtualizingPanel::SetScrollOffset(float offset) noexcept {
 
 std::pair<std::size_t, std::size_t> VirtualizingPanel::VisibleRange() const noexcept {
     return VisibleIndexRange(
-        bounds_.height, scroll_offset_, item_height_, item_count_, overscan_);
+        ViewportHeight(), scroll_offset_, item_height_, item_count_, overscan_);
 }
 
 void VirtualizingPanel::SetSelectedIndex(std::size_t index) noexcept {
@@ -80,9 +93,14 @@ void VirtualizingPanel::RealizeVisible() noexcept {
 }
 
 Size VirtualizingPanel::MeasureOverride(Size available) noexcept {
+    if (external_scroll_) {
+        return Size{
+            available.width,
+            static_cast<float>(item_count_) * item_height_};
+    }
     const float height = item_count_ == 0
         ? 0.0f
-        : std::min(available.height, item_height_);
+        : (std::min)(available.height, item_height_);
     return Size{available.width, height};
 }
 
@@ -160,7 +178,7 @@ void VirtualizingPanel::CollectFocusable(std::vector<Element*>& elements) noexce
 }
 
 bool VirtualizingPanel::OnWheel(int delta) noexcept {
-    if (!IsEnabled() || delta == 0) {
+    if (!IsEnabled() || delta == 0 || external_scroll_) {
         return false;
     }
     const float step = static_cast<float>(delta) / 120.0f * 3.0f * item_height_;

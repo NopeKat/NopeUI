@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "nopeui/base/ref.h"
+#include "nopeui/controls/virtual_scroll_host.h"
 #include "nopeui/layout/element.h"
 
 namespace nopeui {
@@ -137,9 +138,27 @@ private:
 // Fixed-height list that realizes and recycles only the rows near the
 // viewport. It owns its vertical scroll offset so it can be used on its own;
 // a later ListBox or ListView can host it and bind selection on top.
-class VirtualizingPanel : public Element {
+class VirtualizingPanel : public Element, public VirtualScrollHost {
 public:
     static Ref<VirtualizingPanel> Create() noexcept;
+
+    // External mode lets a ScrollViewer own the offset and the wheel; the
+    // panel then reports the full extent height and realizes rows against the
+    // viewport supplied by its host.
+    void SetExternalScroll(bool external) noexcept {
+        external_scroll_ = external;
+        InvalidateLayout();
+    }
+    bool ExternalScroll() const noexcept {
+        return external_scroll_;
+    }
+    bool HandlesOwnScroll() const noexcept override {
+        return !external_scroll_;
+    }
+    void SetExternalViewport(
+        Size viewport,
+        float offset_x,
+        float offset_y) noexcept override;
 
     void SetItemCount(std::size_t count) noexcept;
     std::size_t ItemCount() const noexcept {
@@ -202,6 +221,7 @@ private:
     VirtualizingPanel() noexcept = default;
 
     void RealizeVisible() noexcept;
+    float ViewportHeight() const noexcept;
 
     ItemContainerGenerator generator_;
     std::function<void(std::size_t)> selection_changed_;
@@ -210,6 +230,8 @@ private:
     std::size_t overscan_ = 1;
     float item_height_ = 32.0f;
     float scroll_offset_ = 0.0f;
+    Size external_viewport_{};
+    bool external_scroll_ = false;
     std::pair<std::size_t, std::size_t> visible_{kNoItemIndex, kNoItemIndex};
 };
 

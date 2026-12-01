@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "nopeui/base/ref.h"
+#include "nopeui/controls/virtual_scroll_host.h"
 #include "nopeui/controls/virtualizing_panel.h"
 #include "nopeui/layout/element.h"
 
@@ -16,9 +17,24 @@ namespace nopeui {
 // Single-selection list over a fixed-height virtualizing panel. Items are
 // plain strings for now; the container factory and binder are already the
 // seam a templated or data-bound list can grow into.
-class ListBox : public Element {
+class ListBox : public Element, public VirtualScrollHost {
 public:
     static Ref<ListBox> Create() noexcept;
+
+    // External mode is for a ListBox hosted by a ScrollViewer: the viewer owns
+    // the wheel and the offset, while the list still realizes only the rows in
+    // the viewport.
+    void SetExternalScroll(bool external) noexcept;
+    bool ExternalScroll() const noexcept {
+        return external_scroll_;
+    }
+    bool HandlesOwnScroll() const noexcept override {
+        return !external_scroll_;
+    }
+    void SetExternalViewport(
+        Size viewport,
+        float offset_x,
+        float offset_y) noexcept override;
 
     void SetItems(std::vector<std::wstring> items) noexcept;
     void SetItemCount(std::size_t count) noexcept;
@@ -67,6 +83,10 @@ protected:
 
     AccessibleRole AccessibilityRole() const noexcept override;
     std::wstring AccessibilityName() const override;
+    bool HasAccessibilitySelection() const noexcept override;
+    bool AccessibilityCanSelectMultiple() const noexcept override;
+    bool AccessibilityIsSelectionRequired() const noexcept override;
+    void CollectAccessibilitySelection(std::vector<Element*>& elements) noexcept override;
 
 private:
     ListBox() noexcept = default;
@@ -81,6 +101,8 @@ private:
     std::function<void(std::size_t)> selection_changed_;
     std::size_t selected_ = kNoItemIndex;
     float item_height_ = 32.0f;
+    Size external_viewport_{};
+    bool external_scroll_ = false;
 };
 
 }  // namespace nopeui

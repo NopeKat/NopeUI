@@ -13,6 +13,7 @@
 #include <utility>
 
 #include "nopeui/controls/list_box_item.h"
+#include "nopeui/controls/scroll_viewer.h"
 
 namespace nopeui {
 
@@ -99,6 +100,23 @@ float ListBox::ItemHeight() const noexcept {
     return item_height_;
 }
 
+void ListBox::SetExternalScroll(bool external) noexcept {
+    if (external_scroll_ == external) {
+        return;
+    }
+    external_scroll_ = external;
+    panel_->SetExternalScroll(external);
+    InvalidateLayout();
+}
+
+void ListBox::SetExternalViewport(
+    Size viewport,
+    float offset_x,
+    float offset_y) noexcept {
+    external_viewport_ = viewport;
+    panel_->SetExternalViewport(viewport, offset_x, offset_y);
+}
+
 void ListBox::SetSelectedIndex(std::size_t index) noexcept {
     if (index >= items_.size()) {
         index = kNoItemIndex;
@@ -134,12 +152,21 @@ void ListBox::ScrollIndexIntoView(std::size_t index) noexcept {
     }
     const float top = static_cast<float>(index) * item_height_;
     const float bottom = top + item_height_;
-    const float viewport = panel_->Bounds().height;
+    const float viewport = external_scroll_
+        ? external_viewport_.height
+        : panel_->Bounds().height;
     float offset = panel_->ScrollOffset();
     if (top < offset) {
         offset = top;
     } else if (bottom > offset + viewport) {
         offset = bottom - viewport;
+    }
+    if (external_scroll_) {
+        auto* viewer = dynamic_cast<ScrollViewer*>(Parent());
+        if (viewer != nullptr) {
+            viewer->SetVerticalOffset(offset);
+        }
+        return;
     }
     panel_->SetScrollOffset(offset);
 }
@@ -210,6 +237,10 @@ void ListBox::NotifySelection() noexcept {
 }
 
 Size ListBox::MeasureOverride(Size available) noexcept {
+    if (external_scroll_) {
+        panel_->Measure(Size{available.width, kUnboundedHeight});
+        return Size{available.width, panel_->DesiredSize().height};
+    }
     float height = available.height;
     if (height > kUnboundedHeight) {
         height = item_height_ *
@@ -284,6 +315,28 @@ AccessibleRole ListBox::AccessibilityRole() const noexcept {
 
 std::wstring ListBox::AccessibilityName() const {
     return Element::AccessibilityName();
+}
+
+bool ListBox::HasAccessibilitySelection() const noexcept {
+    return true;
+}
+
+bool ListBox::AccessibilityCanSelectMultiple() const noexcept {
+    return false;
+}
+
+bool ListBox::AccessibilityIsSelectionRequired() const noexcept {
+    return false;
+}
+
+void ListBox::CollectAccessibilitySelection(std::vector<Element*>& elements) noexcept {
+    if (selected_ == kNoItemIndex) {
+        return;
+    }
+    Element* container = panel_->ContainerFor(selected_);
+    if (container != nullptr) {
+        elements.push_back(container);
+    }
 }
 
 }  // namespace nopeui

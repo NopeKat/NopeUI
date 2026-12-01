@@ -320,6 +320,19 @@ public:
         return nullptr;
     }
 
+    // Selection container support: a list exposes its selected children and
+    // whether the selection is multiple or required.
+    virtual bool HasAccessibilitySelection() const noexcept {
+        return false;
+    }
+    virtual bool AccessibilityCanSelectMultiple() const noexcept {
+        return false;
+    }
+    virtual bool AccessibilityIsSelectionRequired() const noexcept {
+        return false;
+    }
+    virtual void CollectAccessibilitySelection(std::vector<Element*>&) noexcept {}
+
     // Radio buttons in one parent form a group; a newly selected button asks
     // its siblings to clear their own state.
     virtual void DeselectRadioGroup(const Element*) noexcept {}

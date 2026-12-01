@@ -12,6 +12,7 @@
 
 #include "nopeui/controls/list_box.h"
 #include "nopeui/controls/list_box_item.h"
+#include "nopeui/controls/scroll_viewer.h"
 
 namespace {
 
@@ -113,6 +114,43 @@ int main() {
 
     // The list role and name are what the provider reports.
     NOPEUI_CHECK(list_element->AccessibilityRole() == nopeui::AccessibleRole::List);
+    NOPEUI_CHECK(list_element->HasAccessibilitySelection());
+    std::vector<nopeui::Element*> selected;
+    list->SetSelectedIndex(2);
+    list_element->CollectAccessibilitySelection(selected);
+    NOPEUI_CHECK(selected.size() == 1);
+    NOPEUI_CHECK(selected[0] == list->ContainerFor(2));
+
+    // External scroll mode: a ScrollViewer owns the offset and the wheel while
+    // the list still realizes only the rows in the viewport.
+    {
+        auto viewer = nopeui::ScrollViewer::Create();
+        auto hosted = nopeui::ListBox::Create();
+        hosted->SetItemHeight(32.0f);
+        hosted->SetExternalScroll(true);
+        hosted->SetItems(MakeItems(1000));
+        viewer->SetChild(hosted);
+        viewer->Measure(nopeui::Size{400.0f, 300.0f});
+        viewer->Arrange(nopeui::Rect{0.0f, 0.0f, 400.0f, 300.0f});
+
+        NOPEUI_CHECK(hosted->Bounds().height == 32000.0f);
+        NOPEUI_CHECK(hosted->ContainerFor(0) != nullptr);
+        NOPEUI_CHECK(hosted->ContainerFor(500) == nullptr);
+
+        viewer->SetVerticalOffset(3200.0f);
+        viewer->Arrange(nopeui::Rect{0.0f, 0.0f, 400.0f, 300.0f});
+        NOPEUI_CHECK(hosted->ContainerFor(100) != nullptr);
+        NOPEUI_CHECK(hosted->ContainerFor(0) == nullptr);
+
+        hosted->SetSelectedIndex(900);
+        NOPEUI_CHECK(viewer->VerticalOffset() > 25000.0f);
+        NOPEUI_CHECK(hosted->ContainerFor(900) != nullptr);
+
+        const float before = viewer->VerticalOffset();
+        nopeui::Element* viewer_element = viewer.Get();
+        viewer_element->OnWheel(-120);
+        NOPEUI_CHECK(viewer->VerticalOffset() > before);
+    }
 
     return 0;
 }

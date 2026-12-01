@@ -4,6 +4,8 @@
 #include <iterator>
 #include <utility>
 
+#include "nopeui/controls/virtual_scroll_host.h"
+
 #include "scroll_viewer_internal.h"
 
 namespace nopeui {
@@ -97,11 +99,24 @@ Size ScrollViewer::ArrangeOverride(Size final_size) noexcept {
         const Size content = child_->DesiredSize();
         const float width = std::max(final_size.width, content.width);
         const float height = std::max(final_size.height, content.height);
-        child_->Arrange(Rect{
-            bounds_.x - offset_x_,
-            bounds_.y - offset_y_,
-            width,
-            height});
+        auto* host = dynamic_cast<VirtualScrollHost*>(child_.Get());
+        if (host != nullptr && !host->HandlesOwnScroll()) {
+            host->SetExternalViewport(
+                Size{final_size.width, final_size.height},
+                offset_x_,
+                offset_y_);
+            child_->Arrange(Rect{
+                bounds_.x,
+                bounds_.y,
+                width,
+                height});
+        } else {
+            child_->Arrange(Rect{
+                bounds_.x - offset_x_,
+                bounds_.y - offset_y_,
+                width,
+                height});
+        }
     }
     return final_size;
 }
