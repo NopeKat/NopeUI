@@ -59,6 +59,10 @@ PROPERTYID ControlTypeForRole(AccessibleRole role) noexcept {
             return UIA_ListControlTypeId;
         case AccessibleRole::ListItem:
             return UIA_ListItemControlTypeId;
+        case AccessibleRole::Header:
+            return UIA_HeaderControlTypeId;
+        case AccessibleRole::HeaderItem:
+            return UIA_HeaderItemControlTypeId;
         case AccessibleRole::Pane:
             break;
     }

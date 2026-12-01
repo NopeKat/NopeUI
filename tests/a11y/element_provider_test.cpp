@@ -819,6 +819,8 @@ int main() {
             {AccessibleRole::MenuBar, UIA_MenuBarControlTypeId},
             {AccessibleRole::List, UIA_ListControlTypeId},
             {AccessibleRole::ListItem, UIA_ListItemControlTypeId},
+            {AccessibleRole::Header, UIA_HeaderControlTypeId},
+            {AccessibleRole::HeaderItem, UIA_HeaderItemControlTypeId},
             {AccessibleRole::Menu, UIA_MenuControlTypeId},
             {AccessibleRole::MenuItem, UIA_MenuItemControlTypeId},
             {AccessibleRole::Pane, UIA_PaneControlTypeId},

@@ -19,6 +19,8 @@ enum class AccessibleRole {
     MenuItem,
     List,
     ListItem,
+    Header,
+    HeaderItem,
 };
 
 }  // namespace nopeui
