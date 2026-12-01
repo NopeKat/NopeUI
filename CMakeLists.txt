@@ -126,6 +126,7 @@ add_library(nopeui_controls STATIC
     src/controls/label.cpp
     src/controls/list_box.cpp
     src/controls/list_box_item.cpp
+    src/controls/list_view.cpp
     src/controls/menu_bar.cpp
     src/controls/progress_bar.cpp
     src/controls/radio_button.cpp

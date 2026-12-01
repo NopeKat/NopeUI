@@ -1,0 +1,494 @@
+#include "nopeui/controls/list_view.h"
+
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+
+#include <Windows.h>
+#include <d2d1.h>
+#include <wrl/client.h>
+
+#include <algorithm>
+#include <utility>
+
+#include "nopeui/controls/control_state.h"
+#include "nopeui/controls/scroll_viewer.h"
+#include "nopeui/theme/theme.h"
+
+namespace nopeui {
+
+using Microsoft::WRL::ComPtr;
+
+namespace {
+const std::wstring kEmptyText;
+constexpr float kPaddingX = 12.0f;
+constexpr float kUnboundedHeight = 100000.0f;
+}  // namespace
+
+Ref<ListViewItem> ListViewItem::Create() noexcept {
+    return Ref<ListViewItem>(new ListViewItem());
+}
+
+void ListViewItem::SetRow(const ListViewRow& row) noexcept {
+    row_ = row;
+    title_run_.reset();
+    detail_run_.reset();
+    if (!row_.title.empty()) {
+        auto created = graphics::TextRun::Create(row_.title, graphics::TextStyle{});
+        if (created.ok()) {
+            title_run_ = std::move(created.value());
+        }
+    }
+    if (!row_.detail.empty()) {
+        graphics::TextStyle detail_style;
+        detail_style.size = 12.0f;
+        detail_style.ellipsis = true;
+        auto created = graphics::TextRun::Create(row_.detail, detail_style);
+        if (created.ok()) {
+            detail_run_ = std::move(created.value());
+        }
+    }
+    InvalidateLayout();
+}
+
+void ListViewItem::SetOwner(ListView* owner, std::size_t index) noexcept {
+    owner_ = owner;
+    index_ = index;
+}
+
+void ListViewItem::SetSelected(bool selected) noexcept {
+    if (selected_ == selected) {
+        return;
+    }
+    selected_ = selected;
+    Invalidate();
+}
+
+Size ListViewItem::MeasureOverride(Size available) noexcept {
+    return Size{available.width, (std::min)(36.0f, available.height)};
+}
+
+void ListViewItem::PaintContent(ID2D1RenderTarget* target) noexcept {
+    const Theme& colors = Colors();
+    const ControlState state = ResolveControlState(IsEnabled(), hovered_, pressed_);
+    std::uint32_t background = 0;
+    if (selected_) {
+        background = colors.accent;
+    } else if (state == ControlState::Pressed) {
+        background = colors.button_pressed;
+    } else if (state == ControlState::Hovered) {
+        background = colors.button_hover;
+    }
+    if (background != 0) {
+        ComPtr<ID2D1SolidColorBrush> brush;
+        if (SUCCEEDED(target->CreateSolidColorBrush(
+                D2D1::ColorF(background, selected_ ? 0.32f : 1.0f),
+                brush.GetAddressOf()))) {
+            target->FillRectangle(
+                D2D1::RectF(
+                    bounds_.x,
+                    bounds_.y,
+                    bounds_.Right(),
+                    bounds_.Bottom()),
+                brush.Get());
+        }
+    }
+
+    const std::uint32_t title_color = IsEnabled()
+        ? ForegroundOr(colors.text)
+        : colors.text_disabled;
+    if (title_run_ != nullptr) {
+        const Size title = title_run_->Measure();
+        title_run_->Draw(
+            target,
+            Point{
+                bounds_.x + kPaddingX,
+                bounds_.y + (bounds_.height - title.height) / 2.0f},
+            title_color);
+    }
+    if (detail_run_ != nullptr) {
+        const Size detail = detail_run_->Measure();
+        const float x = bounds_.Right() - kPaddingX - detail.width;
+        detail_run_->Draw(
+            target,
+            Point{x, bounds_.y + (bounds_.height - detail.height) / 2.0f},
+            colors.text_secondary);
+    }
+
+    if (IsFocused() && IsEnabled()) {
+        ComPtr<ID2D1SolidColorBrush> focus;
+        if (SUCCEEDED(target->CreateSolidColorBrush(
+                D2D1::ColorF(colors.accent), focus.GetAddressOf()))) {
+            target->DrawRectangle(
+                D2D1::RectF(
+                    bounds_.x + 1.0f,
+                    bounds_.y + 1.0f,
+                    bounds_.Right() - 1.0f,
+                    bounds_.Bottom() - 1.0f),
+                focus.Get(),
+                1.0f);
+        }
+    }
+}
+
+void ListViewItem::OnPointerEnter() noexcept {
+    hovered_ = true;
+    Invalidate();
+}
+
+void ListViewItem::OnPointerLeave() noexcept {
+    hovered_ = false;
+    pressed_ = false;
+    Invalidate();
+}
+
+void ListViewItem::OnPointerDown(Point point) noexcept {
+    if (Contains(point)) {
+        pressed_ = true;
+        Invalidate();
+    }
+}
+
+void ListViewItem::OnPointerUp(Point point) noexcept {
+    const bool activate = pressed_ && Contains(point);
+    pressed_ = false;
+    Invalidate();
+    if (activate && owner_ != nullptr) {
+        owner_->SetSelectedIndex(index_);
+    }
+}
+
+bool ListViewItem::IsFocusable() const noexcept {
+    return IsEnabled();
+}
+
+void ListViewItem::CollectFocusable(std::vector<Element*>&) noexcept {}
+
+bool ListViewItem::OnKeyDown(unsigned int key) noexcept {
+    return owner_ != nullptr && owner_->OnItemKeyDown(index_, key);
+}
+
+bool ListViewItem::OnKeyUp(unsigned int key) noexcept {
+    return owner_ != nullptr && owner_->OnItemKeyUp(index_, key);
+}
+
+AccessibleRole ListViewItem::AccessibilityRole() const noexcept {
+    return AccessibleRole::ListItem;
+}
+
+std::wstring ListViewItem::AccessibilityName() const {
+    return row_.title;
+}
+
+bool ListViewItem::HasAccessibilitySelectionItem() const noexcept {
+    return true;
+}
+
+bool ListViewItem::AccessibilityIsSelected() const noexcept {
+    return selected_;
+}
+
+void ListViewItem::SelectAccessibility() noexcept {
+    if (owner_ != nullptr) {
+        owner_->SetSelectedIndex(index_);
+    }
+}
+
+void ListViewItem::AddToAccessibilitySelection() noexcept {
+    SelectAccessibility();
+}
+
+void ListViewItem::RemoveFromAccessibilitySelection() noexcept {
+    if (owner_ != nullptr && selected_) {
+        owner_->ClearSelection();
+    }
+}
+
+Element* ListViewItem::AccessibilitySelectionContainer() noexcept {
+    return owner_;
+}
+
+Ref<ListView> ListView::Create() noexcept {
+    Ref<ListView> view(new ListView());
+    view->Initialize();
+    return view;
+}
+
+void ListView::Initialize() noexcept {
+    panel_ = VirtualizingPanel::Create();
+    panel_->SetItemHeight(row_height_);
+    panel_->SetExternalScroll(true);
+    panel_->Generator().Configure(
+        [] { return ListViewItem::Create(); },
+        [this](Element* element, std::size_t index) {
+            auto* item = static_cast<ListViewItem*>(element);
+            item->SetOwner(this, index);
+            item->SetRow(index < rows_.size() ? rows_[index] : ListViewRow{});
+            item->SetSelected(index == selected_);
+        });
+    panel_->SetOnSelectionChanged([this](std::size_t index) {
+        SetSelectedIndex(index);
+    });
+
+    scroll_ = ScrollViewer::Create();
+    scroll_->SetChild(panel_);
+    scroll_->SetParent(this);
+    SetAccessibilityName(L"List");
+}
+
+void ListView::SetRows(std::vector<ListViewRow> rows) noexcept {
+    rows_ = std::move(rows);
+    if (selected_ >= rows_.size()) {
+        selected_ = kNoItemIndex;
+    }
+    panel_->SetItemCount(rows_.size());
+    panel_->SetSelectedIndex(selected_);
+    UpdateRealizedSelection();
+    InvalidateLayout();
+}
+
+void ListView::SetRowCount(std::size_t count) noexcept {
+    if (rows_.size() == count) {
+        return;
+    }
+    rows_.resize(count);
+    if (selected_ >= count) {
+        selected_ = kNoItemIndex;
+    }
+    panel_->SetItemCount(count);
+    panel_->SetSelectedIndex(selected_);
+    UpdateRealizedSelection();
+    InvalidateLayout();
+}
+
+void ListView::SetRow(std::size_t index, ListViewRow row) noexcept {
+    if (index >= rows_.size()) {
+        return;
+    }
+    rows_[index] = std::move(row);
+    Element* container = panel_->ContainerFor(index);
+    if (container != nullptr) {
+        static_cast<ListViewItem*>(container)->SetRow(rows_[index]);
+    }
+}
+
+const ListViewRow& ListView::Row(std::size_t index) const noexcept {
+    static const ListViewRow empty;
+    return index < rows_.size() ? rows_[index] : empty;
+}
+
+void ListView::SetRowHeight(float height) noexcept {
+    const float next = height > 1.0f ? height : 1.0f;
+    if (row_height_ == next) {
+        return;
+    }
+    row_height_ = next;
+    panel_->SetItemHeight(next);
+    InvalidateLayout();
+}
+
+void ListView::SetSelectedIndex(std::size_t index) noexcept {
+    if (index >= rows_.size()) {
+        index = kNoItemIndex;
+    }
+    if (selected_ == index) {
+        return;
+    }
+    selected_ = index;
+    panel_->SetSelectedIndex(index);
+    UpdateRealizedSelection();
+    if (index != kNoItemIndex) {
+        ScrollRowIntoView(index);
+    }
+    NotifySelection();
+    Invalidate();
+}
+
+void ListView::ClearSelection() noexcept {
+    SetSelectedIndex(kNoItemIndex);
+}
+
+void ListView::ScrollRowIntoView(std::size_t index) noexcept {
+    if (index >= rows_.size() || !scroll_) {
+        return;
+    }
+    const float top = static_cast<float>(index) * row_height_;
+    const float bottom = top + row_height_;
+    const float viewport = scroll_->Bounds().height;
+    float offset = scroll_->VerticalOffset();
+    if (top < offset) {
+        offset = top;
+    } else if (bottom > offset + viewport) {
+        offset = bottom - viewport;
+    }
+    scroll_->SetVerticalOffset(offset);
+}
+
+Element* ListView::ContainerFor(std::size_t index) const noexcept {
+    return panel_ ? panel_->ContainerFor(index) : nullptr;
+}
+
+void ListView::MoveSelection(int delta) noexcept {
+    if (rows_.empty()) {
+        return;
+    }
+    const std::size_t current = selected_ != kNoItemIndex ? selected_ : 0;
+    const int next = std::clamp(
+        static_cast<int>(current) + delta, 0, static_cast<int>(rows_.size()) - 1);
+    SetSelectedIndex(static_cast<std::size_t>(next));
+}
+
+bool ListView::OnItemKeyDown(std::size_t index, unsigned int key) noexcept {
+    if (!IsEnabled()) {
+        return false;
+    }
+    switch (key) {
+        case VK_UP:
+            MoveSelection(-1);
+            return true;
+        case VK_DOWN:
+            MoveSelection(1);
+            return true;
+        case VK_HOME:
+            SetSelectedIndex(0);
+            return true;
+        case VK_END:
+            SetSelectedIndex(rows_.empty() ? kNoItemIndex : rows_.size() - 1);
+            return true;
+        case VK_RETURN:
+        case VK_SPACE:
+            SetSelectedIndex(index);
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool ListView::OnItemKeyUp(std::size_t, unsigned int) noexcept {
+    return false;
+}
+
+void ListView::UpdateRealizedSelection() noexcept {
+    const auto range = panel_->VisibleRange();
+    if (range.first == kNoItemIndex) {
+        return;
+    }
+    for (std::size_t index = range.first;
+         index <= range.second && index < rows_.size();
+         ++index) {
+        Element* container = panel_->ContainerFor(index);
+        if (container != nullptr) {
+            static_cast<ListViewItem*>(container)->SetSelected(index == selected_);
+        }
+    }
+}
+
+void ListView::NotifySelection() noexcept {
+    if (selection_changed_) {
+        selection_changed_(selected_);
+    }
+}
+
+Size ListView::MeasureOverride(Size available) noexcept {
+    float height = available.height;
+    if (height > kUnboundedHeight) {
+        height = row_height_ *
+                 static_cast<float>(std::min<std::size_t>(rows_.size(), 10));
+    }
+    scroll_->Measure(Size{available.width, height});
+    return Size{available.width, height};
+}
+
+Size ListView::ArrangeOverride(Size final_size) noexcept {
+    scroll_->Arrange(Rect{bounds_.x, bounds_.y, final_size.width, final_size.height});
+    return final_size;
+}
+
+void ListView::PaintContent(ID2D1RenderTarget* target) noexcept {
+    scroll_->Paint(target);
+}
+
+Element* ListView::HitTestOverride(Point point) noexcept {
+    return scroll_->HitTest(point);
+}
+
+void ListView::CollectChildren(std::vector<Element*>& elements) noexcept {
+    elements.push_back(scroll_.Get());
+}
+
+void ListView::CollectFocusable(std::vector<Element*>& elements) noexcept {
+    if (IsEnabled()) {
+        elements.push_back(this);
+    }
+}
+
+bool ListView::IsFocusable() const noexcept {
+    return IsEnabled();
+}
+
+bool ListView::OnKeyDown(unsigned int key) noexcept {
+    if (!IsEnabled()) {
+        return false;
+    }
+    switch (key) {
+        case VK_UP:
+            MoveSelection(-1);
+            return true;
+        case VK_DOWN:
+            MoveSelection(1);
+            return true;
+        case VK_HOME:
+            SetSelectedIndex(rows_.empty() ? kNoItemIndex : 0);
+            return true;
+        case VK_END:
+            SetSelectedIndex(rows_.empty() ? kNoItemIndex : rows_.size() - 1);
+            return true;
+        case VK_RETURN:
+        case VK_SPACE:
+            if (selected_ == kNoItemIndex && !rows_.empty()) {
+                SetSelectedIndex(0);
+            }
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool ListView::OnKeyUp(unsigned int) noexcept {
+    return false;
+}
+
+AccessibleRole ListView::AccessibilityRole() const noexcept {
+    return AccessibleRole::List;
+}
+
+std::wstring ListView::AccessibilityName() const {
+    return Element::AccessibilityName();
+}
+
+bool ListView::HasAccessibilitySelection() const noexcept {
+    return true;
+}
+
+bool ListView::AccessibilityCanSelectMultiple() const noexcept {
+    return false;
+}
+
+bool ListView::AccessibilityIsSelectionRequired() const noexcept {
+    return false;
+}
+
+void ListView::CollectAccessibilitySelection(std::vector<Element*>& elements) noexcept {
+    if (selected_ == kNoItemIndex) {
+        return;
+    }
+    Element* container = panel_->ContainerFor(selected_);
+    if (container != nullptr) {
+        elements.push_back(container);
+    }
+}
+
+}  // namespace nopeui
