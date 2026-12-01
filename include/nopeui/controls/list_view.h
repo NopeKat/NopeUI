@@ -27,6 +27,13 @@ struct ListViewColumn {
     float width = 0.0f;
 };
 
+// Single keeps exactly one row selected; Multiple lets a click with Ctrl flip a
+// row and a click with Shift take the range from the anchor.
+enum class ListSelectionMode {
+    Single,
+    Multiple,
+};
+
 // One data row: a primary title on the left and a secondary detail on the
 // right. When the view has columns, `cells` supplies one string per column and
 // the title and detail are used only as the fallback for the first two cells.
@@ -201,6 +208,25 @@ public:
     std::size_t SelectedKey() const noexcept;
     void SetSelectedKey(std::size_t key) noexcept;
     void ClearSelection() noexcept;
+
+    void SetSelectionMode(ListSelectionMode mode) noexcept;
+    ListSelectionMode SelectionMode() const noexcept {
+        return selection_mode_;
+    }
+    bool IsSelected(std::size_t index) const noexcept;
+    // Every selected row, ascending. In single mode it holds at most one entry
+    // and agrees with SelectedIndex.
+    const std::vector<std::size_t>& SelectedIndices() const noexcept {
+        return selection_;
+    }
+    // Applies one click: a plain click replaces the selection, a toggle flips a
+    // single row, and an extend takes the range from the anchor. Single mode
+    // treats all three as a plain click.
+    void SelectItem(std::size_t index, bool toggle, bool extend) noexcept;
+    void ToggleSelectedIndex(std::size_t index) noexcept;
+    void ExtendSelectionTo(std::size_t index) noexcept;
+    void AddToSelection(std::size_t index) noexcept;
+    void RemoveFromSelection(std::size_t index) noexcept;
     void SetOnSelectionChanged(std::function<void(std::size_t)> handler) {
         selection_changed_ = std::move(handler);
     }
@@ -240,6 +266,7 @@ private:
     void EnsureHeader() noexcept;
     void ArrangeHeader() noexcept;
     void MoveSelection(int delta) noexcept;
+    void ApplySelection(std::vector<std::size_t> indices, std::size_t focus) noexcept;
     void UpdateRealizedSelection() noexcept;
     void SyncRealizedColumns() noexcept;
     void UpdateColumnLayout(float content_width) noexcept;
@@ -254,11 +281,14 @@ private:
     std::vector<float> column_offsets_;
     std::function<void(std::size_t)> selection_changed_;
     std::function<void(std::size_t, bool)> sort_requested_;
+    std::vector<std::size_t> selection_;
     std::size_t selected_ = kNoItemIndex;
+    std::size_t anchor_ = kNoItemIndex;
     std::size_t sort_column_ = kNoItemIndex;
     float row_height_ = 36.0f;
     float header_height_ = 32.0f;
     bool sort_ascending_ = true;
+    ListSelectionMode selection_mode_ = ListSelectionMode::Single;
 };
 
 }  // namespace nopeui

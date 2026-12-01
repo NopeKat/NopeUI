@@ -242,7 +242,11 @@ void ListViewItem::OnPointerUp(Point point) noexcept {
     pressed_ = false;
     Invalidate();
     if (activate && owner_ != nullptr) {
-        owner_->SetSelectedIndex(index_);
+        // The pointer events do not carry modifiers, so read them here: Ctrl
+        // flips one row and Shift takes the range from the anchor.
+        const bool toggle = (::GetKeyState(VK_CONTROL) & 0x8000) != 0;
+        const bool extend = (::GetKeyState(VK_SHIFT) & 0x8000) != 0;
+        owner_->SelectItem(index_, toggle, extend);
     }
 }
 
@@ -283,12 +287,14 @@ void ListViewItem::SelectAccessibility() noexcept {
 }
 
 void ListViewItem::AddToAccessibilitySelection() noexcept {
-    SelectAccessibility();
+    if (owner_ != nullptr) {
+        owner_->AddToSelection(index_);
+    }
 }
 
 void ListViewItem::RemoveFromAccessibilitySelection() noexcept {
-    if (owner_ != nullptr && selected_) {
-        owner_->ClearSelection();
+    if (owner_ != nullptr) {
+        owner_->RemoveFromSelection(index_);
     }
 }
 
@@ -313,9 +319,14 @@ void ListView::Initialize() noexcept {
             item->SetOwner(this, index);
             item->SetRow(index < rows_.size() ? rows_[index] : ListViewRow{});
             item->SetColumnLayout(column_widths_, column_offsets_);
-            item->SetSelected(index == selected_);
+            item->SetSelected(IsSelected(index));
         });
     panel_->SetOnSelectionChanged([this](std::size_t index) {
+        // The panel is told the focus row from ApplySelection, so an echo of
+        // the value already in force must not collapse a multiple selection.
+        if (index == selected_) {
+            return;
+        }
         SetSelectedIndex(index);
     });
 
@@ -330,25 +341,36 @@ void ListView::SetRows(std::vector<ListViewRow> rows) noexcept {
 }
 
 void ListView::SetItems(std::vector<ListViewRow> items) noexcept {
-    const std::size_t previous_key = SelectedKey();
-    const std::size_t previous_index = selected_;
+    // Keys carry the selection across a reorder, so a caller that sorts or
+    // filters its own data keeps every selected row that is still present.
+    std::vector<std::size_t> previous_keys;
+    previous_keys.reserve(selection_.size());
+    for (std::size_t index : selection_) {
+        if (index < rows_.size()) {
+            previous_keys.push_back(rows_[index].key);
+        }
+    }
+    const std::size_t previous_anchor_key =
+        selected_ < rows_.size() ? rows_[selected_].key : kNoItemIndex;
+    const std::size_t previous_anchor = selected_;
+
     rows_ = std::move(items);
-    std::size_t next = kNoItemIndex;
-    if (previous_key != kNoItemIndex) {
-        next = IndexOfKey(previous_key);
-    } else if (previous_index < rows_.size()) {
-        next = previous_index;
+    std::vector<std::size_t> next;
+    std::size_t next_focus = kNoItemIndex;
+    if (previous_anchor_key != kNoItemIndex) {
+        for (std::size_t key : previous_keys) {
+            const std::size_t index = IndexOfKey(key);
+            if (index != kNoItemIndex) {
+                next.push_back(index);
+            }
+        }
+        next_focus = IndexOfKey(previous_anchor_key);
+    } else if (previous_anchor < rows_.size()) {
+        next.push_back(previous_anchor);
+        next_focus = previous_anchor;
     }
-    selected_ = next;
     panel_->SetItemCount(rows_.size());
-    panel_->SetSelectedIndex(selected_);
-    UpdateRealizedSelection();
-    if (next != previous_index && next != kNoItemIndex) {
-        // The row moved because the data was sorted or filtered, so the caller
-        // hears the new index and the row is brought into view again.
-        ScrollRowIntoView(next);
-        NotifySelection();
-    }
+    ApplySelection(std::move(next), next_focus);
     InvalidateLayout();
 }
 
@@ -380,13 +402,153 @@ void ListView::SetRowCount(std::size_t count) noexcept {
         return;
     }
     rows_.resize(count);
-    if (selected_ >= count) {
-        selected_ = kNoItemIndex;
-    }
     panel_->SetItemCount(count);
+    // Rows that no longer exist drop out of the selection.
+    ApplySelection(selection_, selected_);
+    InvalidateLayout();
+}
+
+bool ListView::IsSelected(std::size_t index) const noexcept {
+    return std::binary_search(selection_.begin(), selection_.end(), index);
+}
+
+void ListView::ApplySelection(
+    std::vector<std::size_t> indices,
+    std::size_t focus) noexcept {
+    indices.erase(
+        std::remove_if(
+            indices.begin(),
+            indices.end(),
+            [this](std::size_t index) { return index >= rows_.size(); }),
+        indices.end());
+    std::sort(indices.begin(), indices.end());
+    indices.erase(std::unique(indices.begin(), indices.end()), indices.end());
+    const bool changed = indices != selection_;
+    selection_ = std::move(indices);
+
+    if (selection_.empty()) {
+        selected_ = kNoItemIndex;
+        anchor_ = kNoItemIndex;
+    } else {
+        if (focus != kNoItemIndex && IsSelected(focus)) {
+            selected_ = focus;
+        } else {
+            selected_ = selection_.back();
+        }
+        if (anchor_ == kNoItemIndex || !IsSelected(anchor_)) {
+            anchor_ = selected_;
+        }
+    }
     panel_->SetSelectedIndex(selected_);
     UpdateRealizedSelection();
-    InvalidateLayout();
+    if (changed) {
+        if (selected_ != kNoItemIndex) {
+            ScrollRowIntoView(selected_);
+        }
+        NotifySelection();
+    }
+    Invalidate();
+}
+
+void ListView::SetSelectionMode(ListSelectionMode mode) noexcept {
+    if (selection_mode_ == mode) {
+        return;
+    }
+    selection_mode_ = mode;
+    if (mode == ListSelectionMode::Single && selection_.size() > 1) {
+        ApplySelection({selected_}, selected_);
+    }
+}
+
+void ListView::SelectItem(
+    std::size_t index,
+    bool toggle,
+    bool extend) noexcept {
+    if (index >= rows_.size()) {
+        return;
+    }
+    if (selection_mode_ == ListSelectionMode::Single) {
+        SetSelectedIndex(index);
+        return;
+    }
+    if (toggle) {
+        ToggleSelectedIndex(index);
+        return;
+    }
+    if (extend) {
+        ExtendSelectionTo(index);
+        return;
+    }
+    SetSelectedIndex(index);
+}
+
+void ListView::ToggleSelectedIndex(std::size_t index) noexcept {
+    if (index >= rows_.size()) {
+        return;
+    }
+    if (selection_mode_ == ListSelectionMode::Single) {
+        SetSelectedIndex(index);
+        return;
+    }
+    std::vector<std::size_t> next = selection_;
+    const auto found = std::find(next.begin(), next.end(), index);
+    if (found != next.end()) {
+        next.erase(found);
+    } else {
+        next.push_back(index);
+    }
+    anchor_ = index;
+    ApplySelection(std::move(next), index);
+}
+
+void ListView::ExtendSelectionTo(std::size_t index) noexcept {
+    if (index >= rows_.size()) {
+        return;
+    }
+    if (selection_mode_ == ListSelectionMode::Single) {
+        SetSelectedIndex(index);
+        return;
+    }
+    const std::size_t from = anchor_ != kNoItemIndex ? anchor_ : index;
+    const std::size_t first = (std::min)(from, index);
+    const std::size_t last = (std::max)(from, index);
+    std::vector<std::size_t> next;
+    next.reserve(last - first + 1);
+    for (std::size_t row = first; row <= last; ++row) {
+        next.push_back(row);
+    }
+    // The anchor stays where the range started, so a second Shift click grows
+    // from the same row instead of from the previous end.
+    ApplySelection(std::move(next), index);
+}
+
+void ListView::AddToSelection(std::size_t index) noexcept {
+    if (index >= rows_.size() || selection_mode_ == ListSelectionMode::Single) {
+        SetSelectedIndex(index);
+        return;
+    }
+    std::vector<std::size_t> next = selection_;
+    next.push_back(index);
+    ApplySelection(std::move(next), index);
+}
+
+void ListView::RemoveFromSelection(std::size_t index) noexcept {
+    if (index >= rows_.size()) {
+        return;
+    }
+    if (selection_mode_ == ListSelectionMode::Single) {
+        if (selected_ == index) {
+            ClearSelection();
+        }
+        return;
+    }
+    std::vector<std::size_t> next = selection_;
+    const auto found = std::find(next.begin(), next.end(), index);
+    if (found == next.end()) {
+        return;
+    }
+    next.erase(found);
+    ApplySelection(std::move(next), kNoItemIndex);
 }
 
 void ListView::SetRow(std::size_t index, ListViewRow row) noexcept {
@@ -426,10 +588,14 @@ void ListView::EnsureHeader() noexcept {
             return;
         }
         const bool ascending = index == sort_column_ ? !sort_ascending_ : true;
-        SetSort(index, ascending);
         if (sort_requested_) {
+            // A handler takes over the ordering, which is the way to use a
+            // custom comparison or an external data source.
+            SetSort(index, ascending);
             sort_requested_(index, ascending);
+            return;
         }
+        SortBy(index, ascending);
     });
     header_->SetOnColumnResized([this](std::size_t index, float width) {
         if (index >= columns_.size()) {
@@ -597,21 +763,17 @@ void ListView::SetSelectedIndex(std::size_t index) noexcept {
     if (index >= rows_.size()) {
         index = kNoItemIndex;
     }
-    if (selected_ == index) {
-        return;
-    }
-    selected_ = index;
-    panel_->SetSelectedIndex(index);
-    UpdateRealizedSelection();
-    if (index != kNoItemIndex) {
-        ScrollRowIntoView(index);
-    }
-    NotifySelection();
-    Invalidate();
+    anchor_ = index;
+    ApplySelection(
+        index == kNoItemIndex
+            ? std::vector<std::size_t>{}
+            : std::vector<std::size_t>{index},
+        index);
 }
 
 void ListView::ClearSelection() noexcept {
-    SetSelectedIndex(kNoItemIndex);
+    anchor_ = kNoItemIndex;
+    ApplySelection({}, kNoItemIndex);
 }
 
 void ListView::ScrollRowIntoView(std::size_t index) noexcept {
@@ -662,8 +824,16 @@ bool ListView::OnItemKeyDown(std::size_t index, unsigned int key) noexcept {
             SetSelectedIndex(rows_.empty() ? kNoItemIndex : rows_.size() - 1);
             return true;
         case VK_RETURN:
-        case VK_SPACE:
             SetSelectedIndex(index);
+            return true;
+        case VK_SPACE:
+            // In multiple mode Space flips one row, the keyboard equivalent of
+            // a Ctrl click; otherwise it selects the row.
+            if (selection_mode_ == ListSelectionMode::Multiple) {
+                ToggleSelectedIndex(index);
+            } else {
+                SetSelectedIndex(index);
+            }
             return true;
         default:
             return false;
@@ -684,7 +854,7 @@ void ListView::UpdateRealizedSelection() noexcept {
          ++index) {
         Element* container = panel_->ContainerFor(index);
         if (container != nullptr) {
-            static_cast<ListViewItem*>(container)->SetSelected(index == selected_);
+            static_cast<ListViewItem*>(container)->SetSelected(IsSelected(index));
         }
     }
 }
@@ -805,7 +975,7 @@ bool ListView::HasAccessibilitySelection() const noexcept {
 }
 
 bool ListView::AccessibilityCanSelectMultiple() const noexcept {
-    return false;
+    return selection_mode_ == ListSelectionMode::Multiple;
 }
 
 bool ListView::AccessibilityIsSelectionRequired() const noexcept {
@@ -813,12 +983,11 @@ bool ListView::AccessibilityIsSelectionRequired() const noexcept {
 }
 
 void ListView::CollectAccessibilitySelection(std::vector<Element*>& elements) noexcept {
-    if (selected_ == kNoItemIndex) {
-        return;
-    }
-    Element* container = panel_->ContainerFor(selected_);
-    if (container != nullptr) {
-        elements.push_back(container);
+    for (std::size_t index : selection_) {
+        Element* container = panel_->ContainerFor(index);
+        if (container != nullptr) {
+            elements.push_back(container);
+        }
     }
 }
 

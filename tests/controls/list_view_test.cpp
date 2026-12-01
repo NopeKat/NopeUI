@@ -332,5 +332,116 @@ int main() {
     NOPEUI_CHECK(view->RowCount() == 4);
     NOPEUI_CHECK(view->SelectedIndex() == nopeui::kNoItemIndex);
 
+    // A header click sorts by itself; installing a handler takes over instead.
+    view->SetOnSortRequested(nullptr);
+    view->SetSort(nopeui::kNoItemIndex, true);
+    std::vector<nopeui::ListViewRow> unsorted;
+    unsorted.push_back(nopeui::ListViewRow{L"bravo", L"", {}, 1});
+    unsorted.push_back(nopeui::ListViewRow{L"Alpha", L"", {}, 2});
+    unsorted.push_back(nopeui::ListViewRow{L"charlie", L"", {}, 3});
+    view->SetItems(unsorted);
+    view->Measure(nopeui::Size{520.0f, 320.0f});
+    view->Arrange(nopeui::Rect{0.0f, 0.0f, 520.0f, 320.0f});
+    view->SetSelectedKey(3);
+
+    header_element->OnPointerDown(nopeui::Point{20.0f, 8.0f});
+    header_element->OnPointerUp(nopeui::Point{20.0f, 8.0f});
+    NOPEUI_CHECK(view->Row(0).title == L"Alpha");
+    NOPEUI_CHECK(view->SortColumn() == 0);
+    NOPEUI_CHECK(view->SortAscending());
+    NOPEUI_CHECK(view->SelectedKey() == 3);
+    NOPEUI_CHECK(view->SelectedIndex() == 2);
+
+    header_element->OnPointerDown(nopeui::Point{20.0f, 8.0f});
+    header_element->OnPointerUp(nopeui::Point{20.0f, 8.0f});
+    NOPEUI_CHECK(view->Row(0).title == L"charlie");
+    NOPEUI_CHECK(!view->SortAscending());
+
+    std::size_t requested_column = nopeui::kNoItemIndex;
+    bool requested_ascending = false;
+    view->SetOnSortRequested([&](std::size_t index, bool ascending) {
+        requested_column = index;
+        requested_ascending = ascending;
+    });
+    const std::wstring order_before = view->Row(0).title;
+    header_element->OnPointerDown(nopeui::Point{20.0f, 8.0f});
+    header_element->OnPointerUp(nopeui::Point{20.0f, 8.0f});
+    NOPEUI_CHECK(requested_column == 0);
+    NOPEUI_CHECK(requested_ascending);
+    NOPEUI_CHECK(view->Row(0).title == order_before);
+    view->SetOnSortRequested(nullptr);
+
+    // Multiple selection: a plain click replaces, a toggle flips one row and an
+    // extend takes the range from the anchor.
+    std::vector<nopeui::ListViewRow> multi;
+    for (std::size_t index = 0; index < 6; ++index) {
+        nopeui::ListViewRow entry;
+        entry.title = L"Multi " + std::to_wstring(index);
+        entry.key = 100 + index;
+        multi.push_back(std::move(entry));
+    }
+    view->SetItems(multi);
+    view->SetColumns(std::vector<nopeui::ListViewColumn>{
+        nopeui::ListViewColumn{L"Name", 0.0f}});
+    view->Measure(nopeui::Size{520.0f, 320.0f});
+    view->Arrange(nopeui::Rect{0.0f, 0.0f, 520.0f, 320.0f});
+    view->SetSelectionMode(nopeui::ListSelectionMode::Multiple);
+    NOPEUI_CHECK(view_element->AccessibilityCanSelectMultiple());
+
+    view->SelectItem(1, false, false);
+    NOPEUI_CHECK(view->SelectedIndices().size() == 1);
+    NOPEUI_CHECK(view->SelectedIndex() == 1);
+
+    view->SelectItem(3, true, false);
+    NOPEUI_CHECK(view->SelectedIndices().size() == 2);
+    NOPEUI_CHECK(view->IsSelected(1));
+    NOPEUI_CHECK(view->IsSelected(3));
+
+    view->SelectItem(1, true, false);
+    NOPEUI_CHECK(view->SelectedIndices().size() == 1);
+    NOPEUI_CHECK(!view->IsSelected(1));
+
+    // Extending starts from the anchor, so a second Shift click shrinks back to
+    // the same row instead of growing from the previous end.
+    view->SelectItem(1, false, false);
+    view->SelectItem(4, false, true);
+    NOPEUI_CHECK(view->SelectedIndices().size() == 4);
+    NOPEUI_CHECK(view->SelectedIndex() == 4);
+    view->SelectItem(2, false, true);
+    NOPEUI_CHECK(view->SelectedIndices().size() == 2);
+    NOPEUI_CHECK(view->IsSelected(1));
+    NOPEUI_CHECK(view->IsSelected(2));
+
+    // The realized rows and the accessibility contract follow the set.
+    auto* multi_row = static_cast<nopeui::ListViewItem*>(view->ContainerFor(2));
+    NOPEUI_CHECK(multi_row != nullptr);
+    NOPEUI_CHECK(multi_row->IsSelected());
+    std::vector<nopeui::Element*> multi_selected;
+    view_element->CollectAccessibilitySelection(multi_selected);
+    NOPEUI_CHECK(multi_selected.size() == 2);
+    nopeui::Element* multi_row_element = multi_row;
+    multi_row_element->RemoveFromAccessibilitySelection();
+    NOPEUI_CHECK(view->SelectedIndices().size() == 1);
+    multi_row_element->AddToAccessibilitySelection();
+    NOPEUI_CHECK(view->SelectedIndices().size() == 2);
+
+    // Space flips one row in multiple mode.
+    NOPEUI_CHECK(view->OnItemKeyDown(5, VK_SPACE));
+    NOPEUI_CHECK(view->IsSelected(5));
+    NOPEUI_CHECK(view->SelectedIndices().size() == 3);
+
+    // A data refresh keeps every selected row by key.
+    std::reverse(multi.begin(), multi.end());
+    view->SetItems(multi);
+    NOPEUI_CHECK(view->SelectedIndices().size() == 3);
+    NOPEUI_CHECK(view->IsSelected(view->IndexOfKey(101)));
+    NOPEUI_CHECK(view->IsSelected(view->IndexOfKey(105)));
+
+    // Switching back to single collapses the set to the primary row.
+    view->SetSelectionMode(nopeui::ListSelectionMode::Single);
+    NOPEUI_CHECK(!view_element->AccessibilityCanSelectMultiple());
+    NOPEUI_CHECK(view->SelectedIndices().size() == 1);
+    NOPEUI_CHECK(view->SelectedIndices()[0] == view->SelectedIndex());
+
     return 0;
 }
