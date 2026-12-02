@@ -165,14 +165,15 @@ Styles and templates are already applied at load time, so `LoadResult` no longer
 
 ## Directories
 
-The tree currently has `include/`, `src/`, `tests/`, and `tools/`; the rest are planned:
+The tree currently has `include/`, `src/`, `tests/`, `tools/`, `samples/`, `designer/`, and `docs/`:
 
 - `include/`: public headers
 - `src/`: framework sources
 - `tests/`: unit tests, golden images, UIA, and fuzzing
 - `tools/`: test tooling: golden image rendering, image comparison, XAML fuzzing, and the `smoke_window` and `smoke_xaml` apps
 - `tools/scripts/`: local build, test, and packaging scripts
-- `designer/`: NopeUI Designer
+- `designer/`: the NopeUI Designer shell; the document model is not wired yet
+- `docs/`: the NopeUI Docs delivery: getting started and the compatibility matrix
 - `samples/`: the Gallery, the one app delivered with the SDK
 
 ## License

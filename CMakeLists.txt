@@ -180,3 +180,4 @@ endif()
 
 add_subdirectory(samples)
 add_subdirectory(tools)
+add_subdirectory(designer)
