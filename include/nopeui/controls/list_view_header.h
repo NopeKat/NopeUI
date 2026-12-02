@@ -103,6 +103,11 @@ public:
     void SetOnColumnResized(std::function<void(std::size_t, float)> handler) {
         resized_ = std::move(handler);
     }
+    // A second press on the same separator within the double-click time asks
+    // the list to fit that column to its content.
+    void SetOnColumnAutoFit(std::function<void(std::size_t)> handler) {
+        auto_fit_ = std::move(handler);
+    }
 
     // Column separator under a header-local x, or kNoItemIndex.
     std::size_t SeparatorAt(float x) const noexcept;
@@ -140,12 +145,16 @@ private:
     std::vector<float> offsets_;
     std::function<void(std::size_t)> clicked_;
     std::function<void(std::size_t, float)> resized_;
+    std::function<void(std::size_t)> auto_fit_;
     std::size_t sort_column_ = kNoItemIndex;
     std::size_t pressed_column_ = kNoItemIndex;
     std::size_t resize_column_ = kNoItemIndex;
     std::size_t hot_separator_ = kNoItemIndex;
     float resize_start_x_ = 0.0f;
     float resize_start_width_ = 0.0f;
+    std::size_t auto_fit_column_ = kNoItemIndex;
+    unsigned long auto_fit_time_ = 0;
+    float auto_fit_x_ = 0.0f;
     bool sorted_ascending_ = true;
     bool resizable_ = true;
 };

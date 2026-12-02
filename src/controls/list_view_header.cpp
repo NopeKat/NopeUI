@@ -26,6 +26,8 @@ namespace {
 constexpr float kSeparatorGrab = 4.0f;
 // A drag cannot make a column narrower than this.
 constexpr float kMinResizeWidth = 40.0f;
+// Two presses on a separator within this distance count as a double click.
+constexpr float kDoubleClickSlop = 4.0f;
 constexpr float kSortMarkHeight = 2.0f;
 }  // namespace
 
@@ -255,13 +257,32 @@ void ListViewHeader::OnPointerDown(Point point) noexcept {
     }
     const std::size_t separator = SeparatorAt(point.x - bounds_.x);
     if (separator != kNoItemIndex) {
-        resize_column_ = separator - 1;
+        const std::size_t column = separator - 1;
+        const unsigned long now = ::GetTickCount();
+        if (column == auto_fit_column_ &&
+            now - auto_fit_time_ <= ::GetDoubleClickTime() &&
+            std::fabs(point.x - auto_fit_x_) <= kDoubleClickSlop) {
+            // The second press of a double click fits the column instead of
+            // starting another resize drag.
+            auto_fit_column_ = kNoItemIndex;
+            hot_separator_ = separator;
+            if (auto_fit_) {
+                auto_fit_(column);
+            }
+            return;
+        }
+        auto_fit_column_ = column;
+        auto_fit_time_ = now;
+        auto_fit_x_ = point.x;
+        resize_column_ = column;
         resize_start_x_ = point.x;
         resize_start_width_ = resize_column_ < widths_.size()
             ? widths_[resize_column_]
             : 0.0f;
         return;
     }
+    // Any press away from a separator breaks the pair.
+    auto_fit_column_ = kNoItemIndex;
     pressed_column_ = ColumnAt(point.x - bounds_.x);
 }
 
@@ -269,6 +290,10 @@ void ListViewHeader::OnPointerMove(Point point) noexcept {
     if (resize_column_ != kNoItemIndex) {
         if (resize_column_ >= widths_.size() || !resized_) {
             return;
+        }
+        // A real drag is not the first half of a double click.
+        if (std::fabs(point.x - resize_start_x_) > kDoubleClickSlop) {
+            auto_fit_column_ = kNoItemIndex;
         }
         const float width = (std::max)(
             kMinResizeWidth,

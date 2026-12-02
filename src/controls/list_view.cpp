@@ -26,6 +26,9 @@ using Microsoft::WRL::ComPtr;
 namespace {
 constexpr float kPaddingX = kListViewColumnPadding;
 constexpr float kUnboundedHeight = 100000.0f;
+// Auto-fit stops after this many rows, so a very long list sizes to its early
+// content instead of blocking the UI thread on a full text measurement pass.
+constexpr std::size_t kAutoFitRowLimit = 2000;
 
 // Case-insensitive comparison used by SortBy: cell text is user data, so
 // "Alpha" sorts before "bravo" instead of after it.
@@ -651,6 +654,9 @@ void ListView::EnsureHeader() noexcept {
         SyncRealizedColumns();
         Invalidate();
     });
+    header_->SetOnColumnAutoFit([this](std::size_t index) {
+        AutoFitColumn(index);
+    });
 }
 
 void ListView::ArrangeHeader() noexcept {
@@ -760,6 +766,39 @@ void ListView::SetHeaderHeight(float height) noexcept {
     }
     header_height_ = next;
     InvalidateLayout();
+}
+
+void ListView::AutoFitColumn(std::size_t column) noexcept {
+    if (column >= columns_.size()) {
+        return;
+    }
+    graphics::TextStyle style;
+    style.size = column == 0 ? 14.0f : 13.0f;
+    float widest = 0.0f;
+    const auto consider = [&widest, &style](std::wstring_view text) {
+        if (text.empty()) {
+            return;
+        }
+        auto run = graphics::TextRun::Create(text, style);
+        if (run.ok()) {
+            widest = (std::max)(widest, run.value()->Measure().width);
+        }
+    };
+    consider(columns_[column].header);
+    const std::size_t limit = (std::min)(rows_.size(), kAutoFitRowLimit);
+    for (std::size_t index = 0; index < limit; ++index) {
+        consider(rows_[index].CellText(column));
+    }
+    if (widest <= 0.0f) {
+        return;
+    }
+    // The padding matches the cells, and the extra pixel keeps the separator
+    // off the widest glyph.
+    columns_[column].width = (std::max)(40.0f, widest + 2.0f * kPaddingX + 2.0f);
+    UpdateColumnLayout(bounds_.width);
+    ArrangeHeader();
+    SyncRealizedColumns();
+    Invalidate();
 }
 
 std::vector<float> ListView::ResolveColumnWidths(float content_width) const noexcept {

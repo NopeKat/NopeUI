@@ -274,6 +274,29 @@ int main() {
     NOPEUI_CHECK(shifted_item != nullptr);
     NOPEUI_CHECK(shifted_item->Bounds().x == -60.0f);
 
+    // Fitting a column to its content, first through the API and then through
+    // a double click on the separator.
+    scroller->SetHorizontalOffset(0.0f);
+    view->Arrange(nopeui::Rect{0.0f, 0.0f, 320.0f, 320.0f});
+    NOPEUI_CHECK(view->Columns()[0].width == 200.0f);
+    view->AutoFitColumn(0);
+    const float fitted = view->Columns()[0].width;
+    NOPEUI_CHECK(fitted < 200.0f);
+    NOPEUI_CHECK(fitted >= 40.0f);
+
+    const float edge = view->ColumnOffsets()[1];
+    header_element->OnPointerDown(nopeui::Point{edge, 10.0f});
+    header_element->OnPointerMove(nopeui::Point{edge + 60.0f, 10.0f});
+    header_element->OnPointerUp(nopeui::Point{edge + 60.0f, 10.0f});
+    NOPEUI_CHECK(view->Columns()[0].width > fitted);
+
+    const float wide_edge = view->ColumnOffsets()[1];
+    header_element->OnPointerDown(nopeui::Point{wide_edge, 10.0f});
+    header_element->OnPointerUp(nopeui::Point{wide_edge, 10.0f});
+    header_element->OnPointerDown(nopeui::Point{wide_edge, 10.0f});
+    header_element->OnPointerUp(nopeui::Point{wide_edge, 10.0f});
+    NOPEUI_CHECK(view->Columns()[0].width == fitted);
+
     // Dropping the columns returns the row to the title and detail pair.
     view->SetColumns({});
     NOPEUI_CHECK(view->HeaderHeight() == 0.0f);

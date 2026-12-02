@@ -178,6 +178,9 @@ public:
         return columns_.empty() ? 0.0f : header_height_;
     }
     void SetHeaderHeight(float height) noexcept;
+    // Fits a column to its header and the early rows, the same as a double
+    // click on the separator to the left of it.
+    void AutoFitColumn(std::size_t column) noexcept;
     ListViewHeader* Header() const noexcept {
         return header_ ? header_.Get() : nullptr;
     }
