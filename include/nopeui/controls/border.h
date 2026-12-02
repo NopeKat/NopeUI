@@ -41,9 +41,12 @@ protected:
     bool GetControlProperty(std::wstring_view name, PropertyValue* value) const noexcept override;
     bool SetControlProperty(std::wstring_view name, const PropertyValue& value) noexcept override;
 
-private:
+protected:
+    // Subclasses build on the plain background and child slot; Create stays the
+    // way to make an unmodified border.
     Border() noexcept = default;
 
+private:
     Ref<Element> child_;
     Thickness padding_;
     Property<std::uint32_t> background_{0};
