@@ -439,6 +439,23 @@ void Window::Show() noexcept {
         }
         ShowWindow(hwnd_, MaximizeOnOpenEnabled() ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL);
         UpdateWindow(hwnd_);
+        // The maximized state can also arrive from the shell without the
+        // registry hint, so line the frame up with the client the window really
+        // got instead of trusting the read alone.
+        if (IsZoomed(hwnd_) != FALSE) {
+            RECT client{};
+            if (GetClientRect(hwnd_, &client) != FALSE) {
+                const int width = static_cast<int>(client.right - client.left);
+                const int height = static_cast<int>(client.bottom - client.top);
+                if (width > 0 && height > 0 &&
+                    (width != client_pixel_width_ || height != client_pixel_height_)) {
+                    pending_width_ = width;
+                    pending_height_ = height;
+                    resize_pending_ = true;
+                }
+            }
+            SyncCaptionGlyphs();
+        }
         if (graphics_ != nullptr) {
             graphics_->UpdateCommitInterval();
             graphics_->RefreshComposition();
