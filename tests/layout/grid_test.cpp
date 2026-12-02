@@ -154,5 +154,71 @@ int main() {
         NOPEUI_CHECK(Near(label->Bounds().height, 84.0f));
     }
 
+    // A star track with a floor keeps the floor and the other star takes the
+    // rest, which is the minmax(200, 1fr) case.
+    {
+        auto grid = nopeui::Grid::Create();
+        grid->SetColumns({nopeui::MinMaxLength(nopeui::StarLength(1.0f), 200.0f, 0.0f),
+                          nopeui::StarLength(1.0f)});
+        grid->SetRows({nopeui::StarLength(1.0f)});
+        auto left = nopeui::Label::Create(L"Left");
+        auto right = nopeui::Label::Create(L"Right");
+        Place(*right, 0, 1);
+        grid->Add(left);
+        grid->Add(right);
+
+        grid->Measure(nopeui::Size{300.0f, 100.0f});
+        grid->Arrange(nopeui::Rect{0.0f, 0.0f, 300.0f, 100.0f});
+        NOPEUI_CHECK(Near(left->Bounds().width, 200.0f));
+        NOPEUI_CHECK(Near(right->Bounds().x, 200.0f));
+        NOPEUI_CHECK(Near(right->Bounds().width, 100.0f));
+    }
+
+    // A star ceiling stops a track from taking more than its cap; the leftover
+    // goes to the star that is still free.
+    {
+        auto grid = nopeui::Grid::Create();
+        grid->SetColumns({nopeui::MinMaxLength(nopeui::StarLength(1.0f), 0.0f, 100.0f),
+                          nopeui::StarLength(1.0f)});
+        grid->SetRows({nopeui::StarLength(1.0f)});
+        auto left = nopeui::Label::Create(L"Left");
+        auto right = nopeui::Label::Create(L"Right");
+        Place(*right, 0, 1);
+        grid->Add(left);
+        grid->Add(right);
+
+        grid->Measure(nopeui::Size{400.0f, 100.0f});
+        grid->Arrange(nopeui::Rect{0.0f, 0.0f, 400.0f, 100.0f});
+        NOPEUI_CHECK(Near(left->Bounds().width, 100.0f));
+        NOPEUI_CHECK(Near(right->Bounds().width, 300.0f));
+    }
+
+    // A fit-content column sizes to its label but never past the limit.
+    {
+        auto grid = nopeui::Grid::Create();
+        grid->SetColumns({nopeui::FitContentLength(120.0f)});
+        grid->SetRows({nopeui::StarLength(1.0f)});
+        auto label = nopeui::Label::Create(
+            L"A label that is clearly wider than the fit-content limit");
+        grid->Add(label);
+
+        grid->Measure(nopeui::Size{600.0f, 100.0f});
+        grid->Arrange(nopeui::Rect{0.0f, 0.0f, grid->DesiredSize().width, 100.0f});
+        NOPEUI_CHECK(Near(label->Bounds().width, 120.0f));
+    }
+
+    // A pixel track honours its own floor and ceiling too.
+    {
+        auto grid = nopeui::Grid::Create();
+        grid->SetColumns({nopeui::MinMaxLength(nopeui::PixelLength(40.0f), 80.0f, 0.0f)});
+        grid->SetRows({nopeui::StarLength(1.0f)});
+        auto label = nopeui::Label::Create(L"Floor");
+        grid->Add(label);
+
+        grid->Measure(nopeui::Size{300.0f, 100.0f});
+        grid->Arrange(nopeui::Rect{0.0f, 0.0f, 300.0f, 100.0f});
+        NOPEUI_CHECK(Near(label->Bounds().width, 80.0f));
+    }
+
     return 0;
 }

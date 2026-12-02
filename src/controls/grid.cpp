@@ -11,6 +11,7 @@
 #include <d2d1.h>
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 
 #include "nopeui/base/geometry.h"
@@ -54,7 +55,22 @@ bool ContentSized(GridLength track, bool unbounded) noexcept {
            (unbounded && track.unit == GridUnitType::Star);
 }
 
+// Applies the optional per-track clamp. A zero bound leaves that side alone.
+float ClampTrack(float size, GridLength track) noexcept {
+    size = std::max(0.0f, size);
+    if (track.min_size > 0.0f) {
+        size = std::max(size, track.min_size);
+    }
+    if (track.max_size > 0.0f) {
+        size = std::min(size, track.max_size);
+    }
+    return size;
+}
+
 // Distributes the space that fixed and auto tracks leave over the star tracks.
+// A star track that hits its own bound is frozen at that bound and the rest of
+// the space is shared again, so a minmax() column keeps its floor while the
+// others absorb the change.
 void DistributeStars(
     const std::vector<GridLength>& definitions,
     int count,
@@ -62,14 +78,12 @@ void DistributeStars(
     float spacing,
     float* sizes) noexcept {
     float fixed = 0.0f;
-    float weight = 0.0f;
     int star_count = 0;
     for (int index = 0; index < count; ++index) {
         const GridLength& track = definitions.empty()
             ? GridLength{1.0f, GridUnitType::Star}
             : definitions[static_cast<std::size_t>(index)];
         if (track.unit == GridUnitType::Star) {
-            weight += track.Weight();
             ++star_count;
         } else {
             fixed += sizes[index];
@@ -80,30 +94,82 @@ void DistributeStars(
     }
     const float gaps = spacing * static_cast<float>(count - 1);
     float remaining = available - fixed - gaps;
-    const bool unbounded = available >= kUnbounded || remaining <= 0.0f;
-    if (unbounded || weight <= 0.0f) {
+    const bool unbounded = available >= kUnbounded;
+    if (unbounded) {
         return;
     }
-    float allocated = 0.0f;
+    if (remaining <= 0.0f) {
+        // Nothing to share: every star track falls back to its floor.
+        for (int index = 0; index < count; ++index) {
+            const GridLength& track = definitions.empty()
+                ? GridLength{1.0f, GridUnitType::Star}
+                : definitions[static_cast<std::size_t>(index)];
+            if (track.unit == GridUnitType::Star) {
+                sizes[index] = ClampTrack(0.0f, track);
+            }
+        }
+        return;
+    }
+
+    std::vector<bool> frozen(static_cast<std::size_t>(count), false);
+    float frozen_sum = 0.0f;
+    for (int pass = 0; pass <= star_count; ++pass) {
+        float weight = 0.0f;
+        for (int index = 0; index < count; ++index) {
+            const GridLength& track = definitions.empty()
+                ? GridLength{1.0f, GridUnitType::Star}
+                : definitions[static_cast<std::size_t>(index)];
+            if (track.unit == GridUnitType::Star && !frozen[static_cast<std::size_t>(index)]) {
+                weight += track.Weight();
+            }
+        }
+        const float free_space = remaining - frozen_sum;
+        if (weight <= 0.0f || free_space <= 0.0f) {
+            break;
+        }
+        bool clamped_any = false;
+        float allocated = 0.0f;
+        for (int index = 0; index < count; ++index) {
+            const GridLength& track = definitions.empty()
+                ? GridLength{1.0f, GridUnitType::Star}
+                : definitions[static_cast<std::size_t>(index)];
+            if (track.unit != GridUnitType::Star ||
+                frozen[static_cast<std::size_t>(index)]) {
+                continue;
+            }
+            const float share = free_space * track.Weight() / weight;
+            const float clamped = ClampTrack(share, track);
+            sizes[index] = clamped;
+            allocated += clamped;
+            if (std::fabs(clamped - share) > 0.01f) {
+                frozen[static_cast<std::size_t>(index)] = true;
+                frozen_sum += clamped;
+                clamped_any = true;
+            }
+        }
+        if (!clamped_any) {
+            // Round the residual into the last star track so the total is exact.
+            for (int index = count - 1; index >= 0; --index) {
+                const GridLength& track = definitions.empty()
+                    ? GridLength{1.0f, GridUnitType::Star}
+                    : definitions[static_cast<std::size_t>(index)];
+                if (track.unit == GridUnitType::Star &&
+                    !frozen[static_cast<std::size_t>(index)]) {
+                    sizes[index] += free_space - allocated;
+                    break;
+                }
+            }
+            return;
+        }
+    }
+    // Whatever is left unfrozen keeps the current share, but never drops below
+    // its floor when the axis ran out.
     for (int index = 0; index < count; ++index) {
         const GridLength& track = definitions.empty()
             ? GridLength{1.0f, GridUnitType::Star}
             : definitions[static_cast<std::size_t>(index)];
-        if (track.unit != GridUnitType::Star) {
-            continue;
-        }
-        const float share = remaining * track.Weight() / weight;
-        sizes[index] = share;
-        allocated += share;
-    }
-    // Round the residual into the last star track so the total stays exact.
-    for (int index = count - 1; index >= 0; --index) {
-        const GridLength& track = definitions.empty()
-            ? GridLength{1.0f, GridUnitType::Star}
-            : definitions[static_cast<std::size_t>(index)];
-        if (track.unit == GridUnitType::Star) {
-            sizes[index] += remaining - allocated;
-            break;
+        if (track.unit == GridUnitType::Star && !frozen[static_cast<std::size_t>(index)]) {
+            sizes[index] = ClampTrack(sizes[index], track);
         }
     }
 }
@@ -213,8 +279,9 @@ void Grid::ComputeColumns(Size available) noexcept {
     for (int index = 0; index < count; ++index) {
         if (!columns_.empty() &&
             columns_[static_cast<std::size_t>(index)].unit == GridUnitType::Pixel) {
+            const GridLength track = columns_[static_cast<std::size_t>(index)];
             column_sizes_[static_cast<std::size_t>(index)] =
-                std::max(0.0f, columns_[static_cast<std::size_t>(index)].value);
+                ClampTrack(track.value, track);
         }
     }
 
@@ -269,6 +336,17 @@ void Grid::ComputeColumns(Size available) noexcept {
         }
     }
 
+    // Content sized tracks obey their own cap and floor, which is what makes a
+    // fit-content column stop growing past its limit. This runs before the star
+    // pass so a capped track leaves the rest of the space to the stars.
+    for (int index = 0; index < count; ++index) {
+        if (!columns_.empty() &&
+            ContentSized(columns_[static_cast<std::size_t>(index)], unbounded)) {
+            const GridLength track = columns_[static_cast<std::size_t>(index)];
+            column_sizes_[static_cast<std::size_t>(index)] =
+                ClampTrack(column_sizes_[static_cast<std::size_t>(index)], track);
+        }
+    }
     DistributeStars(columns_, count, available.width, column_spacing_, column_sizes_.data());
 }
 
@@ -277,8 +355,8 @@ void Grid::ComputeRows(Size available) noexcept {
     row_sizes_.assign(static_cast<std::size_t>(count), 0.0f);
     for (int index = 0; index < count; ++index) {
         if (!rows_.empty() && rows_[static_cast<std::size_t>(index)].unit == GridUnitType::Pixel) {
-            row_sizes_[static_cast<std::size_t>(index)] =
-                std::max(0.0f, rows_[static_cast<std::size_t>(index)].value);
+            const GridLength track = rows_[static_cast<std::size_t>(index)];
+            row_sizes_[static_cast<std::size_t>(index)] = ClampTrack(track.value, track);
         }
     }
 
@@ -325,6 +403,14 @@ void Grid::ComputeRows(Size available) noexcept {
         }
     }
 
+    // Content sized rows obey their own cap and floor, before the star pass.
+    for (int index = 0; index < count; ++index) {
+        if (!rows_.empty() && ContentSized(rows_[static_cast<std::size_t>(index)], unbounded)) {
+            const GridLength track = rows_[static_cast<std::size_t>(index)];
+            row_sizes_[static_cast<std::size_t>(index)] =
+                ClampTrack(row_sizes_[static_cast<std::size_t>(index)], track);
+        }
+    }
     DistributeStars(rows_, count, available.height, row_spacing_, row_sizes_.data());
 }
 
