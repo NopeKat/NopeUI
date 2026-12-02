@@ -224,6 +224,46 @@ LRESULT CALLBACK Window::WndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM 
             }
             break;
 
+        case WM_NCPAINT:
+            if (window != nullptr && window->IsCustomTitleBar()) {
+                // Dropping the compositor border leaves the frame band showing
+                // whatever sits behind the window, so the band is filled here
+                // with the window background instead.
+                HDC device = GetWindowDC(hwnd);
+                if (device != nullptr) {
+                    // The update region only covers the band the system asked
+                    // for; every side is painted, so the clip is cleared first.
+                    SelectClipRgn(device, nullptr);
+                    RECT window_rect{};
+                    GetWindowRect(hwnd, &window_rect);
+                    const int width = window_rect.right - window_rect.left;
+                    const int height = window_rect.bottom - window_rect.top;
+                    const UINT dpi = GetDpiForWindow(hwnd);
+                    const int frame_x = GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) +
+                                        GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+                    const int frame_y = GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) +
+                                        GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+                    const std::uint32_t colour = window->GetTheme().background;
+                    HBRUSH brush = CreateSolidBrush(RGB(
+                        (colour >> 16) & 0xFFu, (colour >> 8) & 0xFFu, colour & 0xFFu));
+                    if (brush != nullptr) {
+                        const RECT bands[4] = {
+                            {0, 0, width, frame_y},
+                            {0, height - frame_y, width, height},
+                            {0, frame_y, frame_x, height - frame_y},
+                            {width - frame_x, frame_y, width, height - frame_y},
+                        };
+                        for (const RECT& band : bands) {
+                            FillRect(device, &band, brush);
+                        }
+                        DeleteObject(brush);
+                    }
+                    ReleaseDC(hwnd, device);
+                }
+                return 0;
+            }
+            break;
+
         case WM_ERASEBKGND:
             return 1;
 

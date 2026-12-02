@@ -12,6 +12,15 @@
 #include <windowsx.h>
 #include <wrl/client.h>
 
+// Older SDK headers predate the border colour attribute, which the window
+// needs to keep the frame's hot zone without the hairline it paints.
+#ifndef DWMWA_BORDER_COLOR
+#define DWMWA_BORDER_COLOR 34
+#endif
+#ifndef DWMWA_COLOR_NONE
+#define DWMWA_COLOR_NONE 0xFFFFFFFE
+#endif
+
 #include "nopeui/base/diagnostic.h"
 #include "nopeui/base/strings.h"
 #include "nopeui/controls/border.h"
@@ -564,6 +573,10 @@ void Window::SetCustomTitleBar(bool enabled) noexcept {
         const int preference = DWMWCP_ROUND;
         DwmSetWindowAttribute(
             hwnd_, DWMWA_WINDOW_CORNER_PREFERENCE, &preference, sizeof(preference));
+        // The frame band is painted by the window itself, so the hairline the
+        // compositor would draw there is unwanted.
+        const COLORREF border = DWMWA_COLOR_NONE;
+        DwmSetWindowAttribute(hwnd_, DWMWA_BORDER_COLOR, &border, sizeof(border));
         SetWindowPos(hwnd_, nullptr, 0, 0, 0, 0,
                      SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
     }
@@ -820,6 +833,10 @@ void Window::SetTheme(Theme theme) noexcept {
         graphics_->SetPalette(PaletteFromTheme(theme_));
     }
     UpdateCaptionVisual();
+    if (hwnd_ != nullptr) {
+        // The frame band follows the theme, so it is repainted with the window.
+        RedrawWindow(hwnd_, nullptr, nullptr, RDW_FRAME | RDW_INVALIDATE);
+    }
     RenderFrame();
 }
 
