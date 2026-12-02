@@ -1,5 +1,7 @@
 #include <algorithm>
 #include <cstdint>
+#include <cstdio>
+#include <cstring>
 #include <cwctype>
 #include <functional>
 #include <iterator>
@@ -53,6 +55,17 @@ class GalleryPage final : public samples::AdaptivePage {
 public:
     static Ref<GalleryPage> Create() noexcept {
         return Ref<GalleryPage>(new GalleryPage());
+    }
+
+    // Shell-wide shortcuts, handled before the focused control sees the key.
+    std::function<bool(unsigned int)> on_key;
+
+protected:
+    bool OnKeyDown(unsigned int key) noexcept override {
+        if (on_key && on_key(key)) {
+            return true;
+        }
+        return Element::OnKeyDown(key);
     }
 };
 
@@ -382,6 +395,20 @@ std::wstring_view TitleOf(PageId id) {
     return L"";
 }
 
+std::wstring_view ShortTitleOf(PageId id) {
+    switch (id) {
+        case PageId::Controls:
+            return L"Controls";
+        case PageId::Panels:
+            return L"Layout panels";
+        case PageId::Popups:
+            return L"Popups";
+        case PageId::Settings:
+            return L"Settings";
+    }
+    return L"";
+}
+
 constexpr std::size_t kPageCount = 4;
 
 std::size_t PageIndex(PageId id) {
@@ -390,6 +417,7 @@ std::size_t PageIndex(PageId id) {
 
 graphics::TextStyle TitleStyle(bool wrap) {
     graphics::TextStyle style = PageTitleStyle();
+    style.size = wrap ? 20.0f : 22.0f;
     style.wrap = wrap;
     return style;
 }
@@ -403,6 +431,8 @@ struct Shell {
     Ref<Grid> layout;
     Ref<DockPanel> content_panel;
     Ref<FlexPanel> compact_nav;
+    Ref<ToggleButton> compact_buttons[kPageCount];
+    Ref<StackPanel> nav;
     Ref<Border> pane;
     Ref<ScrollViewer> content;
     Ref<TextBox> search;
@@ -426,6 +456,8 @@ struct Shell {
     void ApplyWidth(bool is_narrow);
     void LayoutPanels(bool fold);
     void RebuildNav();
+    void UpdateCompactNav();
+    bool HandleKey(unsigned int key);
 
     void FillGroup(
         const std::vector<NavEntry>& entries,
@@ -478,7 +510,7 @@ void Shell::Build() {
     pane->SetPadding(Thickness{16.0f, 16.0f, 16.0f, 12.0f});
     pane->SetWidth(240.0f);
 
-    auto nav = StackPanel::Create(8.0f);
+    nav = StackPanel::Create(8.0f);
     nav->Add(Label::Create(L"NopeUI Gallery", HeadingStyle()));
 
     search = TextBox::Create();
@@ -491,6 +523,7 @@ void Shell::Build() {
     nav->Add(sample_group);
     sample_list = ListBox::Create();
     sample_list->SetItemHeight(32.0f);
+    sample_list->SetAccessibilityName(L"Samples pages");
     sample_list->SetOnSelectionChanged([this](std::size_t index) {
         if (updating || index >= sample_map.size()) {
             return;
@@ -507,6 +540,7 @@ void Shell::Build() {
     nav->Add(app_group);
     app_list = ListBox::Create();
     app_list->SetItemHeight(32.0f);
+    app_list->SetAccessibilityName(L"App pages");
     app_list->SetOnSelectionChanged([this](std::size_t index) {
         if (updating || index >= app_map.size()) {
             return;
@@ -528,15 +562,13 @@ void Shell::Build() {
     compact_nav->SetWrap(true);
     compact_nav->SetVisible(false);
     compact_nav->SetAttachedProperty(DockProperty(), PropertyValue(1));
-    for (const NavEntry& entry : kSamplePages) {
-        auto jump = Button::Create(entry.title);
-        const PageId target = entry.id;
+    for (const PageId id : {PageId::Controls, PageId::Panels, PageId::Popups, PageId::Settings}) {
+        auto jump = ToggleButton::Create(std::wstring(ShortTitleOf(id)));
+        const PageId target = id;
         jump->SetOnClick([this, target] { ShowPage(target); });
+        compact_buttons[PageIndex(id)] = jump;
         compact_nav->Add(jump);
     }
-    auto settings_jump = Button::Create(L"Settings");
-    settings_jump->SetOnClick([this] { ShowPage(PageId::Settings); });
-    compact_nav->Add(settings_jump);
 
     content_panel = DockPanel::Create();
     content_panel->SetLastChildFill(true);
@@ -555,6 +587,7 @@ void Shell::Build() {
     ShowPage(current);
     built = true;
     page->SetNarrowLayout([this](bool is_narrow) { ApplyWidth(is_narrow); });
+    page->on_key = [this](unsigned int key) { return HandleKey(key); };
 }
 
 Ref<StackPanel> Shell::BuildPage(PageId id) {
@@ -592,6 +625,31 @@ void Shell::ShowPage(PageId id) {
     current = id;
     content->SetChild(pages[PageIndex(id)]);
     content->SetVerticalOffset(0.0f);
+    UpdateCompactNav();
+}
+
+void Shell::UpdateCompactNav() {
+    for (std::size_t index = 0; index < kPageCount; ++index) {
+        if (compact_buttons[index]) {
+            compact_buttons[index]->SetChecked(index == PageIndex(current));
+        }
+    }
+}
+
+bool Shell::HandleKey(unsigned int key) {
+    const bool ctrl = (::GetKeyState(VK_CONTROL) & 0x8000) != 0;
+    if (ctrl && key == 'F') {
+        search->RequestFocus();
+        return true;
+    }
+    if (key == VK_ESCAPE && window != nullptr &&
+        window->FocusedElement() == search.Get()) {
+        if (!search->Text().empty()) {
+            search->SetText(std::wstring());
+            return true;
+        }
+    }
+    return false;
 }
 
 void Shell::LayoutPanels(bool fold) {
@@ -624,6 +682,8 @@ void Shell::ApplyWidth(bool is_narrow) {
     narrow = is_narrow;
     layout->SetColumns({PixelLength(narrow ? 0.0f : 240.0f), StarLength(1.0f)});
     pane->SetWidth(narrow ? 0.0f : 240.0f);
+    pane->SetVisible(!narrow);
+    nav->SetVisible(!narrow);
     pane->SetPadding(narrow
         ? Thickness{}
         : Thickness{16.0f, 16.0f, 16.0f, 12.0f});
@@ -692,7 +752,118 @@ Ref<Element> BuildGallery(Window* window) {
 
 }  // namespace
 
+namespace {
+
+int g_self_test_checks = 0;
+int g_self_test_failures = 0;
+
+void SelfTestLog(const char* text) {
+    HANDLE handle = GetStdHandle(STD_ERROR_HANDLE);
+    if (handle != nullptr && handle != INVALID_HANDLE_VALUE) {
+        DWORD written = 0;
+        WriteFile(handle, text, static_cast<DWORD>(std::strlen(text)), &written, nullptr);
+    }
+}
+
+void Check(bool condition, const char* message) {
+    ++g_self_test_checks;
+    if (!condition) {
+        ++g_self_test_failures;
+        SelfTestLog("gallery self-test: ");
+        SelfTestLog(message);
+        SelfTestLog("\n");
+    }
+}
+
+// Headless check of the shell contract: navigation names and roles, page
+// switching by keyboard, search filtering, and the narrow layout. Run with
+// --self-test; it never creates a window.
+int RunGallerySelfTest() {
+    Ref<Element> root = BuildGallery(nullptr);
+    root->Measure(Size{1500.0f, 900.0f});
+    root->Arrange(Rect{0.0f, 0.0f, 1500.0f, 900.0f});
+    Shell& shell = *g_shell;
+    Element* search_element = shell.search.Get();
+    Element* sample_element = shell.sample_list.Get();
+
+    Check(!shell.page->IsNarrow(), "wide window renders the wide layout");
+    Check(shell.pane->Width() == 240.0f, "wide layout keeps the 240 DIP pane");
+    Check(!shell.compact_nav->IsVisible(), "wide layout hides the compact nav");
+
+    Check(search_element->AccessibilityRole() == AccessibleRole::Edit,
+          "search exposes the edit role");
+    Check(search_element->AccessibilityName() == L"Search",
+          "search is named Search");
+    Check(sample_element->AccessibilityName() == L"Samples pages",
+          "sample list is named Samples pages");
+    Check(shell.sample_list->ItemCount() == 3, "three sample pages are listed");
+    Element* first = shell.sample_list->ContainerFor(0);
+    Check(first != nullptr && first->AccessibilityName() == L"Controls",
+          "first sample row is named Controls");
+    Check(shell.pages[0]->Parent() == shell.content.Get(),
+          "the controls page is shown first");
+
+    Check(sample_element->OnKeyDown(VK_DOWN), "down arrow moves the selection");
+    Check(shell.current == PageId::Panels, "down arrow opens the panels page");
+    Check(shell.pages[1]->Parent() == shell.content.Get(),
+          "the panels page replaced the controls page");
+    Check(sample_element->OnKeyDown(VK_HOME), "home moves to the first row");
+    Check(shell.current == PageId::Controls, "home returns to the controls page");
+
+    shell.search->SetText(L"pop");
+    Check(shell.sample_list->ItemCount() == 1, "search narrows the sample list");
+    Check(shell.app_list->ItemCount() == 0, "search hides the app group");
+    Check(shell.sample_list->ItemText(0) == L"Popups",
+          "the filtered row is Popups");
+    shell.search->SetText(L"");
+    Check(shell.sample_list->ItemCount() == 3, "clearing the search restores rows");
+
+    root->Measure(Size{520.0f, 900.0f});
+    root->Arrange(Rect{0.0f, 0.0f, 520.0f, 900.0f});
+    Check(shell.page->IsNarrow(), "a 520 DIP window renders the narrow layout");
+    Check(shell.compact_nav->IsVisible(), "narrow layout shows the compact nav");
+    Check(!shell.pane->IsVisible(), "narrow layout hides the navigation pane");
+    Check(static_cast<Element*>(shell.compact_buttons[1].Get())->AccessibilityName() ==
+              L"Layout panels",
+          "compact nav names its pages");
+
+    shell.ShowPage(PageId::Panels);
+    Check(shell.current == PageId::Panels, "compact nav opens a page");
+    Check(shell.compact_buttons[1]->IsChecked(),
+          "compact nav marks the current page");
+    Check(!shell.compact_buttons[0]->IsChecked(),
+          "compact nav clears the previous page");
+    Check(shell.compact_buttons[1]->IsChecked(),
+          "compact nav marks the current page");
+    Check(!shell.compact_buttons[0]->IsChecked(),
+          "compact nav clears the previous page");
+
+    root->Measure(Size{1500.0f, 900.0f});
+    root->Arrange(Rect{0.0f, 0.0f, 1500.0f, 900.0f});
+    Check(!shell.page->IsNarrow(), "widening restores the wide layout");
+    Check(shell.pane->IsVisible(), "widening shows the navigation pane");
+    Check(!shell.compact_nav->IsVisible(), "widening hides the compact nav");
+
+    char summary[128];
+    std::snprintf(
+        summary,
+        sizeof(summary),
+        "gallery self-test: %d checks, %d failures\n",
+        g_self_test_checks,
+        g_self_test_failures);
+    SelfTestLog(summary);
+    return g_self_test_failures == 0 ? 0 : 1;
+}
+
+}  // namespace
+
 int WINAPI wWinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ PWSTR command_line_ptr, _In_ int) {
+    const std::wstring_view command_line =
+        command_line_ptr != nullptr ? std::wstring_view(command_line_ptr) : std::wstring_view{};
+    if (command_line.find(L"--self-test") != std::wstring_view::npos) {
+        return RunGallerySelfTest();
+    }
+
     auto result = Window::Create(1100, 760, u"NopeUI Gallery");
     if (!result.ok()) {
         return 1;
@@ -703,8 +874,6 @@ int WINAPI wWinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ PWSTR command_line_
 
     window->SetContent(BuildGallery(window_ptr));
 
-    const std::wstring_view command_line =
-        command_line_ptr != nullptr ? std::wstring_view(command_line_ptr) : std::wstring_view{};
     if (command_line.find(L"--light") != std::wstring_view::npos) {
         window->SetTheme(LightTheme());
     }

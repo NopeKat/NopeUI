@@ -12,6 +12,12 @@ add_executable(nopeui_gallery WIN32
 target_link_libraries(nopeui_gallery PRIVATE nopeui_platform nopeui_controls nopeui_theme)
 target_include_directories(nopeui_gallery PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/common)
 
+if(BUILD_TESTING)
+    add_test(
+        NAME nopeui_samples.gallery_self_test
+        COMMAND nopeui_gallery --self-test)
+endif()
+
 add_executable(nopeui_xaml_smoke WIN32
     xaml_smoke/main.cpp
 )
