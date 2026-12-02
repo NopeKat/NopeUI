@@ -355,6 +355,7 @@ void ListView::SetItems(std::vector<ListViewRow> items) noexcept {
     const std::size_t previous_anchor = selected_;
 
     rows_ = std::move(items);
+    RebuildKeyIndex();
     std::vector<std::size_t> next;
     std::size_t next_focus = kNoItemIndex;
     if (previous_anchor_key != kNoItemIndex) {
@@ -378,12 +379,50 @@ std::size_t ListView::IndexOfKey(std::size_t key) const noexcept {
     if (key == kNoItemIndex) {
         return kNoItemIndex;
     }
+    const auto found = key_index_.find(key);
+    return found == key_index_.end() ? kNoItemIndex : found->second;
+}
+
+void ListView::RebuildKeyIndex() noexcept {
+    key_index_.clear();
+    key_index_.reserve(rows_.size());
     for (std::size_t index = 0; index < rows_.size(); ++index) {
-        if (rows_[index].key == key) {
-            return index;
+        const std::size_t key = rows_[index].key;
+        if (key != kNoItemIndex) {
+            // The first row with a key wins, which is what the linear scan the
+            // index replaces used to return.
+            key_index_.emplace(key, index);
         }
     }
-    return kNoItemIndex;
+}
+
+void ListView::UpdateKeyIndex(
+    std::size_t index,
+    std::size_t previous_key) noexcept {
+    if (index >= rows_.size()) {
+        return;
+    }
+    const std::size_t key = rows_[index].key;
+    if (key == previous_key) {
+        return;
+    }
+    if (previous_key != kNoItemIndex) {
+        const auto found = key_index_.find(previous_key);
+        if (found != key_index_.end() && found->second == index) {
+            key_index_.erase(found);
+            // A duplicate key further down the list takes the slot back, so
+            // the lookup keeps returning the first row that still has it.
+            for (std::size_t other = 0; other < rows_.size(); ++other) {
+                if (other != index && rows_[other].key == previous_key) {
+                    key_index_.emplace(previous_key, other);
+                    break;
+                }
+            }
+        }
+    }
+    if (key != kNoItemIndex) {
+        key_index_.emplace(key, index);
+    }
 }
 
 std::size_t ListView::SelectedKey() const noexcept {
@@ -402,6 +441,7 @@ void ListView::SetRowCount(std::size_t count) noexcept {
         return;
     }
     rows_.resize(count);
+    RebuildKeyIndex();
     panel_->SetItemCount(count);
     // Rows that no longer exist drop out of the selection.
     ApplySelection(selection_, selected_);
@@ -555,7 +595,9 @@ void ListView::SetRow(std::size_t index, ListViewRow row) noexcept {
     if (index >= rows_.size()) {
         return;
     }
+    const std::size_t previous_key = rows_[index].key;
     rows_[index] = std::move(row);
+    UpdateKeyIndex(index, previous_key);
     Element* container = panel_->ContainerFor(index);
     if (container != nullptr) {
         static_cast<ListViewItem*>(container)->SetRow(rows_[index]);
@@ -616,10 +658,13 @@ void ListView::ArrangeHeader() noexcept {
         return;
     }
     header_->SetColumnLayout(column_widths_, column_offsets_);
+    // The header follows the rows' horizontal offset but stays above the
+    // scrolling content; painting is clipped to the viewport.
+    const float offset = scroll_ ? scroll_->HorizontalOffset() : 0.0f;
     header_->Arrange(Rect{
-        bounds_.x,
+        bounds_.x - offset,
         bounds_.y,
-        bounds_.width,
+        (std::max)(bounds_.width, content_width_),
         header_height_});
 }
 
@@ -657,10 +702,20 @@ void ListView::SetSort(std::size_t column, bool ascending) noexcept {
 
 void ListView::SortBy(std::size_t column, bool ascending) noexcept {
     if (!rows_.empty()) {
-        std::vector<ListViewRow> sorted = rows_;
+        // The rows are sorted in place, so the selection is captured by key
+        // first and mapped back afterwards instead of copying the whole table.
+        std::vector<std::size_t> previous_keys;
+        previous_keys.reserve(selection_.size());
+        for (std::size_t index : selection_) {
+            previous_keys.push_back(
+                index < rows_.size() ? rows_[index].key : kNoItemIndex);
+        }
+        const std::size_t focus_key =
+            selected_ < rows_.size() ? rows_[selected_].key : kNoItemIndex;
+
         std::stable_sort(
-            sorted.begin(),
-            sorted.end(),
+            rows_.begin(),
+            rows_.end(),
             [column, ascending](
                 const ListViewRow& left,
                 const ListViewRow& right) {
@@ -668,8 +723,31 @@ void ListView::SortBy(std::size_t column, bool ascending) noexcept {
                     CompareCellText(left.CellText(column), right.CellText(column));
                 return ascending ? order < 0 : order > 0;
             });
+        RebuildKeyIndex();
+        // Live containers still point at the old order.
+        panel_->RefreshItems();
+
         SetSort(column, ascending);
-        SetItems(std::move(sorted));
+        if (focus_key == kNoItemIndex) {
+            // Rows without keys have no identity to follow, so the selection
+            // keeps the index it had, which is the fallback SetItems uses.
+            std::vector<std::size_t> next;
+            if (selected_ < rows_.size()) {
+                next.push_back(selected_);
+            }
+            ApplySelection(std::move(next), selected_);
+        } else {
+            std::vector<std::size_t> next;
+            next.reserve(previous_keys.size());
+            for (std::size_t key : previous_keys) {
+                const std::size_t index = IndexOfKey(key);
+                if (index != kNoItemIndex) {
+                    next.push_back(index);
+                }
+            }
+            ApplySelection(std::move(next), IndexOfKey(focus_key));
+        }
+        InvalidateLayout();
         return;
     }
     SetSort(column, ascending);
@@ -732,6 +810,12 @@ void ListView::UpdateColumnLayout(float content_width) noexcept {
     for (std::size_t index = 0; index < widths.size(); ++index) {
         offsets.push_back(cursor);
         cursor += widths[index];
+    }
+    // The rows want the full column run; when it is wider than the viewport
+    // the host's horizontal scrollbar takes over.
+    content_width_ = cursor;
+    if (panel_) {
+        panel_->SetContentWidth(content_width_);
     }
     if (widths == column_widths_ && offsets == column_offsets_) {
         return;
@@ -796,32 +880,80 @@ Element* ListView::ContainerFor(std::size_t index) const noexcept {
     return panel_ ? panel_->ContainerFor(index) : nullptr;
 }
 
-void ListView::MoveSelection(int delta) noexcept {
+void ListView::MoveSelectionBy(int delta, bool extend) noexcept {
     if (rows_.empty()) {
         return;
     }
-    const std::size_t current = selected_ != kNoItemIndex ? selected_ : 0;
+    const std::size_t base = selected_ != kNoItemIndex ? selected_ : 0;
     const int next = std::clamp(
-        static_cast<int>(current) + delta, 0, static_cast<int>(rows_.size()) - 1);
-    SetSelectedIndex(static_cast<std::size_t>(next));
+        static_cast<int>(base) + delta, 0, static_cast<int>(rows_.size()) - 1);
+    // Shift continues the range from the anchor, the same as a Shift click.
+    if (extend && selection_mode_ == ListSelectionMode::Multiple) {
+        ExtendSelectionTo(static_cast<std::size_t>(next));
+    } else {
+        SetSelectedIndex(static_cast<std::size_t>(next));
+    }
+}
+
+int ListView::PageStep() const noexcept {
+    if (row_height_ <= 0.0f) {
+        return 1;
+    }
+    const float viewport = scroll_ ? scroll_->Bounds().height : 0.0f;
+    const int rows = static_cast<int>(viewport / row_height_);
+    // A page keeps one row of context, like the platform list boxes do.
+    return rows > 1 ? rows - 1 : 1;
+}
+
+void ListView::SelectAll() noexcept {
+    if (selection_mode_ != ListSelectionMode::Multiple || rows_.empty()) {
+        return;
+    }
+    std::vector<std::size_t> all;
+    all.reserve(rows_.size());
+    for (std::size_t index = 0; index < rows_.size(); ++index) {
+        all.push_back(index);
+    }
+    const std::size_t focus = selected_ != kNoItemIndex ? selected_ : 0;
+    ApplySelection(std::move(all), focus);
 }
 
 bool ListView::OnItemKeyDown(std::size_t index, unsigned int key) noexcept {
     if (!IsEnabled()) {
         return false;
     }
+    const bool shift = (::GetKeyState(VK_SHIFT) & 0x8000) != 0;
+    const bool control = (::GetKeyState(VK_CONTROL) & 0x8000) != 0;
     switch (key) {
         case VK_UP:
-            MoveSelection(-1);
+            MoveSelectionBy(-1, shift);
             return true;
         case VK_DOWN:
-            MoveSelection(1);
+            MoveSelectionBy(1, shift);
+            return true;
+        case VK_PRIOR:
+            MoveSelectionBy(-PageStep(), shift);
+            return true;
+        case VK_NEXT:
+            MoveSelectionBy(PageStep(), shift);
             return true;
         case VK_HOME:
-            SetSelectedIndex(0);
+            if (rows_.empty()) {
+                SetSelectedIndex(kNoItemIndex);
+            } else if (shift && selection_mode_ == ListSelectionMode::Multiple) {
+                ExtendSelectionTo(0);
+            } else {
+                SetSelectedIndex(0);
+            }
             return true;
         case VK_END:
-            SetSelectedIndex(rows_.empty() ? kNoItemIndex : rows_.size() - 1);
+            if (rows_.empty()) {
+                SetSelectedIndex(kNoItemIndex);
+            } else if (shift && selection_mode_ == ListSelectionMode::Multiple) {
+                ExtendSelectionTo(rows_.size() - 1);
+            } else {
+                SetSelectedIndex(rows_.size() - 1);
+            }
             return true;
         case VK_RETURN:
             SetSelectedIndex(index);
@@ -835,6 +967,12 @@ bool ListView::OnItemKeyDown(std::size_t index, unsigned int key) noexcept {
                 SetSelectedIndex(index);
             }
             return true;
+        case 'A':
+            if (control && selection_mode_ == ListSelectionMode::Multiple) {
+                SelectAll();
+                return true;
+            }
+            return false;
         default:
             return false;
     }
@@ -866,6 +1004,11 @@ void ListView::NotifySelection() noexcept {
 }
 
 Size ListView::MeasureOverride(Size available) noexcept {
+    // The host measures the panel before it arranges it, so the content width
+    // has to be settled here for the horizontal scrollbar to appear in time.
+    if (!columns_.empty()) {
+        UpdateColumnLayout(available.width);
+    }
     const float header = HeaderHeight();
     float height = available.height;
     if (height > kUnboundedHeight) {
@@ -893,7 +1036,12 @@ Size ListView::ArrangeOverride(Size final_size) noexcept {
 
 void ListView::PaintContent(ID2D1RenderTarget* target) noexcept {
     if (header_ && HeaderHeight() > 0.0f) {
+        // A horizontal scroll can move the header under the viewport edge, so
+        // it is arranged against the current offset and clipped to the list.
+        ArrangeHeader();
+        PushContentClip(target);
         header_->Paint(target);
+        PopContentClip(target);
     }
     scroll_->Paint(target);
 }
@@ -906,6 +1054,7 @@ Element* ListView::HitTestOverride(Point point) noexcept {
     // above the rows never reaches a row container.
     if (point.y < bounds_.y + HeaderHeight()) {
         if (header_) {
+            ArrangeHeader();
             return header_->HitTest(point);
         }
         return this;
@@ -934,18 +1083,38 @@ bool ListView::OnKeyDown(unsigned int key) noexcept {
     if (!IsEnabled()) {
         return false;
     }
+    const bool shift = (::GetKeyState(VK_SHIFT) & 0x8000) != 0;
+    const bool control = (::GetKeyState(VK_CONTROL) & 0x8000) != 0;
     switch (key) {
         case VK_UP:
-            MoveSelection(-1);
+            MoveSelectionBy(-1, shift);
             return true;
         case VK_DOWN:
-            MoveSelection(1);
+            MoveSelectionBy(1, shift);
+            return true;
+        case VK_PRIOR:
+            MoveSelectionBy(-PageStep(), shift);
+            return true;
+        case VK_NEXT:
+            MoveSelectionBy(PageStep(), shift);
             return true;
         case VK_HOME:
-            SetSelectedIndex(rows_.empty() ? kNoItemIndex : 0);
+            if (rows_.empty()) {
+                SetSelectedIndex(kNoItemIndex);
+            } else if (shift && selection_mode_ == ListSelectionMode::Multiple) {
+                ExtendSelectionTo(0);
+            } else {
+                SetSelectedIndex(0);
+            }
             return true;
         case VK_END:
-            SetSelectedIndex(rows_.empty() ? kNoItemIndex : rows_.size() - 1);
+            if (rows_.empty()) {
+                SetSelectedIndex(kNoItemIndex);
+            } else if (shift && selection_mode_ == ListSelectionMode::Multiple) {
+                ExtendSelectionTo(rows_.size() - 1);
+            } else {
+                SetSelectedIndex(rows_.size() - 1);
+            }
             return true;
         case VK_RETURN:
         case VK_SPACE:
@@ -953,6 +1122,12 @@ bool ListView::OnKeyDown(unsigned int key) noexcept {
                 SetSelectedIndex(0);
             }
             return true;
+        case 'A':
+            if (control && selection_mode_ == ListSelectionMode::Multiple) {
+                SelectAll();
+                return true;
+            }
+            return false;
         default:
             return false;
     }

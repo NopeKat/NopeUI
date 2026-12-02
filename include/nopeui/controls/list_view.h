@@ -6,6 +6,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #include "nopeui/base/ref.h"
@@ -265,20 +266,27 @@ private:
     void Initialize() noexcept;
     void EnsureHeader() noexcept;
     void ArrangeHeader() noexcept;
-    void MoveSelection(int delta) noexcept;
+    void MoveSelectionBy(int delta, bool extend) noexcept;
+    void SelectAll() noexcept;
+    int PageStep() const noexcept;
     void ApplySelection(std::vector<std::size_t> indices, std::size_t focus) noexcept;
     void UpdateRealizedSelection() noexcept;
     void SyncRealizedColumns() noexcept;
     void UpdateColumnLayout(float content_width) noexcept;
+    void RebuildKeyIndex() noexcept;
+    void UpdateKeyIndex(std::size_t index, std::size_t previous_key) noexcept;
     void NotifySelection() noexcept;
 
     Ref<ScrollViewer> scroll_;
     Ref<VirtualizingPanel> panel_;
     Ref<ListViewHeader> header_;
     std::vector<ListViewRow> rows_;
+    // Key to row index, so a selection can follow keys without a scan per row.
+    std::unordered_map<std::size_t, std::size_t> key_index_;
     std::vector<ListViewColumn> columns_;
     std::vector<float> column_widths_;
     std::vector<float> column_offsets_;
+    float content_width_ = 0.0f;
     std::function<void(std::size_t)> selection_changed_;
     std::function<void(std::size_t, bool)> sort_requested_;
     std::vector<std::size_t> selection_;

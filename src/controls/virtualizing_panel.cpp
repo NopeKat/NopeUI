@@ -44,9 +44,15 @@ void VirtualizingPanel::SetExternalViewport(
     Size viewport,
     float offset_x,
     float offset_y) noexcept {
-    (void)offset_x;
     external_viewport_ = viewport;
+    scroll_offset_x_ = offset_x > 0.0f ? offset_x : 0.0f;
     scroll_offset_ = std::clamp(offset_y, 0.0f, MaxScrollOffset());
+}
+
+void VirtualizingPanel::RefreshItems() noexcept {
+    generator_.RecycleAll();
+    visible_ = std::pair<std::size_t, std::size_t>{kNoItemIndex, kNoItemIndex};
+    InvalidateLayout();
 }
 
 void VirtualizingPanel::SetScrollOffset(float offset) noexcept {
@@ -95,7 +101,7 @@ void VirtualizingPanel::RealizeVisible() noexcept {
 Size VirtualizingPanel::MeasureOverride(Size available) noexcept {
     if (external_scroll_) {
         return Size{
-            available.width,
+            (std::max)(available.width, content_width_),
             static_cast<float>(item_count_) * item_height_};
     }
     const float height = item_count_ == 0
@@ -115,7 +121,11 @@ Size VirtualizingPanel::ArrangeOverride(Size final_size) noexcept {
         }
         const float y = bounds_.y +
                         static_cast<float>(index) * item_height_ - scroll_offset_;
-        container->Arrange(Rect{bounds_.x, y, bounds_.width, item_height_});
+        container->Arrange(Rect{
+            bounds_.x - scroll_offset_x_,
+            y,
+            bounds_.width,
+            item_height_});
     }
     return final_size;
 }

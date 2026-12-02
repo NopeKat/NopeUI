@@ -123,6 +123,15 @@ public:
     std::size_t PooledCount() const noexcept {
         return pool_.size();
     }
+    // Moves every live container back to the pool, so the next realize pass
+    // rebinds all of them. Used when the data is reordered in place.
+    void RecycleAll() noexcept {
+        for (auto& entry : active_) {
+            pool_.push_back(std::move(entry.second));
+        }
+        active_.clear();
+    }
+
     void Clear() noexcept {
         active_.clear();
         pool_.clear();
@@ -164,6 +173,16 @@ public:
     std::size_t ItemCount() const noexcept {
         return item_count_;
     }
+    // Width the rows want when it is wider than the viewport, which turns on
+    // the host's horizontal scrollbar. Zero keeps the viewport width.
+    void SetContentWidth(float width) noexcept {
+        content_width_ = width > 0.0f ? width : 0.0f;
+    }
+    float ContentWidth() const noexcept {
+        return content_width_;
+    }
+    // Rebinds every live container after the data was reordered in place.
+    void RefreshItems() noexcept;
     void SetItemHeight(float height) noexcept;
     float ItemHeight() const noexcept {
         return item_height_;
@@ -230,6 +249,8 @@ private:
     std::size_t overscan_ = 1;
     float item_height_ = 32.0f;
     float scroll_offset_ = 0.0f;
+    float scroll_offset_x_ = 0.0f;
+    float content_width_ = 0.0f;
     Size external_viewport_{};
     bool external_scroll_ = false;
     std::pair<std::size_t, std::size_t> visible_{kNoItemIndex, kNoItemIndex};

@@ -240,6 +240,40 @@ int main() {
     header_element->OnPointerUp(nopeui::Point{separator, 10.0f});
     NOPEUI_CHECK(header_element->Cursor() == nopeui::CursorType::Arrow);
 
+    // Keyboard paging moves one page minus a row of context.
+    view->Measure(nopeui::Size{520.0f, 320.0f});
+    view->Arrange(nopeui::Rect{0.0f, 0.0f, 520.0f, 320.0f});
+    view->SetSelectedIndex(0);
+    NOPEUI_CHECK(view_element->OnKeyDown(VK_NEXT));
+    NOPEUI_CHECK(view->SelectedIndex() == 7);
+    NOPEUI_CHECK(view_element->OnKeyDown(VK_PRIOR));
+    NOPEUI_CHECK(view->SelectedIndex() == 0);
+
+    // Columns wider than the viewport scroll horizontally; the header and the
+    // realized rows share the offset and stay clipped to the viewport.
+    view->SetColumns(std::vector<nopeui::ListViewColumn>{
+        nopeui::ListViewColumn{L"A", 200.0f},
+        nopeui::ListViewColumn{L"B", 200.0f},
+        nopeui::ListViewColumn{L"C", 200.0f}});
+    view->Measure(nopeui::Size{320.0f, 320.0f});
+    view->Arrange(nopeui::Rect{0.0f, 0.0f, 320.0f, 320.0f});
+    NOPEUI_CHECK(view->ColumnWidths()[0] == 200.0f);
+    NOPEUI_CHECK(view->ColumnOffsets()[2] == 400.0f);
+
+    std::vector<nopeui::Element*> scrolled_children;
+    view_element->CollectChildren(scrolled_children);
+    NOPEUI_CHECK(scrolled_children.size() == 2);
+    auto* scroller = dynamic_cast<nopeui::ScrollViewer*>(scrolled_children[1]);
+    NOPEUI_CHECK(scroller != nullptr);
+    scroller->SetHorizontalOffset(60.0f);
+    NOPEUI_CHECK(scroller->HorizontalOffset() == 60.0f);
+    view->Arrange(nopeui::Rect{0.0f, 0.0f, 320.0f, 320.0f});
+    NOPEUI_CHECK(header->Bounds().x == -60.0f);
+    NOPEUI_CHECK(header->Item(0)->Bounds().x == -60.0f);
+    auto* shifted_item = static_cast<nopeui::ListViewItem*>(view->ContainerFor(0));
+    NOPEUI_CHECK(shifted_item != nullptr);
+    NOPEUI_CHECK(shifted_item->Bounds().x == -60.0f);
+
     // Dropping the columns returns the row to the title and detail pair.
     view->SetColumns({});
     NOPEUI_CHECK(view->HeaderHeight() == 0.0f);
@@ -276,6 +310,10 @@ int main() {
 
     NOPEUI_CHECK(view->IndexOfKey(40) == 0);
     NOPEUI_CHECK(view->IndexOfKey(999) == nopeui::kNoItemIndex);
+    // Replacing a row's key moves the index entry with it.
+    view->SetRow(0, nopeui::ListViewRow{L"Key 40", L"", {}, 45});
+    NOPEUI_CHECK(view->IndexOfKey(45) == 0);
+    NOPEUI_CHECK(view->IndexOfKey(40) == nopeui::kNoItemIndex);
     view->SetSelectedKey(10);
     NOPEUI_CHECK(view->SelectedIndex() == 3);
     NOPEUI_CHECK(view->SelectedKey() == 10);
@@ -317,6 +355,12 @@ int main() {
     NOPEUI_CHECK(view->SortColumn() == 0);
     NOPEUI_CHECK(view->SortAscending());
     NOPEUI_CHECK(view->Header()->Item(0)->IsSorted());
+    // The sort happens in place, so the live containers must be rebound.
+    view->Measure(nopeui::Size{520.0f, 320.0f});
+    view->Arrange(nopeui::Rect{0.0f, 0.0f, 520.0f, 320.0f});
+    auto* sorted_item = static_cast<nopeui::ListViewItem*>(view->ContainerFor(0));
+    NOPEUI_CHECK(sorted_item != nullptr);
+    NOPEUI_CHECK(sorted_item->CellText(0) == L"Alpha");
 
     view->SortBy(0, false);
     NOPEUI_CHECK(view->Row(0).title == L"charlie");
