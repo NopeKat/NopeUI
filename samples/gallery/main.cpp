@@ -506,6 +506,11 @@ std::wstring_view ShortTitleOf(PageId id) {
 
 constexpr std::size_t kPageCount = 4;
 
+// Width bands the shell lays itself out in. Below the narrow breakpoint the
+// pane folds away into the compact nav; below the medium one it shrinks.
+constexpr float kNarrowBelowDip = 620.0f;
+constexpr float kMediumBelowDip = 1000.0f;
+
 std::size_t PageIndex(PageId id) {
     return static_cast<std::size_t>(id);
 }
@@ -601,7 +606,7 @@ void PlaceCell(Element& element, int row, int column, int span) {
 
 void Shell::Build() {
     page = GalleryPage::Create();
-    page->SetBreakpoint(700.0f);
+    page->SetBreakpoints(kNarrowBelowDip, kMediumBelowDip);
     page->SetBorderVisible(false);
     page->SetPadding(Thickness{});
     page->UseSurfaceBackground(true);
@@ -965,6 +970,22 @@ int RunGallerySelfTest() {
     Check(static_cast<Element*>(shell.compact_buttons[1].Get())->AccessibilityName() ==
               L"Layout panels",
           "compact nav names its pages");
+
+    std::vector<Element*> narrow_stops;
+    root->CollectFocusable(narrow_stops);
+    Check(!narrow_stops.empty(), "narrow layout still exposes focus stops");
+    Check(narrow_stops[0] == shell.compact_buttons[0].Get(),
+          "tab reaches the compact nav first");
+    Check(narrow_stops.size() > 3 && narrow_stops[3] == shell.compact_buttons[3].Get(),
+          "tab walks the compact nav in page order");
+    Check(std::find(narrow_stops.begin(), narrow_stops.end(), shell.search.Get()) ==
+              narrow_stops.end(),
+          "the folded search box leaves the tab order");
+    Check(std::find(narrow_stops.begin(), narrow_stops.end(), shell.sample_list.Get()) ==
+              narrow_stops.end(),
+          "the folded page list leaves the tab order");
+    Check(narrow_stops.size() > 4 && narrow_stops[4]->Parent() != shell.compact_nav.Get(),
+          "tab moves from the compact nav into the page");
 
     shell.ShowPage(PageId::Panels);
     Check(shell.current == PageId::Panels, "compact nav opens a page");
