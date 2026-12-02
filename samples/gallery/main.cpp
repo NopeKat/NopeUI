@@ -13,6 +13,7 @@
 
 #include <Windows.h>
 
+#include "nopeui/base/diagnostic.h"
 #include "nopeui/base/geometry.h"
 #include "nopeui/properties/property_value.h"
 #include "nopeui/controls/border.h"
@@ -864,8 +865,15 @@ int WINAPI wWinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ PWSTR command_line_
         return RunGallerySelfTest();
     }
 
+    // A dropped frame or a failing resize is reported through the log, so the
+    // sample keeps one open in %LOCALAPPDATA%\NopeUI\diagnostics.
+    nopeui::StartDiagnostics();
+    nopeui::LogMessage(nopeui::LogLevel::Info, "gallery starting");
+
     auto result = Window::Create(1100, 760, u"NopeUI Gallery");
     if (!result.ok()) {
+        nopeui::LogMessage(nopeui::LogLevel::Error, result.error().message);
+        nopeui::StopDiagnostics();
         return 1;
     }
 
@@ -887,6 +895,7 @@ int WINAPI wWinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ PWSTR command_line_
 
     window->Show();
     auto loop = RunMessageLoop();
+    nopeui::StopDiagnostics();
     if (!loop.ok()) {
         return 1;
     }
