@@ -122,6 +122,7 @@ add_library(nopeui_controls STATIC
     src/controls/context_menu.cpp
     src/controls/dock_panel.cpp
     src/controls/flex_panel.cpp
+    src/controls/fluid_grid.cpp
     src/controls/flyout.cpp
     src/controls/grid.cpp
     src/controls/image.cpp

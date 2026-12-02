@@ -256,20 +256,21 @@ void Element::Arrange(const Rect& slot) noexcept {
     ArrangeOverride(Size{bounds_.width, bounds_.height});
 }
 
+void Element::ArrangeWithSize(const Rect& slot, Size size) noexcept {
+    // The override lives only for this call, so no stale size can leak into a
+    // later pass from another panel.
+    forced_width_ = std::max(0.0f, size.width);
+    forced_height_ = std::max(0.0f, size.height);
+    Arrange(slot);
+    forced_width_ = 0.0f;
+    forced_height_ = 0.0f;
+}
+
 void Element::ArrangeWithMainSize(
     const Rect& slot,
     float main_size,
     bool horizontal) noexcept {
-    // The override lives only for this call, so no stale size can leak into a
-    // later pass from another panel.
-    if (horizontal) {
-        forced_width_ = std::max(0.0f, main_size);
-    } else {
-        forced_height_ = std::max(0.0f, main_size);
-    }
-    Arrange(slot);
-    forced_width_ = 0.0f;
-    forced_height_ = 0.0f;
+    ArrangeWithSize(slot, horizontal ? Size{main_size, 0.0f} : Size{0.0f, main_size});
 }
 
 Size Element::ArrangeOverride(Size final_size) noexcept {

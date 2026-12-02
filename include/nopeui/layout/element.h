@@ -47,9 +47,11 @@ public:
 
     void Measure(Size available) noexcept;
     void Arrange(const Rect& slot) noexcept;
-    // Arranges with an exact main-axis size that overrides the element's own
-    // Width or Height for this pass only. FlexPanel uses it so a child with a
-    // fixed width can still grow or shrink inside a row.
+    // Arranges with an exact size that overrides the element's own Width or
+    // Height for this pass only. A zero axis keeps the element's own size.
+    // FlexPanel and FluidGrid use it to stretch or squeeze a child into a slot.
+    void ArrangeWithSize(const Rect& slot, Size size) noexcept;
+    // Single-axis form: only the main axis of a flex line is overridden.
     void ArrangeWithMainSize(const Rect& slot, float main_size, bool horizontal) noexcept;
 
     Size DesiredSize() const noexcept {

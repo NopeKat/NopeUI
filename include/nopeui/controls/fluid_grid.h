@@ -1,0 +1,85 @@
+#ifndef NOPEUI_CONTROLS_FLUID_GRID_H_
+#define NOPEUI_CONTROLS_FLUID_GRID_H_
+
+#include <vector>
+
+#include "nopeui/base/ref.h"
+#include "nopeui/layout/element.h"
+
+namespace nopeui {
+
+// Lays children out in as many equal columns as fit, the way
+// repeat(auto-fill, minmax(min_item, 1fr)) does on the web. The column count
+// follows the offered width, so the same tree reflows without breakpoints:
+// wide windows show four cards, a split view shows two, a narrow pane one.
+class FluidGrid : public Element {
+public:
+    static Ref<FluidGrid> Create() noexcept;
+
+    void Add(Ref<Element> child) noexcept;
+    void Clear() noexcept;
+
+    // Floor for a column. A column is never narrower than this unless the
+    // window itself is, which is when a single column takes over.
+    void SetMinItemWidth(float width) noexcept;
+    float MinItemWidth() const noexcept {
+        return min_item_width_;
+    }
+    void SetColumnSpacing(float spacing) noexcept;
+    float ColumnSpacing() const noexcept {
+        return column_spacing_;
+    }
+    void SetRowSpacing(float spacing) noexcept;
+    float RowSpacing() const noexcept {
+        return row_spacing_;
+    }
+    // Optional ceiling on the column count; zero means as many as fit.
+    void SetMaxColumns(int columns) noexcept;
+    int MaxColumns() const noexcept {
+        return max_columns_;
+    }
+
+    std::wstring_view TypeName() const noexcept override {
+        return L"FluidGrid";
+    }
+
+    const std::vector<Ref<Element>>& Children() const noexcept {
+        return children_;
+    }
+
+    // Column count for a width, exposed so tests and callers can reason about
+    // the layout without measuring the tree.
+    int ColumnsFor(float width) const noexcept;
+    int ColumnCount() const noexcept {
+        return columns_;
+    }
+    float RowHeight(int row) const noexcept;
+
+protected:
+    Size MeasureOverride(Size available) noexcept override;
+    Size ArrangeOverride(Size final_size) noexcept override;
+    void PaintContent(ID2D1RenderTarget* target) noexcept override;
+    Element* HitTestOverride(Point point) noexcept override;
+    void CollectFocusable(std::vector<Element*>& elements) noexcept override;
+    void CollectChildren(std::vector<Element*>& elements) noexcept override;
+    const PropertyMetadata* ControlPropertyTable(std::size_t* count) const noexcept override;
+    bool GetControlProperty(std::wstring_view name, PropertyValue* value) const noexcept override;
+    bool SetControlProperty(std::wstring_view name, const PropertyValue& value) noexcept override;
+
+private:
+    FluidGrid() noexcept = default;
+
+    float CellWidth(float width, int columns) const noexcept;
+
+    std::vector<Ref<Element>> children_;
+    std::vector<float> row_heights_;
+    float min_item_width_ = 240.0f;
+    float column_spacing_ = 12.0f;
+    float row_spacing_ = 12.0f;
+    int max_columns_ = 0;
+    int columns_ = 1;
+};
+
+}  // namespace nopeui
+
+#endif  // NOPEUI_CONTROLS_FLUID_GRID_H_
