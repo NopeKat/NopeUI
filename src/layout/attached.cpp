@@ -24,6 +24,11 @@ const AttachedPropertyMetadata kDock{
     L"Dock", PropertyValueType::Int, PropertyValue(0)};
 const AttachedPropertyMetadata kFlexGrow{
     L"FlexGrow", PropertyValueType::Float, PropertyValue(0.0f)};
+const AttachedPropertyMetadata kFlexShrink{
+    L"FlexShrink", PropertyValueType::Float, PropertyValue(1.0f)};
+// Negative means auto, which is the XAML and CSS default for basis.
+const AttachedPropertyMetadata kFlexBasis{
+    L"FlexBasis", PropertyValueType::Float, PropertyValue(-1.0f)};
 
 const AttachedPropertyMetadata* const kRegistry[] = {
     &kGridRow,
@@ -34,6 +39,8 @@ const AttachedPropertyMetadata* const kRegistry[] = {
     &kCanvasTop,
     &kDock,
     &kFlexGrow,
+    &kFlexShrink,
+    &kFlexBasis,
 };
 
 }  // namespace
@@ -81,6 +88,14 @@ const AttachedPropertyMetadata& DockProperty() noexcept {
 
 const AttachedPropertyMetadata& FlexGrowProperty() noexcept {
     return kFlexGrow;
+}
+
+const AttachedPropertyMetadata& FlexShrinkProperty() noexcept {
+    return kFlexShrink;
+}
+
+const AttachedPropertyMetadata& FlexBasisProperty() noexcept {
+    return kFlexBasis;
 }
 
 }  // namespace nopeui

@@ -13,10 +13,12 @@ enum class FlexDirection {
     Column,
 };
 
-// Arranges children along one axis and hands leftover space to children that
-// ask for it through the FlexGrow attached property. With Wrap on, children
-// move to a new line once the main axis runs out, so the panel measures against
-// the offered width (row) or height (column) instead of growing without bound.
+// Arranges children along one axis. FlexBasis sets each child's starting main
+// size, FlexGrow shares the space left over and FlexShrink takes back the space
+// that is missing, so children can both stretch and squeeze before anything
+// overflows. With Wrap on, children move to a new line once the main axis runs
+// out, so the panel measures against the offered width (row) or height (column)
+// instead of growing without bound.
 class FlexPanel : public Element {
 public:
     static Ref<FlexPanel> Create(float gap = 8.0f) noexcept;
@@ -67,6 +69,11 @@ private:
         return direction_ == FlexDirection::Row;
     }
     float GrowOf(const Element& child) const noexcept;
+    float ShrinkOf(const Element& child) const noexcept;
+    // FlexBasis, or a negative number when the child keeps its measured size.
+    float BasisOf(const Element& child) const noexcept;
+    // Main-axis size a child starts from before grow or shrink applies.
+    float BaseMainOf(const Element& child) const noexcept;
     std::vector<Line> BuildLines(float main_limit) noexcept;
 
     float gap_ = 8.0f;

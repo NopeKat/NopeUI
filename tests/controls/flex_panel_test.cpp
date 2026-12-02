@@ -33,6 +33,14 @@ nopeui::Ref<nopeui::Border> Fixed(float width, float height) {
     return border;
 }
 
+// A child that sizes itself from its content instead of an explicit width, so
+// the flex main-axis size decides how wide it ends up.
+nopeui::Ref<nopeui::Border> Auto(float width, float height) {
+    auto border = nopeui::Border::Create();
+    border->SetChild(nopeui::Ref<nopeui::Element>(Fixed(width, height)));
+    return border;
+}
+
 }  // namespace
 
 int main() {
@@ -97,6 +105,68 @@ int main() {
     panel->Measure(nopeui::Size{100.0f, 300.0f});
     panel->Arrange(nopeui::Rect{0.0f, 0.0f, 100.0f, 300.0f});
     NOPEUI_CHECK(last_element->Bounds().y > 20.0f);
+
+    // Shrink: three content-sized 100 DIP children in a 150 DIP row lose 50
+    // each in proportion to their base size, so nothing overflows.
+    {
+        auto row = nopeui::FlexPanel::Create(0.0f);
+        auto a = Auto(100.0f, 20.0f);
+        auto b = Auto(100.0f, 20.0f);
+        auto c = Auto(100.0f, 20.0f);
+        nopeui::Element* a_element = a.Get();
+        nopeui::Element* c_element = c.Get();
+        row->Add(nopeui::Ref<nopeui::Element>(a));
+        row->Add(nopeui::Ref<nopeui::Element>(b));
+        row->Add(nopeui::Ref<nopeui::Element>(c));
+        row->Measure(nopeui::Size{150.0f, 100.0f});
+        row->Arrange(nopeui::Rect{0.0f, 0.0f, 150.0f, 100.0f});
+        NOPEUI_CHECK(Same(a_element->Bounds().width, 50.0f));
+        NOPEUI_CHECK(Same(c_element->Bounds().width, 50.0f));
+        NOPEUI_CHECK(Same(c_element->Bounds().x + c_element->Bounds().width, 150.0f));
+    }
+
+    // A child with FlexShrink 0 keeps its size and the others take the cut.
+    {
+        auto row = nopeui::FlexPanel::Create(0.0f);
+        auto fixed_child = Auto(100.0f, 20.0f);
+        fixed_child->SetAttachedProperty(
+            nopeui::FlexShrinkProperty().name, nopeui::PropertyValue(0.0f));
+        auto soft = Auto(100.0f, 20.0f);
+        nopeui::Element* fixed_element = fixed_child.Get();
+        nopeui::Element* soft_element = soft.Get();
+        row->Add(nopeui::Ref<nopeui::Element>(fixed_child));
+        row->Add(nopeui::Ref<nopeui::Element>(soft));
+        // The roomy pass records the natural width of each child.
+        row->Measure(nopeui::Size{400.0f, 100.0f});
+        row->Arrange(nopeui::Rect{0.0f, 0.0f, 400.0f, 100.0f});
+        const float natural = fixed_element->Bounds().width;
+        row->Measure(nopeui::Size{120.0f, 100.0f});
+        row->Arrange(nopeui::Rect{0.0f, 0.0f, 120.0f, 100.0f});
+        NOPEUI_CHECK(Same(fixed_element->Bounds().width, natural));
+        NOPEUI_CHECK(Same(soft_element->Bounds().width, 120.0f - natural));
+    }
+
+    // FlexBasis overrides the measured size as the starting point, and the
+    // element's own MaxWidth still caps it.
+    {
+        auto row = nopeui::FlexPanel::Create(0.0f);
+        auto wide = Auto(10.0f, 20.0f);
+        wide->SetAttachedProperty(
+            nopeui::FlexBasisProperty().name, nopeui::PropertyValue(60.0f));
+        auto capped = Auto(10.0f, 20.0f);
+        capped->SetAttachedProperty(
+            nopeui::FlexBasisProperty().name, nopeui::PropertyValue(60.0f));
+        capped->SetMaxWidth(30.0f);
+        nopeui::Element* wide_element = wide.Get();
+        nopeui::Element* capped_element = capped.Get();
+        row->Add(nopeui::Ref<nopeui::Element>(wide));
+        row->Add(nopeui::Ref<nopeui::Element>(capped));
+        row->Measure(nopeui::Size{200.0f, 100.0f});
+        row->Arrange(nopeui::Rect{0.0f, 0.0f, 200.0f, 100.0f});
+        NOPEUI_CHECK(Same(wide_element->Bounds().width, 60.0f));
+        NOPEUI_CHECK(Same(capped_element->Bounds().width, 30.0f));
+        NOPEUI_CHECK(Same(capped_element->Bounds().x, 60.0f));
+    }
 
     // Hit testing finds a child and a painted frame walks them.
     NOPEUI_CHECK(panel->HitTest(nopeui::Point{5.0f, 5.0f}) != panel.Get());

@@ -34,6 +34,14 @@ const AttachedPropertyMetadata& DockProperty() noexcept;
 // FlexGrow is the share of leftover main-axis space a FlexPanel child asks for.
 const AttachedPropertyMetadata& FlexGrowProperty() noexcept;
 
+// FlexShrink is the share of the shortfall a child gives back when the line
+// overflows. It defaults to 1, so children shrink before they clip.
+const AttachedPropertyMetadata& FlexShrinkProperty() noexcept;
+
+// FlexBasis is the child's starting main-axis size. A negative value means
+// auto: the child starts from its measured size.
+const AttachedPropertyMetadata& FlexBasisProperty() noexcept;
+
 }  // namespace nopeui
 
 #endif  // NOPEUI_LAYOUT_ATTACHED_H_

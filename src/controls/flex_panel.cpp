@@ -128,12 +128,50 @@ float FlexPanel::GrowOf(const Element& child) const noexcept {
     return std::max(0.0f, grow);
 }
 
+float FlexPanel::ShrinkOf(const Element& child) const noexcept {
+    PropertyValue value;
+    float shrink = 1.0f;
+    if (!child.GetAttachedProperty(FlexShrinkProperty().name, &value) ||
+        !value.AsFloat(&shrink)) {
+        return 1.0f;
+    }
+    return std::max(0.0f, shrink);
+}
+
+float FlexPanel::BasisOf(const Element& child) const noexcept {
+    PropertyValue value;
+    float basis = -1.0f;
+    if (!child.GetAttachedProperty(FlexBasisProperty().name, &value) ||
+        !value.AsFloat(&basis)) {
+        return -1.0f;
+    }
+    return basis >= 0.0f ? basis : -1.0f;
+}
+
+float FlexPanel::BaseMainOf(const Element& child) const noexcept {
+    const bool row = IsRow();
+    float size = BasisOf(child);
+    if (size < 0.0f) {
+        const Size measured = child.DesiredSize();
+        size = row ? measured.width : measured.height;
+    }
+    const float min_size = row ? child.MinWidth() : child.MinHeight();
+    const float max_size = row ? child.MaxWidth() : child.MaxHeight();
+    if (min_size > 0.0f) {
+        size = std::max(size, min_size);
+    }
+    if (max_size > 0.0f) {
+        size = std::min(size, max_size);
+    }
+    return std::max(0.0f, size);
+}
+
 std::vector<FlexPanel::Line> FlexPanel::BuildLines(float main_limit) noexcept {
     std::vector<Line> lines;
-    const bool row = IsRow();
     for (const auto& child : children_) {
         const Size measured = child->DesiredSize();
-        const float main = row ? measured.width : measured.height;
+        const bool row = IsRow();
+        const float main = BaseMainOf(*child);
         const float cross = row ? measured.height : measured.width;
         if (lines.empty()) {
             lines.emplace_back();
@@ -188,16 +226,27 @@ Size FlexPanel::ArrangeOverride(Size final_size) noexcept {
         // Wrap on each line keeps its own cross extent so lines stack.
         const float slot_cross = wrap_ ? line.cross : std::max(line.cross, full_cross);
         float total_grow = 0.0f;
+        float total_shrink = 0.0f;
         for (const Element* item : line.items) {
             total_grow += GrowOf(*item);
+            total_shrink += ShrinkOf(*item) * BaseMainOf(*item);
         }
-        const float leftover = std::max(0.0f, main_limit - line.main);
-        const float share = total_grow > 0.0f ? leftover / total_grow : 0.0f;
+        // Grow with the leftover space, shrink with the shortfall. The shrink
+        // weights scale with the base size, so a wide child gives back more
+        // than a narrow one instead of both losing the same number of DIP.
+        const float leftover = main_limit - line.main;
+        const float grow_share = leftover > 0.0f && total_grow > 0.0f
+            ? leftover / total_grow
+            : 0.0f;
+        const float shrink_share = leftover < 0.0f && total_shrink > 0.0f
+            ? leftover / total_shrink
+            : 0.0f;
         float main_offset = row ? bounds_.x : bounds_.y;
         for (Element* item : line.items) {
-            const Size measured = item->DesiredSize();
-            const float main_size = (row ? measured.width : measured.height) +
-                share * GrowOf(*item);
+            const float base_main = BaseMainOf(*item);
+            float main_size = base_main + grow_share * GrowOf(*item) +
+                shrink_share * ShrinkOf(*item) * base_main;
+            main_size = std::max(0.0f, main_size);
             if (row) {
                 item->Arrange(Rect{main_offset, cross_offset, main_size, slot_cross});
                 main_offset += main_size + gap_;
