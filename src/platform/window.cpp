@@ -75,6 +75,18 @@ bool IsDarkColor(std::uint32_t color) noexcept {
 constexpr std::uint32_t kCloseHoverColor = 0xC42B1C;
 constexpr std::uint32_t kClosePressedColor = 0x9E2A1E;
 
+// Rounded paths need a factory, and the render target only exposes one through
+// a void accessor, so the caption glyphs keep their own single threaded one.
+ID2D1Factory* CaptionFactory() noexcept {
+    static ComPtr<ID2D1Factory> factory = [] {
+        ComPtr<ID2D1Factory> created;
+        D2D1CreateFactory(
+            D2D1_FACTORY_TYPE_SINGLE_THREADED, created.GetAddressOf());
+        return created;
+    }();
+    return factory.Get();
+}
+
 // Caption icons live on a 16 unit grid that maps one to one onto the 16 DIP
 // frame. The ink follows the native WinUI metrics: 10 DIP bar and cross, a 9
 // DIP box, and two 8 DIP boxes offset by 2 DIP, all stroked at 1 DIP.
@@ -145,31 +157,83 @@ protected:
                     kStroke);
                 break;
             case Kind::Restore: {
-                // SquareMultiple: the back square is drawn first, the front
-                // square's area is repainted with the cell color, then the
-                // front outline goes on top. Both squares are 9 DIP so the
-                // restore glyph reads at the same weight as the maximize one;
-                // the back square peeks out 1 DIP on the top and right edges.
-                target->DrawRoundedRectangle(
-                    D2D1::RoundedRect(
-                        D2D1::RectF(x(4.5f), y(2.5f), x(13.5f), y(11.5f)),
-                        1.5f * kScale,
-                        1.5f * kScale),
-                    brush.Get(),
-                    kStroke);
-                ComPtr<ID2D1SolidColorBrush> backdrop;
-                if (SUCCEEDED(target->CreateSolidColorBrush(
-                        D2D1::ColorF(backdrop_), backdrop.GetAddressOf()))) {
-                    target->FillRoundedRectangle(
-                        D2D1::RoundedRect(
-                            D2D1::RectF(x(2.0f), y(4.0f), x(11.5f), y(14.0f)),
-                            2.0f * kScale,
-                            2.0f * kScale),
-                        backdrop.Get());
+                // Two 8 DIP squares offset by 2 DIP, centred as a pair: the
+                // front square runs 3..11 and the back one 5..13, so the whole
+                // mark spans 3..13 in both axes. Only the outer frame of the
+                // back square is kept: the top edge with its full corner and
+                // the right edge, which stops one DIP before the bottom.
+                //
+                // Both open ends end in a quarter disc: its centre sits on the
+                // inner edge of the ink and its radius equals the stroke width,
+                // so the ink's outer edge curls through a quarter turn and the
+                // inner edge stays straight. That keeps the ends from reading
+                // as a cut or a bulge.
+                const float radius = 1.5f * kScale;
+                ID2D1Factory* factory = CaptionFactory();
+                ComPtr<ID2D1PathGeometry> back;
+                ComPtr<ID2D1GeometrySink> sink;
+                if (factory != nullptr &&
+                    SUCCEEDED(factory->CreatePathGeometry(back.GetAddressOf())) &&
+                    SUCCEEDED(back->Open(sink.GetAddressOf()))) {
+                    sink->BeginFigure(
+                        D2D1::Point2F(x(6.5f), y(3.5f)), D2D1_FIGURE_BEGIN_HOLLOW);
+                    sink->AddLine(D2D1::Point2F(x(11.0f), y(3.5f)));
+                    sink->AddArc(D2D1::ArcSegment(
+                        D2D1::Point2F(x(12.5f), y(5.0f)),
+                        D2D1::SizeF(radius, radius),
+                        0.0f,
+                        D2D1_SWEEP_DIRECTION_CLOCKWISE,
+                        D2D1_ARC_SIZE_SMALL));
+                    sink->AddLine(D2D1::Point2F(x(12.5f), y(9.5f)));
+                    sink->EndFigure(D2D1_FIGURE_END_OPEN);
+                    sink->Close();
+                    target->DrawGeometry(back.Get(), brush.Get(), kStroke);
+
+                    const auto fill_quarter_disc =
+                        [&](const D2D1_POINT_2F& centre,
+                            const D2D1_POINT_2F& from,
+                            const D2D1_POINT_2F& to,
+                            D2D1_SWEEP_DIRECTION sweep) {
+                            ComPtr<ID2D1PathGeometry> disc;
+                            ComPtr<ID2D1GeometrySink> disc_sink;
+                            if (factory == nullptr ||
+                                FAILED(factory->CreatePathGeometry(
+                                    disc.GetAddressOf())) ||
+                                FAILED(disc->Open(disc_sink.GetAddressOf()))) {
+                                return;
+                            }
+                            disc_sink->BeginFigure(
+                                centre, D2D1_FIGURE_BEGIN_FILLED);
+                            disc_sink->AddLine(from);
+                            disc_sink->AddArc(D2D1::ArcSegment(
+                                to,
+                                D2D1::SizeF(kScale, kScale),
+                                0.0f,
+                                sweep,
+                                D2D1_ARC_SIZE_SMALL));
+                            disc_sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+                            disc_sink->Close();
+                            target->FillGeometry(disc.Get(), brush.Get());
+                        };
+
+                    // Horizontal end: centre on the ink's lower edge, sweeping
+                    // from the upper edge round to the left.
+                    fill_quarter_disc(
+                        D2D1::Point2F(x(6.5f), y(4.0f)),
+                        D2D1::Point2F(x(6.5f), y(3.0f)),
+                        D2D1::Point2F(x(5.5f), y(4.0f)),
+                        D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE);
+                    // Vertical end: centre on the ink's left edge, sweeping from
+                    // the right edge round to the bottom.
+                    fill_quarter_disc(
+                        D2D1::Point2F(x(12.0f), y(9.5f)),
+                        D2D1::Point2F(x(13.0f), y(9.5f)),
+                        D2D1::Point2F(x(12.0f), y(10.5f)),
+                        D2D1_SWEEP_DIRECTION_CLOCKWISE);
                 }
                 target->DrawRoundedRectangle(
                     D2D1::RoundedRect(
-                        D2D1::RectF(x(2.5f), y(4.5f), x(11.5f), y(13.5f)),
+                        D2D1::RectF(x(3.5f), y(5.5f), x(10.5f), y(12.5f)),
                         1.5f * kScale,
                         1.5f * kScale),
                     brush.Get(),
