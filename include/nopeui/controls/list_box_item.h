@@ -36,6 +36,12 @@ public:
         return L"ListBoxItem";
     }
 
+    const PropertyMetadata* ControlPropertyTable(std::size_t* count) const noexcept override;
+    bool GetControlProperty(std::wstring_view name, PropertyValue* value) const noexcept override;
+    bool SetControlProperty(
+        std::wstring_view name,
+        const PropertyValue& value) noexcept override;
+
 protected:
     Size MeasureOverride(Size available) noexcept override;
     void PaintContent(ID2D1RenderTarget* target) noexcept override;
@@ -64,6 +70,7 @@ private:
     std::unique_ptr<graphics::TextRun> run_;
     ListBox* owner_ = nullptr;
     std::size_t index_ = 0;
+    float corner_radius_ = 4.0f;
     bool selected_ = false;
     bool hovered_ = false;
     bool pressed_ = false;

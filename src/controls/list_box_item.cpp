@@ -26,7 +26,13 @@ using Microsoft::WRL::ComPtr;
 namespace {
 constexpr float kPaddingX = 10.0f;
 constexpr float kRowHeight = 32.0f;
-constexpr float kCornerRadius = 4.0f;
+// The row hit area stays full width; only the selection plate is inset, the
+// same way a NavigationViewItem carries a 4 DIP margin around its fill.
+constexpr float kSelectionInset = 4.0f;
+
+const PropertyMetadata kListBoxItemProperties[] = {
+    {L"CornerRadius", PropertyValueType::Float, PropertyFlags::AffectsRender, PropertyValue(4.0f)},
+};
 }  // namespace
 
 Ref<ListBoxItem> ListBoxItem::Create(std::wstring text) noexcept {
@@ -67,28 +73,33 @@ Size ListBoxItem::MeasureOverride(Size available) noexcept {
 void ListBoxItem::PaintContent(ID2D1RenderTarget* target) noexcept {
     const Theme& colors = Colors();
     const ControlState state = ResolveControlState(IsEnabled(), hovered_, pressed_);
+    const D2D1_RECT_F plate = D2D1::RectF(
+        bounds_.x + kSelectionInset,
+        bounds_.y,
+        bounds_.Right() - kSelectionInset,
+        bounds_.Bottom());
+
     std::uint32_t background = 0;
+    float alpha = 1.0f;
     if (selected_) {
-        background = colors.accent;
+        // Subtle selected fill: a low-alpha wash of the text color, matching the
+        // neutral NavigationViewItem selection instead of tinting it with accent.
+        background = colors.text;
+        alpha = state == ControlState::Pressed
+            ? 0.04f
+            : (state == ControlState::Hovered ? 0.09f : 0.06f);
     } else if (state == ControlState::Pressed) {
         background = colors.button_pressed;
     } else if (state == ControlState::Hovered) {
         background = colors.button_hover;
     }
-    if (background != 0) {
+    if (background != 0 && plate.right > plate.left) {
         ComPtr<ID2D1SolidColorBrush> brush;
         if (SUCCEEDED(target->CreateSolidColorBrush(
-                D2D1::ColorF(background, selected_ ? 0.32f : 1.0f),
+                D2D1::ColorF(background, alpha),
                 brush.GetAddressOf()))) {
             target->FillRoundedRectangle(
-                D2D1::RoundedRect(
-                    D2D1::RectF(
-                        bounds_.x,
-                        bounds_.y,
-                        bounds_.Right(),
-                        bounds_.Bottom()),
-                    kCornerRadius,
-                    kCornerRadius),
+                D2D1::RoundedRect(plate, corner_radius_, corner_radius_),
                 brush.Get());
         }
     }
@@ -100,7 +111,9 @@ void ListBoxItem::PaintContent(ID2D1RenderTarget* target) noexcept {
             : colors.text_disabled;
         run_->Draw(
             target,
-            Point{bounds_.x + kPaddingX, bounds_.y + (bounds_.height - text.height) / 2.0f},
+            Point{
+                plate.left + kPaddingX,
+                bounds_.y + (bounds_.height - text.height) / 2.0f},
             color);
     }
 
@@ -108,15 +121,16 @@ void ListBoxItem::PaintContent(ID2D1RenderTarget* target) noexcept {
         ComPtr<ID2D1SolidColorBrush> focus;
         if (SUCCEEDED(target->CreateSolidColorBrush(
                 D2D1::ColorF(colors.accent), focus.GetAddressOf()))) {
+            const float radius = std::max(0.0f, corner_radius_ - 1.0f);
             target->DrawRoundedRectangle(
                 D2D1::RoundedRect(
                     D2D1::RectF(
-                        bounds_.x + 1.0f,
-                        bounds_.y + 1.0f,
-                        bounds_.Right() - 1.0f,
-                        bounds_.Bottom() - 1.0f),
-                    kCornerRadius - 1.0f,
-                    kCornerRadius - 1.0f),
+                        plate.left + 1.0f,
+                        plate.top + 1.0f,
+                        plate.right - 1.0f,
+                        plate.bottom - 1.0f),
+                    radius,
+                    radius),
                 focus.Get(),
                 1.0f);
         }
@@ -201,6 +215,38 @@ void ListBoxItem::RemoveFromAccessibilitySelection() noexcept {
 
 Element* ListBoxItem::AccessibilitySelectionContainer() noexcept {
     return owner_;
+}
+
+const PropertyMetadata* ListBoxItem::ControlPropertyTable(std::size_t* count) const noexcept {
+    if (count != nullptr) {
+        *count = std::size(kListBoxItemProperties);
+    }
+    return kListBoxItemProperties;
+}
+
+bool ListBoxItem::GetControlProperty(
+    std::wstring_view name,
+    PropertyValue* value) const noexcept {
+    if (name != L"CornerRadius") {
+        return false;
+    }
+    *value = PropertyValue(corner_radius_);
+    return true;
+}
+
+bool ListBoxItem::SetControlProperty(
+    std::wstring_view name,
+    const PropertyValue& value) noexcept {
+    if (name != L"CornerRadius") {
+        return false;
+    }
+    float radius = 0.0f;
+    if (!value.AsFloat(&radius)) {
+        return false;
+    }
+    corner_radius_ = std::max(0.0f, radius);
+    Invalidate();
+    return true;
 }
 
 }  // namespace nopeui
