@@ -181,6 +181,14 @@ public:
     // Fits a column to its header and the early rows, the same as a double
     // click on the separator to the left of it.
     void AutoFitColumn(std::size_t column) noexcept;
+    // Rows AutoFitColumn measures. Zero measures every row; the default is
+    // 2000, which keeps a double click off the UI thread on a long list.
+    void SetAutoFitRowLimit(std::size_t rows) noexcept {
+        auto_fit_row_limit_ = rows;
+    }
+    std::size_t AutoFitRowLimit() const noexcept {
+        return auto_fit_row_limit_;
+    }
     ListViewHeader* Header() const noexcept {
         return header_ ? header_.Get() : nullptr;
     }
@@ -298,6 +306,7 @@ private:
     std::size_t sort_column_ = kNoItemIndex;
     float row_height_ = 36.0f;
     float header_height_ = 32.0f;
+    std::size_t auto_fit_row_limit_ = 2000;
     bool sort_ascending_ = true;
     ListSelectionMode selection_mode_ = ListSelectionMode::Single;
 };

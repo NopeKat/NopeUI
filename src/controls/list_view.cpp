@@ -26,9 +26,6 @@ using Microsoft::WRL::ComPtr;
 namespace {
 constexpr float kPaddingX = kListViewColumnPadding;
 constexpr float kUnboundedHeight = 100000.0f;
-// Auto-fit stops after this many rows, so a very long list sizes to its early
-// content instead of blocking the UI thread on a full text measurement pass.
-constexpr std::size_t kAutoFitRowLimit = 2000;
 
 // Case-insensitive comparison used by SortBy: cell text is user data, so
 // "Alpha" sorts before "bravo" instead of after it.
@@ -785,7 +782,9 @@ void ListView::AutoFitColumn(std::size_t column) noexcept {
         }
     };
     consider(columns_[column].header);
-    const std::size_t limit = (std::min)(rows_.size(), kAutoFitRowLimit);
+    const std::size_t limit = auto_fit_row_limit_ == 0
+        ? rows_.size()
+        : (std::min)(rows_.size(), auto_fit_row_limit_);
     for (std::size_t index = 0; index < limit; ++index) {
         consider(rows_[index].CellText(column));
     }

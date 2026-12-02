@@ -279,7 +279,17 @@ int main() {
     scroller->SetHorizontalOffset(0.0f);
     view->Arrange(nopeui::Rect{0.0f, 0.0f, 320.0f, 320.0f});
     NOPEUI_CHECK(view->Columns()[0].width == 200.0f);
+    // The row limit bounds the measurement pass; zero measures every row.
+    nopeui::ListViewRow wide_row;
+    wide_row.cells = {L"Widest cell"};
+    view->SetRow(1, wide_row);
+    view->SetAutoFitRowLimit(1);
     view->AutoFitColumn(0);
+    const float narrow_fit = view->Columns()[0].width;
+    NOPEUI_CHECK(view->AutoFitRowLimit() == 1);
+    view->SetAutoFitRowLimit(0);
+    view->AutoFitColumn(0);
+    NOPEUI_CHECK(view->Columns()[0].width > narrow_fit);
     const float fitted = view->Columns()[0].width;
     NOPEUI_CHECK(fitted < 200.0f);
     NOPEUI_CHECK(fitted >= 40.0f);
