@@ -98,6 +98,10 @@ add_executable(nopeui_layout_element_test layout/element_layout_test.cpp)
 target_link_libraries(nopeui_layout_element_test PRIVATE nopeui_controls nopeui_layout)
 nopeui_add_test(nopeui_layout.element_test nopeui_layout_element_test)
 
+add_executable(nopeui_layout_fluid_test layout/fluid_test.cpp)
+target_link_libraries(nopeui_layout_fluid_test PRIVATE nopeui_layout)
+nopeui_add_test(nopeui_layout.fluid_test nopeui_layout_fluid_test)
+
 add_executable(nopeui_layout_grid_test layout/grid_test.cpp)
 target_link_libraries(nopeui_layout_grid_test PRIVATE nopeui_controls nopeui_layout)
 nopeui_add_test(nopeui_layout.grid_test nopeui_layout_grid_test)

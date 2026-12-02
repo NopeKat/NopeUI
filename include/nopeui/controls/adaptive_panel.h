@@ -39,6 +39,15 @@ public:
         }
     }
 
+    // Called on every width change, before the tier handler, so type sizes and
+    // spacing can flow with the container instead of stepping at a breakpoint.
+    void SetResizeLayout(std::function<void(float)> handler) {
+        resize_layout_ = std::move(handler);
+        if (bounds_.width > 0.0f) {
+            resize_layout_(bounds_.width);
+        }
+    }
+
     void SetBreakpoint(float width) noexcept {
         SetBreakpoints(width, medium_breakpoint_);
     }
@@ -74,6 +83,10 @@ protected:
     AdaptivePanel() noexcept = default;
 
     void OnSizeChanged(Size, Size current) noexcept override {
+        if (resize_layout_ && current.width != last_width_) {
+            last_width_ = current.width;
+            resize_layout_(current.width);
+        }
         Update(current.width);
     }
 
@@ -98,9 +111,11 @@ private:
 
     float breakpoint_ = 620.0f;
     float medium_breakpoint_ = 1000.0f;
+    float last_width_ = -1.0f;
     WidthTier tier_ = WidthTier::Wide;
     std::function<void(bool)> narrow_layout_;
     std::function<void(WidthTier)> tier_layout_;
+    std::function<void(float)> resize_layout_;
 };
 
 }  // namespace nopeui
