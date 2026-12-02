@@ -72,6 +72,28 @@ bool IsDarkColor(std::uint32_t color) noexcept {
     return luminance < 128000u;
 }
 
+// Accessibility can be told to open every application maximized. Reading it
+// once lets the first show land in the maximized state directly, instead of
+// presenting a normal sized frame that the system maximizes a moment later.
+bool MaximizeOnOpenEnabled() noexcept {
+    static const bool enabled = [] {
+        DWORD value = 0;
+        DWORD size = sizeof(value);
+        if (RegGetValueW(
+                HKEY_CURRENT_USER,
+                L"Software\\Microsoft\\Accessibility",
+                L"MaximizeWindowsByDefault",
+                RRF_RT_REG_DWORD,
+                nullptr,
+                &value,
+                &size) != ERROR_SUCCESS) {
+            return false;
+        }
+        return value != 0;
+    }();
+    return enabled;
+}
+
 constexpr std::uint32_t kCloseHoverColor = 0xC42B1C;
 constexpr std::uint32_t kClosePressedColor = 0x9E2A1E;
 
@@ -326,10 +348,24 @@ Result<Ref<Window>> Window::Create(int width, int height, std::u16string_view ti
     // monitor the new window actually landed on before creating the swap chain
     // or laying out content.
     const UINT dpi = QueryWindowDpi(hwnd);
-    const int scaled_width = static_cast<int>(
+    int scaled_width = static_cast<int>(
         std::lround(static_cast<double>(width) * DpiScaleFrom(dpi)));
-    const int scaled_height = static_cast<int>(
+    int scaled_height = static_cast<int>(
         std::lround(static_cast<double>(height) * DpiScaleFrom(dpi)));
+
+    // Windows can open every new window maximized ("Maximize apps on open"),
+    // and the requested size then becomes the restore size. Keep that restore
+    // state inside the work area, or restoring drops the window under the
+    // taskbar and off the screen.
+    MONITORINFO monitor_info{};
+    monitor_info.cbSize = sizeof(monitor_info);
+    if (GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor_info) != FALSE) {
+        const int work_width = static_cast<int>(monitor_info.rcWork.right - monitor_info.rcWork.left);
+        const int work_height = static_cast<int>(monitor_info.rcWork.bottom - monitor_info.rcWork.top);
+        scaled_width = std::min(scaled_width, work_width);
+        scaled_height = std::min(scaled_height, work_height);
+    }
+
     const BOOL resized = SetWindowPos(
             hwnd,
             nullptr,
@@ -401,7 +437,7 @@ void Window::Show() noexcept {
                 graphics_->SetAsyncCommit(true);
             }
         }
-        ShowWindow(hwnd_, SW_SHOWNORMAL);
+        ShowWindow(hwnd_, MaximizeOnOpenEnabled() ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL);
         UpdateWindow(hwnd_);
         if (graphics_ != nullptr) {
             graphics_->UpdateCommitInterval();
