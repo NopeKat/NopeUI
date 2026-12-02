@@ -21,6 +21,7 @@ enum class AccessibleRole {
     ListItem,
     Header,
     HeaderItem,
+    ComboBox,
 };
 
 }  // namespace nopeui

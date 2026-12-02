@@ -116,19 +116,23 @@ add_library(nopeui_controls STATIC
     src/controls/button.cpp
     src/controls/canvas.cpp
     src/controls/check_box.cpp
+    src/controls/combo_box.cpp
     src/controls/content_presenter.cpp
+    src/controls/content_dialog.cpp
     src/controls/context_menu.cpp
     src/controls/dock_panel.cpp
     src/controls/flex_panel.cpp
     src/controls/flyout.cpp
     src/controls/grid.cpp
     src/controls/image.cpp
+    src/controls/info_bar.cpp
     src/controls/label.cpp
     src/controls/list_box.cpp
     src/controls/list_box_item.cpp
     src/controls/list_view.cpp
     src/controls/list_view_header.cpp
     src/controls/menu_bar.cpp
+    src/controls/menu_flyout.cpp
     src/controls/progress_bar.cpp
     src/controls/radio_button.cpp
     src/controls/scroll_viewer.cpp
