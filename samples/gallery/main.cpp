@@ -510,10 +510,22 @@ std::size_t PageIndex(PageId id) {
     return static_cast<std::size_t>(id);
 }
 
-graphics::TextStyle TitleStyle(bool wrap) {
+graphics::TextStyle TitleStyle(samples::WidthTier tier) {
     graphics::TextStyle style = PageTitleStyle();
-    style.size = wrap ? 20.0f : 22.0f;
-    style.wrap = wrap;
+    switch (tier) {
+        case samples::WidthTier::Narrow:
+            style.size = 20.0f;
+            style.wrap = true;
+            break;
+        case samples::WidthTier::Medium:
+            style.size = 21.0f;
+            style.wrap = true;
+            break;
+        case samples::WidthTier::Wide:
+            style.size = 22.0f;
+            style.wrap = false;
+            break;
+    }
     return style;
 }
 
@@ -541,15 +553,15 @@ struct Shell {
     std::vector<PageId> sample_map;
     std::vector<PageId> app_map;
     PageId current = PageId::Controls;
-    bool narrow = false;
+    samples::WidthTier tier = samples::WidthTier::Wide;
     bool updating = false;
     bool built = false;
 
     void Build();
     Ref<StackPanel> BuildPage(PageId id);
     void ShowPage(PageId id);
-    void ApplyWidth(bool is_narrow);
-    void LayoutPanels(bool fold);
+    void ApplyWidth(samples::WidthTier width_tier);
+    void LayoutPanels(samples::WidthTier width_tier);
     void RebuildNav();
     void UpdateCompactNav();
     bool HandleKey(unsigned int key);
@@ -681,7 +693,7 @@ void Shell::Build() {
     RebuildNav();
     ShowPage(current);
     built = true;
-    page->SetNarrowLayout([this](bool is_narrow) { ApplyWidth(is_narrow); });
+    page->SetTierLayout([this](samples::WidthTier width_tier) { ApplyWidth(width_tier); });
     page->on_key = [this](unsigned int key) { return HandleKey(key); };
 }
 
@@ -748,8 +760,8 @@ bool Shell::HandleKey(unsigned int key) {
     return false;
 }
 
-void Shell::LayoutPanels(bool fold) {
-    if (fold) {
+void Shell::LayoutPanels(samples::WidthTier width_tier) {
+    if (width_tier == samples::WidthTier::Narrow) {
         // One column, four rows, and a dock tall enough for its edges.
         panels.grid->SetColumns({StarLength(1.0f)});
         panels.grid->SetRows(std::vector<GridLength>(4, AutoLength()));
@@ -758,6 +770,18 @@ void Shell::LayoutPanels(bool fold) {
         PlaceCell(*panels.cell_c, 2, 0, 1);
         PlaceCell(*panels.cell_d, 3, 0, 1);
         panels.dock->SetHeight(200.0f);
+        panels.grid->InvalidateLayout();
+        return;
+    }
+    if (width_tier == samples::WidthTier::Medium) {
+        // Two columns: the auto column keeps its demo, the rest share a row.
+        panels.grid->SetColumns({AutoLength(), StarLength(1.0f)});
+        panels.grid->SetRows({AutoLength(), AutoLength()});
+        PlaceCell(*panels.cell_a, 0, 0, 1);
+        PlaceCell(*panels.cell_b, 0, 1, 1);
+        PlaceCell(*panels.cell_c, 1, 0, 1);
+        PlaceCell(*panels.cell_d, 1, 1, 1);
+        panels.dock->SetHeight(160.0f);
         panels.grid->InvalidateLayout();
         return;
     }
@@ -771,30 +795,41 @@ void Shell::LayoutPanels(bool fold) {
     panels.grid->InvalidateLayout();
 }
 
-void Shell::ApplyWidth(bool is_narrow) {
-    if (built && is_narrow == narrow) {
+void Shell::ApplyWidth(samples::WidthTier width_tier) {
+    if (built && width_tier == tier) {
         return;
     }
-    narrow = is_narrow;
-    layout->SetColumns({PixelLength(narrow ? 0.0f : 240.0f), StarLength(1.0f)});
-    pane->SetWidth(narrow ? 0.0f : 240.0f);
+    tier = width_tier;
+    const bool narrow = tier == samples::WidthTier::Narrow;
+    const float pane_width = tier == samples::WidthTier::Wide
+        ? 240.0f
+        : (tier == samples::WidthTier::Medium ? 200.0f : 0.0f);
+    layout->SetColumns({PixelLength(pane_width), StarLength(1.0f)});
+    pane->SetWidth(pane_width);
     pane->SetVisible(!narrow);
     nav->SetVisible(!narrow);
     pane->SetPadding(narrow
         ? Thickness{}
-        : Thickness{16.0f, 16.0f, 16.0f, 12.0f});
-    // The pane folds away below the breakpoint; a short strip of page buttons
-    // keeps navigation reachable.
+        : (tier == samples::WidthTier::Wide
+            ? Thickness{16.0f, 16.0f, 16.0f, 12.0f}
+            : Thickness{12.0f, 16.0f, 12.0f, 12.0f}));
+    // The pane folds away below the narrow breakpoint; a short strip of page
+    // buttons keeps navigation reachable.
     compact_nav->SetVisible(narrow);
-    content->SetMargin(narrow
-        ? Thickness{14.0f, 8.0f, 14.0f, 16.0f}
-        : Thickness{24.0f, 20.0f, 24.0f, 28.0f});
+    content->SetMargin(tier == samples::WidthTier::Wide
+        ? Thickness{24.0f, 20.0f, 24.0f, 28.0f}
+        : (tier == samples::WidthTier::Medium
+            ? Thickness{20.0f, 16.0f, 20.0f, 24.0f}
+            : Thickness{14.0f, 8.0f, 14.0f, 16.0f}));
 
+    const float spacing = tier == samples::WidthTier::Wide
+        ? 14.0f
+        : (tier == samples::WidthTier::Medium ? 12.0f : 10.0f);
     for (std::size_t index = 0; index < kPageCount; ++index) {
-        pages[index]->SetSpacing(narrow ? 10.0f : 14.0f);
-        titles[index]->SetTextStyle(TitleStyle(narrow));
+        pages[index]->SetSpacing(spacing);
+        titles[index]->SetTextStyle(TitleStyle(tier));
     }
-    LayoutPanels(narrow);
+    LayoutPanels(tier);
 }
 
 void Shell::RebuildNav() {
@@ -913,6 +948,14 @@ int RunGallerySelfTest() {
           "the filtered row is Popups");
     shell.search->SetText(L"");
     Check(shell.sample_list->ItemCount() == 3, "clearing the search restores rows");
+
+    root->Measure(Size{820.0f, 900.0f});
+    root->Arrange(Rect{0.0f, 0.0f, 820.0f, 900.0f});
+    Check(shell.page->Tier() == samples::WidthTier::Medium,
+          "an 820 DIP window renders the medium layout");
+    Check(shell.pane->IsVisible(), "medium layout keeps the navigation pane");
+    Check(shell.pane->Width() == 200.0f, "medium layout narrows the pane to 200 DIP");
+    Check(!shell.compact_nav->IsVisible(), "medium layout hides the compact nav");
 
     root->Measure(Size{520.0f, 900.0f});
     root->Arrange(Rect{0.0f, 0.0f, 520.0f, 900.0f});
