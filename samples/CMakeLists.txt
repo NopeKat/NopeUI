@@ -1,10 +1,3 @@
-add_executable(nopeui_window_smoke WIN32
-    window_smoke/main.cpp
-)
-
-target_include_directories(nopeui_window_smoke PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/common)
-target_link_libraries(nopeui_window_smoke PRIVATE nopeui_platform nopeui_controls)
-
 add_executable(nopeui_gallery WIN32
     gallery/main.cpp
 )
@@ -17,20 +10,6 @@ if(BUILD_TESTING)
         NAME nopeui_samples.gallery_self_test
         COMMAND nopeui_gallery --self-test)
 endif()
-
-add_executable(nopeui_xaml_smoke WIN32
-    xaml_smoke/main.cpp
-)
-
-target_link_libraries(nopeui_xaml_smoke PRIVATE nopeui_platform nopeui_markup)
-
-add_custom_command(
-    TARGET nopeui_xaml_smoke POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${CMAKE_CURRENT_SOURCE_DIR}/xaml_smoke/page.xaml"
-        "$<TARGET_FILE_DIR:nopeui_xaml_smoke>/page.xaml"
-    VERBATIM
-)
 
 add_executable(nopeui_frame_benchmark
     frame_benchmark/main.cpp

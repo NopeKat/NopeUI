@@ -10,10 +10,10 @@ param(
     [switch]$AllowDirty
 )
 
-# Assembles the preview package: headers, x64 static libraries built against
-# the dynamic CRT, the two sample apps, a source archive and a checksum list,
-# all inside one portable zip. The working tree has to be clean so the source
-# archive matches the binaries that were just built.
+# Assembles the preview package: the NopeUI SDK (headers and x64 static
+# libraries built against the dynamic CRT), the Gallery app, a source archive
+# and a checksum list, all inside one portable zip. The working tree has to be
+# clean so the source archive matches the binaries that were just built.
 
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -74,17 +74,15 @@ foreach ($library in $libraries) {
     Copy-Item -LiteralPath $library.FullName -Destination $libTarget
 }
 
-# Sample apps and the page the xaml sample loads.
+# The Gallery is the one app delivered with the SDK; the smoke tools stay in
+# the repository and are never staged.
 $binTarget = Join-Path $stageRoot 'bin\x64'
 New-Item -ItemType Directory -Force -Path $binTarget | Out-Null
-foreach ($sample in @('nopeui_window_smoke', 'nopeui_xaml_smoke')) {
-    $exe = Join-Path $buildDir "samples\Release\$sample.exe"
-    if (-not (Test-Path -LiteralPath $exe)) {
-        throw "Missing sample binary: $exe"
-    }
-    Copy-Item -LiteralPath $exe -Destination $binTarget
+$galleryExe = Join-Path $buildDir "samples\Release\nopeui_gallery.exe"
+if (-not (Test-Path -LiteralPath $galleryExe)) {
+    throw "Missing gallery binary: $galleryExe"
 }
-Copy-Item -LiteralPath (Join-Path $repoRoot 'samples\xaml_smoke\page.xaml') -Destination $binTarget
+Copy-Item -LiteralPath $galleryExe -Destination $binTarget
 
 # Documents and the AGPL source archive.
 Copy-Item -LiteralPath (Join-Path $repoRoot 'README.md') -Destination $stageRoot
@@ -106,7 +104,7 @@ $info = @(
     "- variant: x64, static libraries, dynamic CRT (/MD)",
     "- toolchain: CMake 4.4.4, MSVC 14.50.35717, Windows SDK 10.0.26100.0",
     "- target machine needs the VC++ x64 runtime",
-    "- the sample apps run straight from bin\x64; page.xaml must stay beside nopeui_xaml_smoke.exe"
+    "- the Gallery app runs straight from bin\x64"
 )
 Set-Content -LiteralPath (Join-Path $stageRoot 'package-info.txt') -Value $info -Encoding utf8
 
@@ -114,9 +112,7 @@ Set-Content -LiteralPath (Join-Path $stageRoot 'package-info.txt') -Value $info 
 $expected = @(
     'include\nopeui\markup\xaml.h',
     'lib\x64\static\md\nopeui_base.lib',
-    'bin\x64\nopeui_window_smoke.exe',
-    'bin\x64\nopeui_xaml_smoke.exe',
-    'bin\x64\page.xaml',
+    'bin\x64\nopeui_gallery.exe',
     'README.md',
     'LICENSE',
     'package-info.txt',
@@ -129,13 +125,13 @@ foreach ($relative in $expected) {
 }
 
 if ($Smoke) {
-    $process = Start-Process -FilePath (Join-Path $binTarget 'nopeui_window_smoke.exe') -PassThru
+    $process = Start-Process -FilePath (Join-Path $binTarget 'nopeui_gallery.exe') -PassThru
     Start-Sleep -Seconds 3
     if ($process.HasExited) {
-        throw "Smoke check failed: nopeui_window_smoke exited with $($process.ExitCode)."
+        throw "Smoke check failed: the gallery exited with $($process.ExitCode)."
     }
     Stop-Process -Id $process.Id -Force
-    Write-Output "smoke: window stayed up for 3 s"
+    Write-Output "smoke: the gallery stayed up for 3 s"
 }
 
 if (Test-Path -LiteralPath $zipPath) {
@@ -149,7 +145,7 @@ if (-not (Test-Path -LiteralPath $zipPath)) {
 # Checksums cover what a preview user actually downloads plus the binaries.
 $hashes = @()
 $hashes += (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256)
-foreach ($name in @('nopeui_window_smoke.exe', 'nopeui_xaml_smoke.exe')) {
+foreach ($name in @('nopeui_gallery.exe')) {
     $hashes += (Get-FileHash -LiteralPath (Join-Path $binTarget $name) -Algorithm SHA256)
 }
 $checksumPath = Join-Path $outDir "$packageName.sha256"

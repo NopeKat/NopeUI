@@ -6,21 +6,21 @@ param(
     [int]$TimeoutSeconds = 20
 )
 
-# Full UIA walkthrough of the window smoke app: walks the tree, checks every
+# Full UIA walkthrough of the window smoke tool: walks the tree, checks every
 # control type the form page puts on screen, then reads and writes each UIA
 # pattern the providers advertise. Manual script: it is not part of CI and it
 # does not run with the golden pass. Point -TimeoutSeconds higher on slow VMs.
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $configuration = if ($Preset -like "*debug") { "Debug" } else { "Release" }
-$smokeExe = Join-Path $repoRoot ".build\$Preset\samples\$configuration\nopeui_window_smoke.exe"
+$smokeExe = Join-Path $repoRoot ".build\$Preset\tools\$configuration\smoke_window.exe"
 
 if (-not $SkipBuild) {
     & (Join-Path $PSScriptRoot "build.ps1") -Preset $Preset
 }
 
 if (-not (Test-Path -LiteralPath $smokeExe)) {
-    throw "window smoke app not found: $smokeExe"
+    throw "smoke_window not found: $smokeExe"
 }
 
 try {

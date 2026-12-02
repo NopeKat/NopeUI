@@ -53,7 +53,7 @@ while ((Get-Date) -lt $deadline) {
 
     $sliceDiagnostics = Join-Path $diagnosticsRoot ("slice-" + $sliceIndex)
     $output = & $fuzzer --seconds ([math]::Floor($seconds)) --seed $sliceSeed `
-        --seed-dir (Join-Path $repoRoot 'samples\xaml_smoke') --crash $crashPath `
+        --seed-dir (Join-Path $repoRoot 'tools\smoke_xaml') --crash $crashPath `
         --diagnostics-dir $sliceDiagnostics 2>&1
     $code = $LASTEXITCODE
     $output | Tee-Object -FilePath $logPath -Append | Out-Null

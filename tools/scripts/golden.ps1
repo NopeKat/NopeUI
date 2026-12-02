@@ -20,7 +20,7 @@ $sharedBaselineDir = if ($env:NOPEUI_GOLDEN_ASSETS) {
 } else {
     Join-Path $repoRoot "..\..\assets\golden"
 }
-$xamlPath = Join-Path $repoRoot "samples\xaml_smoke\page.xaml"
+$xamlPath = Join-Path $repoRoot "tools\smoke_xaml\page.xaml"
 
 if (-not $SkipBuild) {
     & (Join-Path $PSScriptRoot "build.ps1") -Preset $Preset
