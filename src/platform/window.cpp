@@ -75,18 +75,6 @@ bool IsDarkColor(std::uint32_t color) noexcept {
 constexpr std::uint32_t kCloseHoverColor = 0xC42B1C;
 constexpr std::uint32_t kClosePressedColor = 0x9E2A1E;
 
-// Rounded paths need a factory, and the render target only exposes one through
-// a void accessor, so the caption glyphs keep their own single threaded one.
-ID2D1Factory* CaptionFactory() noexcept {
-    static ComPtr<ID2D1Factory> factory = [] {
-        ComPtr<ID2D1Factory> created;
-        D2D1CreateFactory(
-            D2D1_FACTORY_TYPE_SINGLE_THREADED, created.GetAddressOf());
-        return created;
-    }();
-    return factory.Get();
-}
-
 // Caption icons live on a 16 unit grid that maps one to one onto the 16 DIP
 // frame. The ink follows the native WinUI metrics: 10 DIP bar and cross, a 9
 // DIP box, and two 8 DIP boxes offset by 2 DIP, all stroked at 1 DIP.
@@ -169,7 +157,11 @@ protected:
                 // inner edge stays straight. That keeps the ends from reading
                 // as a cut or a bulge.
                 const float radius = 1.5f * kScale;
-                ID2D1Factory* factory = CaptionFactory();
+                // The geometry must come from the target's own factory: D2D
+                // rejects a path built by a different factory at EndDraw with
+                // D2DERR_WRONG_FACTORY, which silently throws away the frame.
+                ID2D1Factory* factory = nullptr;
+                target->GetFactory(&factory);
                 ComPtr<ID2D1PathGeometry> back;
                 ComPtr<ID2D1GeometrySink> sink;
                 if (factory != nullptr &&
