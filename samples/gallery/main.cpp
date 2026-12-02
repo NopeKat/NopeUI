@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -856,6 +857,101 @@ int RunGallerySelfTest() {
     return g_self_test_failures == 0 ? 0 : 1;
 }
 
+// Frames the command line asks the bench to draw: `--bench` alone draws the
+// default, `--bench 600` draws that many. Zero means no bench.
+int BenchFrameCount(std::wstring_view command_line) {
+    constexpr int kDefaultFrames = 120;
+    const size_t marker = command_line.find(L"--bench");
+    if (marker == std::wstring_view::npos) {
+        return 0;
+    }
+    size_t cursor = marker + 7;
+    while (cursor < command_line.size() && command_line[cursor] == L' ') {
+        ++cursor;
+    }
+    int frames = 0;
+    while (cursor < command_line.size() && command_line[cursor] >= L'0' &&
+           command_line[cursor] <= L'9') {
+        frames = frames * 10 + static_cast<int>(command_line[cursor] - L'0');
+        ++cursor;
+    }
+    return frames > 0 ? frames : kDefaultFrames;
+}
+
+struct FrameBenchResult {
+    int frames = 0;
+    std::uint64_t rendered = 0;
+    double p50_ms = 0.0;
+    double p95_ms = 0.0;
+    double p99_ms = 0.0;
+    double max_ms = 0.0;
+};
+
+double Percentile(const std::vector<double>& sorted, double ratio) {
+    if (sorted.empty()) {
+        return 0.0;
+    }
+    const size_t index = static_cast<size_t>(ratio * static_cast<double>(sorted.size() - 1));
+    const size_t last = sorted.size() - 1;
+    return sorted[index < last ? index : last];
+}
+
+// Draws a fixed number of frames and keeps the time each one took, so a change
+// in the present path shows up as a number instead of an impression.
+FrameBenchResult RunFrameBench(Window& window, int frames) {
+    FrameBenchResult result;
+    result.frames = frames;
+    std::vector<double> samples;
+    samples.reserve(static_cast<size_t>(frames));
+    const std::uint64_t before = window.FrameCount();
+    for (int i = 0; i < frames; ++i) {
+        // Keep the message queue empty between frames: a long bench otherwise
+        // looks like a hung UI thread to the hang watcher.
+        MSG message{};
+        while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE) != FALSE) {
+            TranslateMessage(&message);
+            DispatchMessageW(&message);
+        }
+        const auto start = std::chrono::steady_clock::now();
+        window.RenderFrame();
+        samples.push_back(std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - start).count());
+    }
+    result.rendered = window.FrameCount() - before;
+    std::sort(samples.begin(), samples.end());
+    result.p50_ms = Percentile(samples, 0.50);
+    result.p95_ms = Percentile(samples, 0.95);
+    result.p99_ms = Percentile(samples, 0.99);
+    result.max_ms = samples.empty() ? 0.0 : samples.back();
+    return result;
+}
+
+std::string FormatBench(const FrameBenchResult& bench) {
+    char buffer[256]{};
+    std::snprintf(
+        buffer,
+        sizeof(buffer),
+        "frame bench: %d frames, rendered %llu, p50 %.3f ms, p95 %.3f ms, p99 %.3f ms, "
+        "max %.3f ms",
+        bench.frames,
+        static_cast<unsigned long long>(bench.rendered),
+        bench.p50_ms,
+        bench.p95_ms,
+        bench.p99_ms,
+        bench.max_ms);
+    return buffer;
+}
+
+void ExportDiagnosticsIfRequested(bool requested) {
+    if (!requested) {
+        return;
+    }
+    auto exported = ExportDiagnostics("gallery");
+    if (!exported.ok()) {
+        LogMessage(LogLevel::Warning, "diagnostics export failed: " + exported.error().message);
+    }
+}
+
 }  // namespace
 
 int WINAPI wWinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ PWSTR command_line_ptr, _In_ int) {
@@ -863,6 +959,17 @@ int WINAPI wWinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ PWSTR command_line_
         command_line_ptr != nullptr ? std::wstring_view(command_line_ptr) : std::wstring_view{};
     if (command_line.find(L"--self-test") != std::wstring_view::npos) {
         return RunGallerySelfTest();
+    }
+
+    // `--smoke` runs the self-test and the frame bench in one command, so a
+    // build can be checked without a person looking at a window.
+    const bool smoke = command_line.find(L"--smoke") != std::wstring_view::npos;
+    const bool dump_diagnostics =
+        command_line.find(L"--dump-diagnostics") != std::wstring_view::npos;
+    const int bench_frames = BenchFrameCount(command_line);
+    int self_test_code = 0;
+    if (smoke) {
+        self_test_code = RunGallerySelfTest();
     }
 
     // A dropped frame or a failing resize is reported through the log, so the
@@ -873,6 +980,7 @@ int WINAPI wWinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ PWSTR command_line_
     auto result = Window::Create(1100, 760, u"NopeUI Gallery");
     if (!result.ok()) {
         nopeui::LogMessage(nopeui::LogLevel::Error, result.error().message);
+        ExportDiagnosticsIfRequested(dump_diagnostics);
         nopeui::StopDiagnostics();
         return 1;
     }
@@ -894,7 +1002,22 @@ int WINAPI wWinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ PWSTR command_line_
     }
 
     window->Show();
+
+    if (smoke || bench_frames > 0) {
+        const auto bench = RunFrameBench(*window_ptr, bench_frames > 0 ? bench_frames : 120);
+        nopeui::LogMessage(
+            bench.rendered > 0 ? nopeui::LogLevel::Info : nopeui::LogLevel::Error,
+            FormatBench(bench));
+        ExportDiagnosticsIfRequested(dump_diagnostics);
+        nopeui::StopDiagnostics();
+        if (self_test_code != 0) {
+            return self_test_code;
+        }
+        return bench.rendered > 0 ? 0 : 1;
+    }
+
     auto loop = RunMessageLoop();
+    ExportDiagnosticsIfRequested(dump_diagnostics);
     nopeui::StopDiagnostics();
     if (!loop.ok()) {
         return 1;
