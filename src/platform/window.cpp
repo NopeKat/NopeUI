@@ -47,6 +47,39 @@
 
 namespace nopeui {
 
+namespace {
+
+// Caption buttons sit on the title strip, so their hover and pressed fills are
+// blended into the strip color instead of relying on transparency.
+std::uint32_t BlendCaptionColor(
+    std::uint32_t base, std::uint32_t overlay, float amount) noexcept {
+    const auto mix = [amount](std::uint32_t from, std::uint32_t to) {
+        return static_cast<std::uint32_t>(
+            std::lround(static_cast<float>(from) * (1.0f - amount) +
+                        static_cast<float>(to) * amount));
+    };
+    const std::uint32_t red = mix((base >> 16) & 0xFFu, (overlay >> 16) & 0xFFu);
+    const std::uint32_t green = mix((base >> 8) & 0xFFu, (overlay >> 8) & 0xFFu);
+    const std::uint32_t blue = mix(base & 0xFFu, overlay & 0xFFu);
+    return (red << 16) | (green << 8) | blue;
+}
+
+bool IsDarkColor(std::uint32_t color) noexcept {
+    const std::uint32_t luminance =
+        ((color >> 16) & 0xFFu) * 299u + ((color >> 8) & 0xFFu) * 587u +
+        (color & 0xFFu) * 114u;
+    return luminance < 128000u;
+}
+
+constexpr wchar_t kMinimizeGlyph = 0xE921;
+constexpr wchar_t kMaximizeGlyph = 0xE922;
+constexpr wchar_t kRestoreGlyph = 0xE923;
+constexpr wchar_t kCloseGlyph = 0xE8BB;
+constexpr std::uint32_t kCloseHoverColor = 0xC42B1C;
+constexpr std::uint32_t kClosePressedColor = 0x9E2A1E;
+
+}  // namespace
+
 Window::Window() noexcept : theme_(SystemTheme()) {}
 
 bool Window::EnsureWindowClass() noexcept {
@@ -323,6 +356,16 @@ void Window::SetCustomTitleBar(bool enabled) noexcept {
 }
 
 void Window::RebuildFrame() noexcept {
+    hot_caption_ = -1;
+    pressed_caption_ = -1;
+    caption_maximized_ = false;
+    caption_title_ = Ref<Element>();
+    for (Ref<Element>& cell : caption_cells_) {
+        cell = Ref<Element>();
+    }
+    for (Ref<Element>& glyph : caption_glyphs_) {
+        glyph = Ref<Element>();
+    }
     if (!custom_title_bar_ || content_.Get() == nullptr) {
         return;
     }
@@ -334,22 +377,37 @@ void Window::RebuildFrame() noexcept {
     row->SetColumns({StarLength(), PixelLength(kCaptionButtonWidthDip),
                      PixelLength(kCaptionButtonWidthDip), PixelLength(kCaptionButtonWidthDip)});
 
+    graphics::TextStyle caption_style{};
+    caption_style.size = 12.0f;
+    caption_style.font_family = L"Segoe UI";
+
     auto title = Label::Create(title_);
+    title->SetTextStyle(caption_style);
+    title->SetColor(theme_.text);
     title->SetMargin(Thickness{12.0f, 0.0f, 12.0f, 0.0f});
     title->SetVerticalAlignment(VerticalAlignment::Center);
     row->Add(title);
+    caption_title_ = title;
 
-    const auto add_glyph = [&row](const wchar_t* text, int column) {
-        auto glyph = Label::Create(text);
-        glyph->SetWidth(kCaptionButtonWidthDip);
+    graphics::TextStyle glyph_style{};
+    glyph_style.size = 10.0f;
+    glyph_style.font_family = L"Segoe Fluent Icons";
+
+    const wchar_t glyphs[3] = {kMinimizeGlyph, kMaximizeGlyph, kCloseGlyph};
+    for (int index = 0; index < 3; ++index) {
+        auto cell = Border::Create();
+        cell->SetBackground(theme_.background);
+        auto glyph = Label::Create(std::wstring(1, glyphs[index]));
+        glyph->SetTextStyle(glyph_style);
+        glyph->SetColor(theme_.text);
         glyph->SetHorizontalAlignment(HorizontalAlignment::Center);
         glyph->SetVerticalAlignment(VerticalAlignment::Center);
-        glyph->SetAttachedProperty(GridColumnProperty(), PropertyValue(column));
-        row->Add(glyph);
-    };
-    add_glyph(L"\u2013", 1);
-    add_glyph(L"\u25A1", 2);
-    add_glyph(L"\u2715", 3);
+        cell->SetChild(glyph);
+        cell->SetAttachedProperty(GridColumnProperty(), PropertyValue(index + 1));
+        row->Add(cell);
+        caption_cells_[index] = cell;
+        caption_glyphs_[index] = glyph;
+    }
 
     bar->SetChild(row);
     frame->Add(bar);
@@ -358,6 +416,65 @@ void Window::RebuildFrame() noexcept {
     frame->Add(content_);
 
     frame_ = frame;
+    SyncCaptionGlyphs();
+}
+
+void Window::SetCaptionHot(int index) noexcept {
+    if (hot_caption_ == index) {
+        return;
+    }
+    hot_caption_ = index;
+    UpdateCaptionVisual();
+}
+
+void Window::SetCaptionPressed(int index) noexcept {
+    if (pressed_caption_ == index) {
+        return;
+    }
+    pressed_caption_ = index;
+    UpdateCaptionVisual();
+}
+
+void Window::UpdateCaptionVisual() noexcept {
+    if (caption_cells_[0].Get() == nullptr) {
+        return;
+    }
+    const bool dark = IsDarkColor(theme_.background);
+    const std::uint32_t overlay = dark ? 0xFFFFFFu : 0x000000u;
+    for (int index = 0; index < 3; ++index) {
+        const bool hovered = hot_caption_ == index;
+        const bool pressed = pressed_caption_ == index;
+        std::uint32_t fill = theme_.background;
+        if (index == 2) {
+            if (pressed) {
+                fill = kClosePressedColor;
+            } else if (hovered) {
+                fill = kCloseHoverColor;
+            }
+        } else if (pressed) {
+            fill = BlendCaptionColor(theme_.background, overlay, 0.10f);
+        } else if (hovered) {
+            fill = BlendCaptionColor(theme_.background, overlay, 0.06f);
+        }
+        static_cast<Border*>(caption_cells_[index].Get())->SetBackground(fill);
+        const std::uint32_t glyph_color =
+            index == 2 && (hovered || pressed) ? 0xFFFFFFu : theme_.text;
+        static_cast<Label*>(caption_glyphs_[index].Get())->SetColor(glyph_color);
+    }
+    static_cast<Label*>(caption_title_.Get())->SetColor(theme_.text);
+}
+
+void Window::SyncCaptionGlyphs() noexcept {
+    if (caption_glyphs_[1].Get() == nullptr || hwnd_ == nullptr) {
+        return;
+    }
+    const bool maximized = IsZoomed(hwnd_) != FALSE;
+    if (maximized == caption_maximized_) {
+        return;
+    }
+    caption_maximized_ = maximized;
+    static_cast<Label*>(caption_glyphs_[1].Get())
+        ->SetText(std::wstring(1, maximized ? kRestoreGlyph : kMaximizeGlyph));
 }
 
 LRESULT Window::CustomFrameHitTest(int screen_x, int screen_y) const noexcept {
@@ -462,6 +579,7 @@ void Window::SetTheme(Theme theme) noexcept {
     if (graphics_ != nullptr) {
         graphics_->SetPalette(PaletteFromTheme(theme_));
     }
+    UpdateCaptionVisual();
     RenderFrame();
 }
 

@@ -71,6 +71,7 @@ LRESULT CALLBACK Window::WndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM 
             if (window != nullptr) {
                 window->EndLiveResize();
                 window->CancelPointerPress();
+                window->SetCaptionPressed(-1);
             }
             break;
 
@@ -134,8 +135,47 @@ LRESULT CALLBACK Window::WndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM 
             break;
 
         case WM_NCLBUTTONDOWN:
-            if (window != nullptr && wparam >= HTLEFT && wparam <= HTBOTTOMRIGHT) {
-                window->BeginLiveResize();
+            if (window != nullptr) {
+                if (wparam == HTMINBUTTON) {
+                    window->SetCaptionPressed(0);
+                    SetCapture(hwnd);
+                    return 0;
+                }
+                if (wparam == HTMAXBUTTON) {
+                    window->SetCaptionPressed(1);
+                    SetCapture(hwnd);
+                    return 0;
+                }
+                if (wparam == HTCLOSE) {
+                    window->SetCaptionPressed(2);
+                    SetCapture(hwnd);
+                    return 0;
+                }
+                if (wparam >= HTLEFT && wparam <= HTBOTTOMRIGHT) {
+                    window->BeginLiveResize();
+                }
+            }
+            break;
+
+        case WM_NCLBUTTONUP:
+            if (window != nullptr) {
+                // The frame has no system caption, so DefWindowProc will not run
+                // the caption commands; the press is completed here.
+                const int released = window->pressed_caption_;
+                window->SetCaptionPressed(-1);
+                if (GetCapture() == hwnd) {
+                    ReleaseCapture();
+                }
+                if (released >= 0 && released == window->hot_caption_) {
+                    if (released == 0) {
+                        ShowWindow(hwnd, SW_MINIMIZE);
+                    } else if (released == 1) {
+                        ShowWindow(hwnd, IsZoomed(hwnd) != FALSE ? SW_RESTORE : SW_MAXIMIZE);
+                    } else {
+                        PostMessageW(hwnd, WM_CLOSE, 0, 0);
+                    }
+                }
+                return 0;
             }
             break;
 
@@ -161,8 +201,38 @@ LRESULT CALLBACK Window::WndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM 
         case WM_SIZE:
             if (window != nullptr && wparam != SIZE_MINIMIZED) {
                 window->OnSize(LOWORD(lparam), HIWORD(lparam));
+                window->SyncCaptionGlyphs();
             }
             return 0;
+
+        case WM_NCMOUSEMOVE: {
+            if (window != nullptr && window->IsCustomTitleBar()) {
+                int index = -1;
+                if (wparam == HTMINBUTTON) {
+                    index = 0;
+                } else if (wparam == HTMAXBUTTON) {
+                    index = 1;
+                } else if (wparam == HTCLOSE) {
+                    index = 2;
+                }
+                window->SetCaptionHot(index);
+                if (!window->nc_mouse_tracked_) {
+                    TRACKMOUSEEVENT track{sizeof(track), TME_LEAVE | TME_NONCLIENT, hwnd, 0};
+                    if (TrackMouseEvent(&track) != FALSE) {
+                        window->nc_mouse_tracked_ = true;
+                    }
+                }
+            }
+            break;
+        }
+
+        case WM_NCMOUSELEAVE:
+            if (window != nullptr) {
+                window->nc_mouse_tracked_ = false;
+                window->SetCaptionHot(-1);
+                window->SetCaptionPressed(-1);
+            }
+            break;
 
         case WM_ERASEBKGND:
             return 1;

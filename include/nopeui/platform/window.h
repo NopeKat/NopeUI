@@ -215,6 +215,12 @@ private:
     // Rebuilds the frame grid around the content when the custom title bar is
     // on: row 0 is the title strip, row 1 is the content.
     void RebuildFrame() noexcept;
+    // Caption button feedback. The system still owns the clicks; these only
+    // drive the painted hover and pressed states.
+    void SetCaptionHot(int index) noexcept;
+    void SetCaptionPressed(int index) noexcept;
+    void UpdateCaptionVisual() noexcept;
+    void SyncCaptionGlyphs() noexcept;
     LRESULT CustomFrameHitTest(int screen_x, int screen_y) const noexcept;
 
     HWND hwnd_ = nullptr;
@@ -224,8 +230,15 @@ private:
     OverlayRoot* root_ = nullptr;
     Ref<Element> content_;
     Ref<Element> frame_;
+    Ref<Element> caption_title_;
+    Ref<Element> caption_cells_[3];
+    Ref<Element> caption_glyphs_[3];
     std::wstring title_;
     bool custom_title_bar_ = false;
+    bool caption_maximized_ = false;
+    bool nc_mouse_tracked_ = false;
+    int hot_caption_ = -1;
+    int pressed_caption_ = -1;
     StyleSheet* style_sheet_ = nullptr;
     Element* hovered_ = nullptr;
     Element* pressed_ = nullptr;
