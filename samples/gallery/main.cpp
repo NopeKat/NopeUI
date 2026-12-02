@@ -21,14 +21,18 @@
 #include "nopeui/controls/button.h"
 #include "nopeui/controls/canvas.h"
 #include "nopeui/controls/check_box.h"
+#include "nopeui/controls/combo_box.h"
+#include "nopeui/controls/content_dialog.h"
 #include "nopeui/controls/context_menu.h"
 #include "nopeui/controls/dock_panel.h"
 #include "nopeui/controls/flex_panel.h"
 #include "nopeui/controls/flyout.h"
 #include "nopeui/controls/grid.h"
 #include "nopeui/controls/image.h"
+#include "nopeui/controls/info_bar.h"
 #include "nopeui/controls/label.h"
 #include "nopeui/controls/list_box.h"
+#include "nopeui/controls/menu_flyout.h"
 #include "nopeui/controls/progress_bar.h"
 #include "nopeui/controls/radio_button.h"
 #include "nopeui/controls/scroll_viewer.h"
@@ -270,6 +274,95 @@ Ref<Element> SectionPanels(PanelsSectionParts* parts) {
         parts->cell_d = cell_d;
         parts->dock = dock;
     }
+    return column;
+}
+
+Ref<Element> SectionNewControls(Window* window) {
+    auto column = StackPanel::Create(10.0f);
+
+    auto row = FlexPanel::Create(8.0f);
+    row->SetWrap(true);
+
+    auto combo = ComboBox::Create();
+    combo->SetPlaceholder(L"Pick a theme");
+    combo->SetItems({L"Light", L"Dark", L"High contrast"});
+    combo->SetSelectedIndex(0);
+    auto choice = Label::Create(L"Selected: Light", NoteStyle());
+    Ref<Label> choice_ref = choice;
+    combo->SetOnSelectionChanged([window, choice_ref](std::size_t index) {
+        static const wchar_t* kNames[] = {L"Light", L"Dark", L"High contrast"};
+        if (index < 3) {
+            choice_ref->SetText(std::wstring(L"Selected: ") + kNames[index]);
+        }
+        if (index == 0) {
+            window->SetTheme(LightTheme());
+        } else if (index == 1) {
+            window->SetTheme(DarkTheme());
+        } else if (index == 2) {
+            window->SetTheme(HighContrastTheme());
+        }
+    });
+    row->Add(combo);
+    row->Add(choice);
+
+    auto menu_button = Button::Create(L"Open menu");
+    auto menu = MenuFlyout::Create();
+    menu->AddItem(L"Rename", [] {});
+    menu->AddItem(L"Duplicate", [] {});
+    menu->AddSeparator();
+    menu->AddToggleItem(L"Word wrap", true, [choice_ref](bool checked) {
+        choice_ref->SetText(checked ? L"Word wrap on" : L"Word wrap off");
+    });
+    menu->AddToggleItem(L"Show grid", false, [](bool) {});
+    Ref<MenuFlyout> menu_ref = menu;
+    menu_button->SetOnClick([menu_ref, menu_button] {
+        menu_ref->ShowAt(*menu_button);
+    });
+    row->Add(menu_button);
+
+    auto dialog_button = Button::Create(L"Show dialog");
+    auto dialog = ContentDialog::Create();
+    dialog->SetTitle(L"Apply the new theme?");
+    dialog->SetMessage(
+        L"The window keeps the picker selection. This dialog is modal: the scrim "
+        L"takes the clicks and Escape reports Close.");
+    dialog->SetPrimaryButtonText(L"Apply");
+    dialog->SetSecondaryButtonText(L"Don't apply");
+    dialog->SetCloseButtonText(L"Cancel");
+    dialog->SetOnResult([choice_ref, window](ContentDialogResult result) {
+        if (result == ContentDialogResult::Primary) {
+            window->SetTheme(DarkTheme());
+            choice_ref->SetText(L"Selected: Dark");
+        }
+    });
+    Ref<ContentDialog> dialog_ref = dialog;
+    dialog_button->SetOnClick([dialog_ref, dialog_button] {
+        dialog_ref->Show(*dialog_button);
+    });
+    row->Add(dialog_button);
+    column->Add(row);
+
+    auto info = InfoBar::Create();
+    info->SetSeverity(InfoBarSeverity::Warning);
+    info->SetTitle(L"Storage is almost full");
+    info->SetMessage(L"Free up space before the next capture.");
+    info->SetOnClose([choice_ref] {
+        choice_ref->SetText(L"Warning dismissed");
+    });
+    column->Add(info);
+
+    auto error = InfoBar::Create();
+    error->SetSeverity(InfoBarSeverity::Error);
+    error->SetTitle(L"Publish failed");
+    error->SetMessage(L"The release tag already exists on the remote.");
+    error->SetIsClosable(false);
+    column->Add(error);
+
+    column->Add(Label::Create(
+        L"The combo box opens a checked menu in the popup layer, the menu flyout "
+        L"keeps its toggle state, and the dialog fills the window so the scrim "
+        L"never light-dismisses it.",
+        NoteStyle()));
     return column;
 }
 
@@ -600,6 +693,7 @@ Ref<StackPanel> Shell::BuildPage(PageId id) {
 
     switch (id) {
         case PageId::Controls:
+            stack->Add(Card(L"Drop-down, menu, banner, dialog", SectionNewControls(window)));
             stack->Add(Card(L"Controls", SectionBasics()));
             break;
         case PageId::Panels:
