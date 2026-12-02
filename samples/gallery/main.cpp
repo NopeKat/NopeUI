@@ -45,6 +45,7 @@
 #include "nopeui/graphics/image.h"
 #include "nopeui/graphics/text.h"
 #include "nopeui/layout/attached.h"
+#include "nopeui/layout/fluid.h"
 #include "nopeui/layout/layout_types.h"
 #include "nopeui/platform/window.h"
 #include "nopeui/theme/theme.h"
@@ -515,22 +516,12 @@ std::size_t PageIndex(PageId id) {
     return static_cast<std::size_t>(id);
 }
 
-graphics::TextStyle TitleStyle(samples::WidthTier tier) {
+// The page title flows with the content width instead of stepping at the
+// breakpoints: 20 DIP at the narrow end, 22 DIP at the wide end, linear between.
+graphics::TextStyle TitleStyle(float content_width) {
     graphics::TextStyle style = PageTitleStyle();
-    switch (tier) {
-        case samples::WidthTier::Narrow:
-            style.size = 20.0f;
-            style.wrap = true;
-            break;
-        case samples::WidthTier::Medium:
-            style.size = 21.0f;
-            style.wrap = true;
-            break;
-        case samples::WidthTier::Wide:
-            style.size = 22.0f;
-            style.wrap = false;
-            break;
-    }
+    style.size = nopeui::FluidValue(content_width, 520.0f, 1200.0f, 20.0f, 22.0f);
+    style.wrap = content_width < 1000.0f;
     return style;
 }
 
@@ -559,13 +550,16 @@ struct Shell {
     std::vector<PageId> app_map;
     PageId current = PageId::Controls;
     samples::WidthTier tier = samples::WidthTier::Wide;
+    float width_dip = 0.0f;
+    float pane_width = 240.0f;
     bool updating = false;
     bool built = false;
 
     void Build();
     Ref<StackPanel> BuildPage(PageId id);
     void ShowPage(PageId id);
-    void ApplyWidth(samples::WidthTier width_tier);
+    void ApplyWidth(float width);
+    void ApplyTier(samples::WidthTier width_tier);
     void LayoutPanels(samples::WidthTier width_tier);
     void RebuildNav();
     void UpdateCompactNav();
@@ -698,7 +692,8 @@ void Shell::Build() {
     RebuildNav();
     ShowPage(current);
     built = true;
-    page->SetTierLayout([this](samples::WidthTier width_tier) { ApplyWidth(width_tier); });
+    page->SetResizeLayout([this](float width) { ApplyWidth(width); });
+    page->SetTierLayout([this](samples::WidthTier width_tier) { ApplyTier(width_tier); });
     page->on_key = [this](unsigned int key) { return HandleKey(key); };
 }
 
@@ -800,41 +795,64 @@ void Shell::LayoutPanels(samples::WidthTier width_tier) {
     panels.grid->InvalidateLayout();
 }
 
-void Shell::ApplyWidth(samples::WidthTier width_tier) {
+// Fluid part of the layout: runs on every resize, so the page title, the
+// content margins, the spacing and the pane width move continuously instead of
+// jumping between three sets of numbers.
+void Shell::ApplyWidth(float width) {
+    width_dip = width;
+    const bool narrow = tier == samples::WidthTier::Narrow;
+    const float horizontal = nopeui::FluidValue(width, 520.0f, 1200.0f, 14.0f, 24.0f);
+    content->SetMargin(Thickness{
+        horizontal,
+        nopeui::FluidValue(width, 520.0f, 1200.0f, 8.0f, 20.0f),
+        horizontal,
+        nopeui::FluidValue(width, 520.0f, 1200.0f, 16.0f, 28.0f)});
+
+    const float spacing = nopeui::FluidValue(width, 520.0f, 1200.0f, 10.0f, 14.0f);
+    for (std::size_t index = 0; index < kPageCount; ++index) {
+        pages[index]->SetSpacing(spacing);
+    }
+
+    if (!narrow) {
+        pane_width = nopeui::FluidValue(width, 620.0f, 1200.0f, 200.0f, 240.0f);
+        layout->SetColumns({PixelLength(pane_width), StarLength(1.0f)});
+        pane->SetWidth(pane_width);
+        pane->SetPadding(Thickness{
+            16.0f,
+            16.0f,
+            16.0f,
+            12.0f});
+    }
+
+    const float content_width = (std::max)(
+        120.0f,
+        width - (narrow ? 0.0f : pane_width) - horizontal * 2.0f);
+    for (std::size_t index = 0; index < kPageCount; ++index) {
+        titles[index]->SetTextStyle(TitleStyle(content_width));
+    }
+}
+
+// Structural part: only the tier crossings need to hide the pane, swap in the
+// compact nav and reflow the demo grid.
+void Shell::ApplyTier(samples::WidthTier width_tier) {
     if (built && width_tier == tier) {
         return;
     }
     tier = width_tier;
     const bool narrow = tier == samples::WidthTier::Narrow;
-    const float pane_width = tier == samples::WidthTier::Wide
-        ? 240.0f
-        : (tier == samples::WidthTier::Medium ? 200.0f : 0.0f);
-    layout->SetColumns({PixelLength(pane_width), StarLength(1.0f)});
-    pane->SetWidth(pane_width);
+    if (narrow) {
+        pane_width = 0.0f;
+        layout->SetColumns({PixelLength(0.0f), StarLength(1.0f)});
+        pane->SetWidth(0.0f);
+        pane->SetPadding(Thickness{});
+    }
     pane->SetVisible(!narrow);
     nav->SetVisible(!narrow);
-    pane->SetPadding(narrow
-        ? Thickness{}
-        : (tier == samples::WidthTier::Wide
-            ? Thickness{16.0f, 16.0f, 16.0f, 12.0f}
-            : Thickness{12.0f, 16.0f, 12.0f, 12.0f}));
     // The pane folds away below the narrow breakpoint; a short strip of page
     // buttons keeps navigation reachable.
     compact_nav->SetVisible(narrow);
-    content->SetMargin(tier == samples::WidthTier::Wide
-        ? Thickness{24.0f, 20.0f, 24.0f, 28.0f}
-        : (tier == samples::WidthTier::Medium
-            ? Thickness{20.0f, 16.0f, 20.0f, 24.0f}
-            : Thickness{14.0f, 8.0f, 14.0f, 16.0f}));
-
-    const float spacing = tier == samples::WidthTier::Wide
-        ? 14.0f
-        : (tier == samples::WidthTier::Medium ? 12.0f : 10.0f);
-    for (std::size_t index = 0; index < kPageCount; ++index) {
-        pages[index]->SetSpacing(spacing);
-        titles[index]->SetTextStyle(TitleStyle(tier));
-    }
     LayoutPanels(tier);
+    ApplyWidth(width_dip > 0.0f ? width_dip : 1000.0f);
 }
 
 void Shell::RebuildNav() {
@@ -926,6 +944,13 @@ int RunGallerySelfTest() {
     Check(shell.pane->Width() == 240.0f, "wide layout keeps the 240 DIP pane");
     Check(!shell.compact_nav->IsVisible(), "wide layout hides the compact nav");
 
+    // The title flows with the content width instead of stepping at a tier.
+    Check(TitleStyle(520.0f).size == 20.0f, "a narrow page title starts at 20 DIP");
+    Check(TitleStyle(1200.0f).size == 22.0f, "a wide page title tops out at 22 DIP");
+    const float middle_title = TitleStyle(860.0f).size;
+    Check(middle_title > 20.0f && middle_title < 22.0f,
+          "the page title scales between the two ends");
+
     Check(search_element->AccessibilityRole() == AccessibleRole::Edit,
           "search exposes the edit role");
     Check(search_element->AccessibilityName() == L"Search",
@@ -959,7 +984,8 @@ int RunGallerySelfTest() {
     Check(shell.page->Tier() == samples::WidthTier::Medium,
           "an 820 DIP window renders the medium layout");
     Check(shell.pane->IsVisible(), "medium layout keeps the navigation pane");
-    Check(shell.pane->Width() == 200.0f, "medium layout narrows the pane to 200 DIP");
+    Check(shell.pane->Width() >= 200.0f && shell.pane->Width() < 240.0f,
+          "medium layout narrows the pane below 240 DIP");
     Check(!shell.compact_nav->IsVisible(), "medium layout hides the compact nav");
 
     root->Measure(Size{520.0f, 900.0f});
