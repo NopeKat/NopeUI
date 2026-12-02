@@ -1,0 +1,108 @@
+#ifndef NOPEUI_CONTROLS_ADAPTIVE_PANEL_H_
+#define NOPEUI_CONTROLS_ADAPTIVE_PANEL_H_
+
+#include <functional>
+
+#include "nopeui/base/geometry.h"
+#include "nopeui/base/ref.h"
+#include "nopeui/controls/border.h"
+
+namespace nopeui {
+
+// Width bands a panel lays itself out in. Narrow drops the side pane, medium
+// keeps it at a reduced width, wide is the full three-column arrangement.
+enum class WidthTier { Narrow, Medium, Wide };
+
+// A border that reflows on its own width instead of the window's, so a card
+// dropped into a two-column grid reacts to the cell it landed in. The narrow
+// breakpoint defaults to 620 DIP and the medium one to 1000 DIP; both can be
+// changed with SetBreakpoints before or after the first layout pass.
+class AdaptivePanel : public Border {
+public:
+    static Ref<AdaptivePanel> Create() noexcept {
+        return Ref<AdaptivePanel>(new AdaptivePanel());
+    }
+
+    // Narrow-versus-not, kept for panels that only need the two states.
+    void SetNarrowLayout(std::function<void(bool)> handler) {
+        narrow_layout_ = std::move(handler);
+        if (bounds_.width > 0.0f) {
+            Update(bounds_.width);
+        }
+    }
+
+    // Full three-band layout.
+    void SetTierLayout(std::function<void(WidthTier)> handler) {
+        tier_layout_ = std::move(handler);
+        if (bounds_.width > 0.0f) {
+            Update(bounds_.width);
+        }
+    }
+
+    void SetBreakpoint(float width) noexcept {
+        SetBreakpoints(width, medium_breakpoint_);
+    }
+
+    void SetBreakpoints(float narrow_below, float medium_below) noexcept {
+        if (narrow_below <= 1.0f || medium_below <= narrow_below) {
+            return;
+        }
+        if (narrow_below == breakpoint_ && medium_below == medium_breakpoint_) {
+            return;
+        }
+        breakpoint_ = narrow_below;
+        medium_breakpoint_ = medium_below;
+        if (bounds_.width > 0.0f) {
+            Update(bounds_.width);
+        }
+    }
+
+    float Breakpoint() const noexcept {
+        return breakpoint_;
+    }
+    float MediumBreakpoint() const noexcept {
+        return medium_breakpoint_;
+    }
+    WidthTier Tier() const noexcept {
+        return tier_;
+    }
+    bool IsNarrow() const noexcept {
+        return tier_ == WidthTier::Narrow;
+    }
+
+protected:
+    AdaptivePanel() noexcept = default;
+
+    void OnSizeChanged(Size, Size current) noexcept override {
+        Update(current.width);
+    }
+
+private:
+    void Update(float width) noexcept {
+        const WidthTier tier = width < breakpoint_
+            ? WidthTier::Narrow
+            : (width < medium_breakpoint_ ? WidthTier::Medium : WidthTier::Wide);
+        if (tier == tier_) {
+            return;
+        }
+        const bool was_narrow = tier_ == WidthTier::Narrow;
+        tier_ = tier;
+        if (tier_layout_) {
+            tier_layout_(tier);
+        }
+        const bool narrow = tier == WidthTier::Narrow;
+        if (narrow_layout_ && narrow != was_narrow) {
+            narrow_layout_(narrow);
+        }
+    }
+
+    float breakpoint_ = 620.0f;
+    float medium_breakpoint_ = 1000.0f;
+    WidthTier tier_ = WidthTier::Wide;
+    std::function<void(bool)> narrow_layout_;
+    std::function<void(WidthTier)> tier_layout_;
+};
+
+}  // namespace nopeui
+
+#endif  // NOPEUI_CONTROLS_ADAPTIVE_PANEL_H_

@@ -1,101 +1,15 @@
 #ifndef NOPEUI_SAMPLES_ADAPTIVE_PAGE_H_
 #define NOPEUI_SAMPLES_ADAPTIVE_PAGE_H_
 
-#include <functional>
-
-#include "nopeui/base/geometry.h"
-#include "nopeui/controls/border.h"
+#include "nopeui/controls/adaptive_panel.h"
 
 namespace nopeui::samples {
 
-// Width bands a page lays itself out in. Narrow drops the side pane, medium
-// keeps it at a reduced width, wide is the full three-column arrangement.
-enum class WidthTier { Narrow, Medium, Wide };
-
-// A page that reflows when its own width crosses a breakpoint. The narrow
-// breakpoint defaults to 620 DIP and the medium one to 1000 DIP; both can be
-// changed with SetBreakpoints before or after the first layout pass.
-class AdaptivePage : public Border {
-public:
-    // Narrow-versus-not, kept for pages that only need the two states.
-    void SetNarrowLayout(std::function<void(bool)> handler) {
-        narrow_layout_ = std::move(handler);
-        if (bounds_.width > 0.0f) {
-            Update(bounds_.width);
-        }
-    }
-
-    // Full three-band layout.
-    void SetTierLayout(std::function<void(WidthTier)> handler) {
-        tier_layout_ = std::move(handler);
-        if (bounds_.width > 0.0f) {
-            Update(bounds_.width);
-        }
-    }
-
-    void SetBreakpoint(float width) noexcept {
-        SetBreakpoints(width, medium_breakpoint_);
-    }
-
-    void SetBreakpoints(float narrow_below, float medium_below) noexcept {
-        if (narrow_below <= 1.0f || medium_below <= narrow_below) {
-            return;
-        }
-        if (narrow_below == breakpoint_ && medium_below == medium_breakpoint_) {
-            return;
-        }
-        breakpoint_ = narrow_below;
-        medium_breakpoint_ = medium_below;
-        if (bounds_.width > 0.0f) {
-            Update(bounds_.width);
-        }
-    }
-
-    float Breakpoint() const noexcept {
-        return breakpoint_;
-    }
-    float MediumBreakpoint() const noexcept {
-        return medium_breakpoint_;
-    }
-    WidthTier Tier() const noexcept {
-        return tier_;
-    }
-    bool IsNarrow() const noexcept {
-        return tier_ == WidthTier::Narrow;
-    }
-
-protected:
-    AdaptivePage() noexcept = default;
-
-    void OnSizeChanged(Size, Size current) noexcept override {
-        Update(current.width);
-    }
-
-private:
-    void Update(float width) noexcept {
-        const WidthTier tier = width < breakpoint_
-            ? WidthTier::Narrow
-            : (width < medium_breakpoint_ ? WidthTier::Medium : WidthTier::Wide);
-        if (tier == tier_) {
-            return;
-        }
-        const bool was_narrow = tier_ == WidthTier::Narrow;
-        tier_ = tier;
-        if (tier_layout_) {
-            tier_layout_(tier);
-        }
-        const bool narrow = tier == WidthTier::Narrow;
-        if (narrow_layout_ && narrow != was_narrow) {
-            narrow_layout_(narrow);
-        }
-    }
-
-    float breakpoint_ = 620.0f;
-    float medium_breakpoint_ = 1000.0f;
-    WidthTier tier_ = WidthTier::Wide;
-    std::function<void(bool)> narrow_layout_;
-    std::function<void(WidthTier)> tier_layout_;
-};
+// The pages used to carry their own breakpoint logic. It now lives in the
+// library as AdaptivePanel, which reacts to the width of the panel itself, so
+// the samples only keep their old names.
+using WidthTier = nopeui::WidthTier;
+using AdaptivePage = nopeui::AdaptivePanel;
 
 }  // namespace nopeui::samples
 
