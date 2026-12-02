@@ -36,9 +36,29 @@
 #include "nopeui/platform/window.h"
 #include "nopeui/theme/theme.h"
 
+#include "adaptive_page.h"
+
 namespace {
 
 using namespace nopeui;
+
+// The gallery folds its three-column panel demo into one column and tightens
+// the page margins when the window gets narrow.
+class GalleryPage final : public samples::AdaptivePage {
+public:
+    static Ref<GalleryPage> Create() noexcept {
+        return Ref<GalleryPage>(new GalleryPage());
+    }
+};
+
+struct PanelsSectionParts {
+    Ref<Grid> grid;
+    Ref<Element> cell_a;
+    Ref<Element> cell_b;
+    Ref<Element> cell_c;
+    Ref<Element> cell_d;
+    Ref<Element> dock;
+};
 
 graphics::TextStyle HeadingStyle() {
     graphics::TextStyle style;
@@ -146,7 +166,7 @@ Ref<Element> SectionBasics() {
     return column;
 }
 
-Ref<Element> SectionPanels() {
+Ref<Element> SectionPanels(PanelsSectionParts* parts) {
     auto column = StackPanel::Create(10.0f);
 
     auto grid = Grid::Create();
@@ -221,6 +241,15 @@ Ref<Element> SectionPanels() {
         L"Resize the window: Grid stars and FlexGrow share the slack, DockPanel keeps "
         L"its edges, ScrollViewer grows a scrollbar once the cards no longer fit.",
         NoteStyle()));
+
+    if (parts != nullptr) {
+        parts->grid = grid;
+        parts->cell_a = cell_a;
+        parts->cell_b = cell_b;
+        parts->cell_c = cell_c;
+        parts->cell_d = cell_d;
+        parts->dock = dock;
+    }
     return column;
 }
 
@@ -290,7 +319,8 @@ Ref<Element> SectionTheme(Window* window) {
 }
 
 Ref<Element> BuildGallery(Window* window) {
-    auto page = Border::Create();
+    auto page = GalleryPage::Create();
+    page->SetBreakpoint(700.0f);
     page->SetBorderVisible(false);
     page->SetPadding(Thickness{16.0f, 12.0f, 16.0f, 16.0f});
 
@@ -315,14 +345,53 @@ Ref<Element> BuildGallery(Window* window) {
 
     auto scroll = ScrollViewer::Create();
     auto stack = StackPanel::Create(14.0f);
-    stack->Add(Label::Create(
-        L"Gallery - controls, layout panels, popups and themes in one page", HeadingStyle()));
+    auto heading = Label::Create(
+        L"Gallery - controls, layout panels, popups and themes in one page", HeadingStyle());
+    stack->Add(heading);
     stack->Add(Card(L"Controls", SectionBasics()));
-    stack->Add(Card(L"Layout panels", SectionPanels()));
+    PanelsSectionParts panels;
+    stack->Add(Card(L"Layout panels", SectionPanels(&panels)));
     stack->Add(Card(L"Popups and accessibility", SectionPopups(window)));
     stack->Add(Card(L"Theme", SectionTheme(window)));
     scroll->SetChild(stack);
     body->Add(scroll);
+
+    auto place_cell = [](Element& element, int row, int column_index, int span) {
+        element.SetAttachedProperty(GridRowProperty(), PropertyValue(row));
+        element.SetAttachedProperty(GridColumnProperty(), PropertyValue(column_index));
+        element.SetAttachedProperty(GridColumnSpanProperty(), PropertyValue(span));
+    };
+    auto apply_profile = [page, stack, heading, panels, place_cell](bool narrow) {
+        if (narrow) {
+            page->SetPadding(Thickness{12.0f, 10.0f, 12.0f, 12.0f});
+            stack->SetSpacing(10.0f);
+            graphics::TextStyle title = HeadingStyle();
+            title.wrap = true;
+            heading->SetTextStyle(title);
+            // The three-column grid becomes four stacked cells and the dock
+            // gets enough height for its edges plus a fill.
+            panels.grid->SetColumns({StarLength(1.0f)});
+            panels.grid->SetRows(std::vector<GridLength>(4, AutoLength()));
+            place_cell(*panels.cell_a, 0, 0, 1);
+            place_cell(*panels.cell_b, 1, 0, 1);
+            place_cell(*panels.cell_c, 2, 0, 1);
+            place_cell(*panels.cell_d, 3, 0, 1);
+            panels.dock->SetHeight(200.0f);
+            return;
+        }
+        page->SetPadding(Thickness{16.0f, 12.0f, 16.0f, 16.0f});
+        stack->SetSpacing(14.0f);
+        heading->SetTextStyle(HeadingStyle());
+        panels.grid->SetColumns(
+            {AutoLength(), StarLength(1.0f), StarLength(1.0f)});
+        panels.grid->SetRows({AutoLength(), AutoLength()});
+        place_cell(*panels.cell_a, 0, 0, 1);
+        place_cell(*panels.cell_b, 0, 1, 1);
+        place_cell(*panels.cell_c, 0, 2, 1);
+        place_cell(*panels.cell_d, 1, 1, 2);
+        panels.dock->SetHeight(120.0f);
+    };
+    page->SetNarrowLayout(apply_profile);
 
     page->SetChild(body);
     return page;
