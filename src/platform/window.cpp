@@ -98,8 +98,9 @@ constexpr std::uint32_t kCloseHoverColor = 0xC42B1C;
 constexpr std::uint32_t kClosePressedColor = 0x9E2A1E;
 
 // Caption icons live on a 16 unit grid that maps one to one onto the 16 DIP
-// frame. The ink follows the native WinUI metrics: 10 DIP bar and cross, a 9
-// DIP box, and two 8 DIP boxes offset by 2 DIP, all stroked at 1 DIP.
+// frame. The ink follows the native WinUI metrics: a 10 DIP bar and cross, a
+// 10 DIP box, and two 8 DIP boxes offset by 2 DIP, all stroked at 1 DIP. A path
+// is one DIP shorter than its ink because half a stroke sits on each side.
 class CaptionGlyph final : public Element {
 public:
     enum class Kind { Minimize, Maximize, Restore, Close };
@@ -158,9 +159,10 @@ protected:
                     kStroke);
                 break;
             case Kind::Maximize:
+                // 9 DIP path with a 1 DIP stroke: the ink is the 10 DIP box.
                 target->DrawRoundedRectangle(
                     D2D1::RoundedRect(
-                        D2D1::RectF(x(4.0f), y(4.0f), x(12.0f), y(12.0f)),
+                        D2D1::RectF(x(3.5f), y(3.5f), x(12.5f), y(12.5f)),
                         1.5f * kScale,
                         1.5f * kScale),
                     brush.Get(),
