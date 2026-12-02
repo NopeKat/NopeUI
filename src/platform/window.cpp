@@ -761,11 +761,10 @@ LRESULT Window::CustomFrameHitTest(int screen_x, int screen_y) const noexcept {
     }
     RECT window_rect{};
     GetWindowRect(hwnd_, &window_rect);
-    const int dpi = QueryWindowDpi(hwnd_);
-    const int frame_x =
-        GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
-    const int frame_y =
-        GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+    const float scale = DpiScaleFrom(QueryWindowDpi(hwnd_));
+    const int frame = static_cast<int>(kResizeBorderDip * scale + 0.5f);
+    const int frame_x = frame;
+    const int frame_y = frame;
     if (IsZoomed(hwnd_) == FALSE) {
         const bool left = screen_x < window_rect.left + frame_x;
         const bool right = screen_x >= window_rect.right - frame_x;
@@ -803,7 +802,6 @@ LRESULT Window::CustomFrameHitTest(int screen_x, int screen_y) const noexcept {
     }
     RECT client{};
     GetClientRect(hwnd_, &client);
-    const float scale = DpiScaleFrom(QueryWindowDpi(hwnd_));
     const float dip_x = static_cast<float>(point.x) / scale;
     const float dip_y = static_cast<float>(point.y) / scale;
     if (dip_y >= 0.0f && dip_y < kTitleBarHeightDip) {
