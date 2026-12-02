@@ -101,5 +101,23 @@ int main() {
     grid->Paint(surface.value()->Target());
     NOPEUI_CHECK(surface.value()->EndDraw().ok());
 
+    // Changing tracks between measure and arrange must not read stale sizes:
+    // a size callback can reconfigure the grid during a layout pass.
+    {
+        auto late = nopeui::Grid::Create();
+        auto late_child = nopeui::Border::Create();
+        late_child->SetAttachedProperty(L"Grid.Column", nopeui::PropertyValue(1));
+        late_child->SetWidth(20.0f);
+        late_child->SetHeight(20.0f);
+        nopeui::Element* late_element = late_child.Get();
+        late->Add(nopeui::Ref<nopeui::Element>(late_child));
+
+        late->Measure(nopeui::Size{320.0f, 200.0f});
+        late->SetColumns({nopeui::PixelLength(100.0f), nopeui::StarLength(1.0f)});
+        late->Arrange(nopeui::Rect{0.0f, 0.0f, 320.0f, 200.0f});
+        NOPEUI_CHECK(Same(late_element->Bounds().x, 100.0f));
+        NOPEUI_CHECK(Same(late_element->Bounds().width, 20.0f));
+    }
+
     return 0;
 }

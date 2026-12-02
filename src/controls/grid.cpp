@@ -349,6 +349,14 @@ Size Grid::MeasureOverride(Size available) noexcept {
 }
 
 Size Grid::ArrangeOverride(Size final_size) noexcept {
+    // Tracks can change between measure and arrange, for example when a size
+    // callback reconfigures the grid. Rebuild the cached sizes so the indices
+    // below always match the current track count.
+    if (column_sizes_.size() != columns_.size() ||
+        row_sizes_.size() != rows_.size()) {
+        ComputeColumns(Size{bounds_.width, bounds_.height});
+        ComputeRows(Size{bounds_.width, bounds_.height});
+    }
     const int column_count = TrackCount(columns_);
     const int row_count = TrackCount(rows_);
     for (const auto& child : children_) {
