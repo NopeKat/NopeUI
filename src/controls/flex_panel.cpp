@@ -1,6 +1,7 @@
 #include "nopeui/controls/flex_panel.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "nopeui/base/geometry.h"
 #include "nopeui/layout/attached.h"
@@ -247,11 +248,22 @@ Size FlexPanel::ArrangeOverride(Size final_size) noexcept {
             float main_size = base_main + grow_share * GrowOf(*item) +
                 shrink_share * ShrinkOf(*item) * base_main;
             main_size = std::max(0.0f, main_size);
+            const bool sizes_differ = std::fabs(main_size - base_main) > 0.01f;
             if (row) {
-                item->Arrange(Rect{main_offset, cross_offset, main_size, slot_cross});
+                const Rect slot{main_offset, cross_offset, main_size, slot_cross};
+                if (sizes_differ) {
+                    item->ArrangeWithMainSize(slot, main_size, true);
+                } else {
+                    item->Arrange(slot);
+                }
                 main_offset += main_size + gap_;
             } else {
-                item->Arrange(Rect{cross_offset, main_offset, slot_cross, main_size});
+                const Rect slot{cross_offset, main_offset, slot_cross, main_size};
+                if (sizes_differ) {
+                    item->ArrangeWithMainSize(slot, main_size, false);
+                } else {
+                    item->Arrange(slot);
+                }
                 main_offset += main_size + gap_;
             }
         }

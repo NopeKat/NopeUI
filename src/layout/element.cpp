@@ -174,16 +174,21 @@ Rect Element::ResolveSlot(const Rect& slot) const noexcept {
         std::max(0.0f, slot.width - margin.Horizontal()),
         std::max(0.0f, slot.height - margin.Vertical())};
 
+    // A panel that hands the child an exact main size wins over the width the
+    // child asked for, so a flex row can shrink or stretch it.
+    const float explicit_width = forced_width_ > 0.0f ? forced_width_ : width_;
+    const float explicit_height = forced_height_ > 0.0f ? forced_height_ : height_;
+
     float width = content_desired_.width;
     float height = content_desired_.height;
-    if (width_ > 0.0f) {
-        width = width_;
+    if (explicit_width > 0.0f) {
+        width = explicit_width;
     }
-    if (height_ > 0.0f) {
-        height = height_;
+    if (explicit_height > 0.0f) {
+        height = explicit_height;
     }
-    width = ClampWidth(width, width_, min_width_, max_width_);
-    height = ClampHeight(height, height_, min_height_, max_height_);
+    width = ClampWidth(width, explicit_width, min_width_, max_width_);
+    height = ClampHeight(height, explicit_height, min_height_, max_height_);
 
     float x = content.x;
     switch (horizontal_alignment_) {
@@ -196,7 +201,7 @@ Rect Element::ResolveSlot(const Rect& slot) const noexcept {
             x = content.Right() - width;
             break;
         case HorizontalAlignment::Stretch:
-            width = ClampWidth(content.width, width_, min_width_, max_width_);
+            width = ClampWidth(content.width, explicit_width, min_width_, max_width_);
             break;
     }
 
@@ -211,7 +216,7 @@ Rect Element::ResolveSlot(const Rect& slot) const noexcept {
             y = content.Bottom() - height;
             break;
         case VerticalAlignment::Stretch:
-            height = ClampHeight(content.height, height_, min_height_, max_height_);
+            height = ClampHeight(content.height, explicit_height, min_height_, max_height_);
             break;
     }
 
@@ -249,6 +254,22 @@ void Element::Arrange(const Rect& slot) noexcept {
         OnSizeChanged(previous, Size{resolved.width, resolved.height});
     }
     ArrangeOverride(Size{bounds_.width, bounds_.height});
+}
+
+void Element::ArrangeWithMainSize(
+    const Rect& slot,
+    float main_size,
+    bool horizontal) noexcept {
+    // The override lives only for this call, so no stale size can leak into a
+    // later pass from another panel.
+    if (horizontal) {
+        forced_width_ = std::max(0.0f, main_size);
+    } else {
+        forced_height_ = std::max(0.0f, main_size);
+    }
+    Arrange(slot);
+    forced_width_ = 0.0f;
+    forced_height_ = 0.0f;
 }
 
 Size Element::ArrangeOverride(Size final_size) noexcept {

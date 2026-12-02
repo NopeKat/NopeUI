@@ -47,6 +47,10 @@ public:
 
     void Measure(Size available) noexcept;
     void Arrange(const Rect& slot) noexcept;
+    // Arranges with an exact main-axis size that overrides the element's own
+    // Width or Height for this pass only. FlexPanel uses it so a child with a
+    // fixed width can still grow or shrink inside a row.
+    void ArrangeWithMainSize(const Rect& slot, float main_size, bool horizontal) noexcept;
 
     Size DesiredSize() const noexcept {
         return desired_;
@@ -597,6 +601,9 @@ private:
     Thickness margin_{};
     float fluid_margin_x_ = 0.0f;
     float fluid_margin_y_ = 0.0f;
+    // Set only while a parent arranges this element with a panel-chosen size.
+    float forced_width_ = 0.0f;
+    float forced_height_ = 0.0f;
     float width_ = 0.0f;
     float height_ = 0.0f;
     float min_width_ = 0.0f;

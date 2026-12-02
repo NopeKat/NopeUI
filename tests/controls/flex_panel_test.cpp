@@ -125,6 +125,33 @@ int main() {
         NOPEUI_CHECK(Same(c_element->Bounds().x + c_element->Bounds().width, 150.0f));
     }
 
+    // A fixed width is a preference, not a law: the same three boxes with an
+    // explicit Width still lose their share of the shortfall.
+    {
+        auto row = nopeui::FlexPanel::Create(0.0f);
+        auto a = Fixed(100.0f, 20.0f);
+        auto b = Fixed(100.0f, 20.0f);
+        auto c = Fixed(100.0f, 20.0f);
+        nopeui::Element* a_element = a.Get();
+        nopeui::Element* c_element = c.Get();
+        row->Add(nopeui::Ref<nopeui::Element>(a));
+        row->Add(nopeui::Ref<nopeui::Element>(b));
+        row->Add(nopeui::Ref<nopeui::Element>(c));
+        row->Measure(nopeui::Size{150.0f, 100.0f});
+        row->Arrange(nopeui::Rect{0.0f, 0.0f, 150.0f, 100.0f});
+        NOPEUI_CHECK(Same(a_element->Bounds().width, 50.0f));
+        NOPEUI_CHECK(Same(c_element->Bounds().width, 50.0f));
+        NOPEUI_CHECK(Same(c_element->Bounds().x + c_element->Bounds().width, 150.0f));
+
+        // A fixed box with FlexShrink 0 keeps its width even then.
+        a->SetAttachedProperty(
+            nopeui::FlexShrinkProperty().name, nopeui::PropertyValue(0.0f));
+        row->Measure(nopeui::Size{150.0f, 100.0f});
+        row->Arrange(nopeui::Rect{0.0f, 0.0f, 150.0f, 100.0f});
+        NOPEUI_CHECK(Same(a_element->Bounds().width, 100.0f));
+        NOPEUI_CHECK(Same(c_element->Bounds().width, 25.0f));
+    }
+
     // A child with FlexShrink 0 keeps its size and the others take the cut.
     {
         auto row = nopeui::FlexPanel::Create(0.0f);
