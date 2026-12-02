@@ -27,37 +27,17 @@
 #include "nopeui/layout/style.h"
 #include "nopeui/layout/control_template.h"
 
+#include "adaptive_page.h"
+
 namespace nopeui::samples {
 
 // The form reflows when its page gets narrower than the breakpoint: the label
 // column folds above the fields and the grid becomes a single star column.
-class FormPage final : public Border {
+class FormPage final : public AdaptivePage {
 public:
     static Ref<FormPage> Create() noexcept {
         return Ref<FormPage>(new FormPage());
     }
-
-    void SetNarrowLayout(std::function<void(bool)> handler) {
-        narrow_layout_ = std::move(handler);
-    }
-
-protected:
-    void OnSizeChanged(Size, Size current) noexcept override {
-        const bool narrow = current.width < kNarrowBreakpoint;
-        if (narrow == narrow_) {
-            return;
-        }
-        narrow_ = narrow;
-        if (narrow_layout_) {
-            narrow_layout_(narrow);
-        }
-    }
-
-private:
-    static constexpr float kNarrowBreakpoint = 620.0f;
-
-    bool narrow_ = false;
-    std::function<void(bool)> narrow_layout_;
 };
 
 // One form page shared by the smoke app and the golden tool, so the picture the
