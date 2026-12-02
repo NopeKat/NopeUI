@@ -118,6 +118,8 @@ int main() {
         nopeui::Element& e = *button;
         int changes = 0;
         button->SetOnCheckedChanged([&changes](bool) { ++changes; });
+        int clicks = 0;
+        button->SetOnClick([&clicks] { ++clicks; });
 
         e.Measure(nopeui::Size{120.0f, 32.0f});
         e.Arrange(nopeui::Rect{0.0f, 0.0f, 120.0f, 32.0f});
@@ -129,19 +131,28 @@ int main() {
         e.OnPointerUp(nopeui::Point{60.0f, 16.0f});
         NOPEUI_CHECK(button->IsChecked());
         NOPEUI_CHECK(changes == 1);
+        NOPEUI_CHECK(clicks == 1);
         e.Paint(target);
 
         // A press that ends outside does not toggle.
         e.OnPointerDown(nopeui::Point{60.0f, 16.0f});
         e.OnPointerUp(nopeui::Point{300.0f, 300.0f});
         NOPEUI_CHECK(button->IsChecked());
+        NOPEUI_CHECK(clicks == 1);
 
         e.OnKeyDown(VK_SPACE);
         e.OnKeyUp(VK_SPACE);
         NOPEUI_CHECK(!button->IsChecked());
+        NOPEUI_CHECK(clicks == 2);
         e.OnKeyDown(VK_RETURN);
         e.OnKeyUp(VK_RETURN);
         NOPEUI_CHECK(button->IsChecked());
+        NOPEUI_CHECK(clicks == 3);
+
+        // Programmatic state changes stay silent.
+        button->SetChecked(false);
+        NOPEUI_CHECK(clicks == 3);
+        button->SetChecked(true);
         NOPEUI_CHECK(!e.OnKeyDown(VK_LEFT));
         NOPEUI_CHECK(!e.OnKeyUp('A'));
 

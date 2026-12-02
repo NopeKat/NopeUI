@@ -180,7 +180,7 @@ void ToggleButton::OnPointerUp(Point point) noexcept {
     pressed_ = false;
     Invalidate();
     if (activate) {
-        Toggle();
+        Activate();
     }
 }
 
@@ -207,13 +207,18 @@ bool ToggleButton::OnKeyUp(unsigned int key) noexcept {
     pressed_ = false;
     Invalidate();
     if (activate) {
-        Toggle();
+        Activate();
     }
     return true;
 }
 
 void ToggleButton::Toggle() noexcept {
     SetChecked(!checked_);
+}
+
+void ToggleButton::Activate() noexcept {
+    Toggle();
+    click_.Raise();
 }
 
 const PropertyMetadata* ToggleButton::ControlPropertyTable(std::size_t* count) const noexcept {
@@ -271,13 +276,13 @@ bool ToggleButton::AccessibilityToggleOn() const noexcept {
 
 void ToggleButton::InvokeAccessibility() noexcept {
     if (IsEnabled()) {
-        Toggle();
+        Activate();
     }
 }
 
 void ToggleButton::ToggleAccessibility() noexcept {
     if (IsEnabled()) {
-        Toggle();
+        Activate();
     }
 }
 

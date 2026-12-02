@@ -24,6 +24,16 @@ public:
     }
     void SetChecked(bool checked) noexcept;
 
+    // Raised after a user activation (pointer, Enter/Space, automation)
+    // toggles the button. SetChecked does not raise it.
+    Subscription SubscribeClick(Event<>::Handler handler) {
+        return click_.Subscribe(std::move(handler));
+    }
+    void SetOnClick(Event<>::Handler handler) {
+        click_subscription_.Reset();
+        click_subscription_ = click_.Subscribe(std::move(handler));
+    }
+
     void SetOnCheckedChanged(std::function<void(bool)> handler) {
         checked_changed_ = std::move(handler);
     }
@@ -57,10 +67,13 @@ private:
     ToggleButton() noexcept = default;
 
     void Toggle() noexcept;
+    void Activate() noexcept;
 
     std::wstring text_;
     std::unique_ptr<graphics::TextRun> run_;
     std::function<void(bool)> checked_changed_;
+    Event<> click_;
+    Subscription click_subscription_;
     bool checked_ = false;
     bool hovered_ = false;
     bool pressed_ = false;
