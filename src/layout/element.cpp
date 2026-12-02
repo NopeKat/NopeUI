@@ -40,6 +40,30 @@ void Element::SetMargin(Thickness margin) noexcept {
     InvalidateLayout();
 }
 
+void Element::SetFluidMargin(float horizontal_fraction, float vertical_fraction) noexcept {
+    const float horizontal = std::clamp(horizontal_fraction, 0.0f, 0.5f);
+    const float vertical = std::clamp(vertical_fraction, 0.0f, 0.5f);
+    if (fluid_margin_x_ == horizontal && fluid_margin_y_ == vertical) {
+        return;
+    }
+    fluid_margin_x_ = horizontal;
+    fluid_margin_y_ = vertical;
+    InvalidateLayout();
+}
+
+Thickness Element::ResolvedMargin(Size reference) const noexcept {
+    if (fluid_margin_x_ <= 0.0f && fluid_margin_y_ <= 0.0f) {
+        return margin_;
+    }
+    const float horizontal = std::max(0.0f, reference.width) * fluid_margin_x_;
+    const float vertical = std::max(0.0f, reference.height) * fluid_margin_y_;
+    return Thickness{
+        margin_.left + horizontal,
+        margin_.top + vertical,
+        margin_.right + horizontal,
+        margin_.bottom + vertical};
+}
+
 void Element::SetWidth(float width) noexcept {
     const float value = std::max(0.0f, width);
     if (width_ == value) {
@@ -111,9 +135,10 @@ void Element::SetVerticalAlignment(VerticalAlignment alignment) noexcept {
 }
 
 Size Element::ApplyMeasureConstraints(Size available) noexcept {
+    const Thickness margin = ResolvedMargin(available);
     Size content{
-        std::max(0.0f, available.width - margin_.Horizontal()),
-        std::max(0.0f, available.height - margin_.Vertical())};
+        std::max(0.0f, available.width - margin.Horizontal()),
+        std::max(0.0f, available.height - margin.Vertical())};
     if (width_ > 0.0f) {
         content.width = std::min(content.width, width_);
     }
@@ -142,11 +167,12 @@ Size Element::ApplySizeConstraints(Size content) const noexcept {
 }
 
 Rect Element::ResolveSlot(const Rect& slot) const noexcept {
+    const Thickness margin = ResolvedMargin(Size{slot.width, slot.height});
     Rect content{
-        slot.x + margin_.left,
-        slot.y + margin_.top,
-        std::max(0.0f, slot.width - margin_.Horizontal()),
-        std::max(0.0f, slot.height - margin_.Vertical())};
+        slot.x + margin.left,
+        slot.y + margin.top,
+        std::max(0.0f, slot.width - margin.Horizontal()),
+        std::max(0.0f, slot.height - margin.Vertical())};
 
     float width = content_desired_.width;
     float height = content_desired_.height;
@@ -201,9 +227,12 @@ void Element::Measure(Size available) noexcept {
     content_desired_ = MeasureOverride(ApplyMeasureConstraints(available));
     const Size content = ApplySizeConstraints(content_desired_);
     content_desired_ = content;
+    // The fluid share resolves against the content itself here: the outer
+    // slot is not known until arrange, and this keeps the desired size stable.
+    const Thickness margin = ResolvedMargin(content);
     desired_ = Size{
-        content.width + margin_.Horizontal(),
-        content.height + margin_.Vertical()};
+        content.width + margin.Horizontal(),
+        content.height + margin.Vertical()};
 }
 
 void Element::Arrange(const Rect& slot) noexcept {

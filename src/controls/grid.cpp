@@ -35,6 +35,15 @@ int TrackCount(const std::vector<GridLength>& definitions) noexcept {
     return definitions.empty() ? 1 : static_cast<int>(definitions.size());
 }
 
+// Percent tracks need the axis they are measured against, which only exists
+// once the available size is known.
+float PercentShare(GridLength track, float axis) noexcept {
+    if (axis >= kUnbounded) {
+        return 0.0f;
+    }
+    return std::max(0.0f, axis) * std::clamp(track.value, 0.0f, 1.0f);
+}
+
 int ClampIndex(int index, int count) noexcept {
     return std::clamp(index, 0, count - 1);
 }
@@ -277,11 +286,15 @@ void Grid::ComputeColumns(Size available) noexcept {
     const int count = TrackCount(columns_);
     column_sizes_.assign(static_cast<std::size_t>(count), 0.0f);
     for (int index = 0; index < count; ++index) {
-        if (!columns_.empty() &&
-            columns_[static_cast<std::size_t>(index)].unit == GridUnitType::Pixel) {
-            const GridLength track = columns_[static_cast<std::size_t>(index)];
+        if (columns_.empty()) {
+            continue;
+        }
+        const GridLength track = columns_[static_cast<std::size_t>(index)];
+        if (track.unit == GridUnitType::Pixel) {
+            column_sizes_[static_cast<std::size_t>(index)] = ClampTrack(track.value, track);
+        } else if (track.unit == GridUnitType::Percent) {
             column_sizes_[static_cast<std::size_t>(index)] =
-                ClampTrack(track.value, track);
+                ClampTrack(PercentShare(track, available.width), track);
         }
     }
 
@@ -354,9 +367,15 @@ void Grid::ComputeRows(Size available) noexcept {
     const int count = TrackCount(rows_);
     row_sizes_.assign(static_cast<std::size_t>(count), 0.0f);
     for (int index = 0; index < count; ++index) {
-        if (!rows_.empty() && rows_[static_cast<std::size_t>(index)].unit == GridUnitType::Pixel) {
-            const GridLength track = rows_[static_cast<std::size_t>(index)];
+        if (rows_.empty()) {
+            continue;
+        }
+        const GridLength track = rows_[static_cast<std::size_t>(index)];
+        if (track.unit == GridUnitType::Pixel) {
             row_sizes_[static_cast<std::size_t>(index)] = ClampTrack(track.value, track);
+        } else if (track.unit == GridUnitType::Percent) {
+            row_sizes_[static_cast<std::size_t>(index)] =
+                ClampTrack(PercentShare(track, available.height), track);
         }
     }
 

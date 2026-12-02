@@ -152,6 +152,14 @@ bool ParseGridLength(std::wstring_view raw, GridLength* out) {
         return true;
     }
     float pixels = 0.0f;
+    if (value.back() == L'%') {
+        // "25%" is a share of the measured axis, not a fixed track.
+        if (!ParseFloat(value.substr(0, value.size() - 1), &pixels)) {
+            return false;
+        }
+        *out = PercentLength(pixels / 100.0f);
+        return true;
+    }
     if (!ParseFloat(value, &pixels)) {
         return false;
     }

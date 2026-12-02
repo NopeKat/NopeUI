@@ -28,6 +28,9 @@ enum class GridUnitType {
     Pixel,
     Auto,
     Star,
+    // A share of the axis the grid is measured against, so the track follows
+    // the window instead of a fixed number of DIP.
+    Percent,
 };
 
 struct GridLength {
@@ -54,6 +57,13 @@ inline GridLength AutoLength() noexcept {
 
 inline GridLength StarLength(float weight = 1.0f) noexcept {
     return GridLength{weight, GridUnitType::Star};
+}
+
+// A share of the measured axis: 0.25 is a quarter of it. The share is clamped
+// to the 0..1 range, since the tracks could not fit otherwise.
+inline GridLength PercentLength(float fraction) noexcept {
+    const float value = fraction < 0.0f ? 0.0f : (fraction > 1.0f ? 1.0f : fraction);
+    return GridLength{value, GridUnitType::Percent};
 }
 
 inline GridLength MinMaxLength(GridLength track, float min_size, float max_size) noexcept {

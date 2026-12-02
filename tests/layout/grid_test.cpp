@@ -220,5 +220,46 @@ int main() {
         NOPEUI_CHECK(Near(label->Bounds().width, 80.0f));
     }
 
+    // A percent track takes its share of the measured axis, so it follows the
+    // window instead of a fixed number of DIP.
+    {
+        auto grid = nopeui::Grid::Create();
+        grid->SetColumns({nopeui::PercentLength(0.25f), nopeui::StarLength(1.0f)});
+        grid->SetRows({nopeui::StarLength(1.0f)});
+        auto left = nopeui::Label::Create(L"Left");
+        auto right = nopeui::Label::Create(L"Right");
+        Place(*right, 0, 1);
+        grid->Add(left);
+        grid->Add(right);
+
+        grid->Measure(nopeui::Size{400.0f, 100.0f});
+        grid->Arrange(nopeui::Rect{0.0f, 0.0f, 400.0f, 100.0f});
+        NOPEUI_CHECK(Near(left->Bounds().width, 100.0f));
+        NOPEUI_CHECK(Near(right->Bounds().width, 300.0f));
+
+        grid->Measure(nopeui::Size{800.0f, 100.0f});
+        grid->Arrange(nopeui::Rect{0.0f, 0.0f, 800.0f, 100.0f});
+        NOPEUI_CHECK(Near(left->Bounds().width, 200.0f));
+        NOPEUI_CHECK(Near(right->Bounds().width, 600.0f));
+    }
+
+    // A fluid margin scales with the slot: five percent of the width on the
+    // sides, ten percent of the height above and below.
+    {
+        auto grid = nopeui::Grid::Create();
+        grid->SetColumns({nopeui::StarLength(1.0f)});
+        grid->SetRows({nopeui::StarLength(1.0f)});
+        auto label = nopeui::Label::Create(L"Fluid");
+        label->SetFluidMargin(0.05f, 0.1f);
+        grid->Add(label);
+
+        grid->Measure(nopeui::Size{400.0f, 200.0f});
+        grid->Arrange(nopeui::Rect{0.0f, 0.0f, 400.0f, 200.0f});
+        NOPEUI_CHECK(Near(label->Bounds().x, 20.0f));
+        NOPEUI_CHECK(Near(label->Bounds().y, 20.0f));
+        NOPEUI_CHECK(Near(label->Bounds().width, 360.0f));
+        NOPEUI_CHECK(Near(label->Bounds().height, 160.0f));
+    }
+
     return 0;
 }

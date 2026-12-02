@@ -62,6 +62,16 @@ public:
     Thickness Margin() const noexcept {
         return margin_;
     }
+    // Margin that scales with the slot instead of staying in DIP: the left and
+    // right sides take a fraction of the width, the top and bottom a fraction
+    // of the height. Zero means off, which keeps the fixed margin in charge.
+    void SetFluidMargin(float horizontal_fraction, float vertical_fraction) noexcept;
+    float FluidMarginHorizontal() const noexcept {
+        return fluid_margin_x_;
+    }
+    float FluidMarginVertical() const noexcept {
+        return fluid_margin_y_;
+    }
     void SetWidth(float width) noexcept;
     float Width() const noexcept {
         return width_;
@@ -565,6 +575,8 @@ private:
     Size ApplyMeasureConstraints(Size available) noexcept;
     Size ApplySizeConstraints(Size content) const noexcept;
     Rect ResolveSlot(const Rect& slot) const noexcept;
+    // Fixed margin plus the fluid share resolved against a reference size.
+    Thickness ResolvedMargin(Size reference) const noexcept;
 
     Element* parent_ = nullptr;
     const Theme* theme_ = nullptr;
@@ -583,6 +595,8 @@ private:
     std::uint32_t foreground_ = 0;
     bool has_foreground_ = false;
     Thickness margin_{};
+    float fluid_margin_x_ = 0.0f;
+    float fluid_margin_y_ = 0.0f;
     float width_ = 0.0f;
     float height_ = 0.0f;
     float min_width_ = 0.0f;
