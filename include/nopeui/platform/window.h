@@ -122,6 +122,14 @@ public:
     void SetContent(Ref<Element> content) noexcept;
     Element* Content() const noexcept;
 
+    // Custom title bar: the frame draws a 32 DIP strip and the system caption
+    // is removed. Off by default while the shell is being built; the caption
+    // buttons stay system-handled so Snap Layouts keeps working.
+    void SetCustomTitleBar(bool enabled) noexcept;
+    bool IsCustomTitleBar() const noexcept {
+        return custom_title_bar_;
+    }
+
     // Anchored popup layer above the content. The point is the preferred
     // top-left in client space; the layer clamps it into the client area.
     void ShowPopup(Ref<Element> popup, Point anchor) noexcept;
@@ -204,6 +212,10 @@ private:
     void OnImeMessage(LPARAM flags) noexcept;
     void UpdateTextInputClient() noexcept;
     void ApplyStyleSheet() noexcept;
+    // Rebuilds the frame grid around the content when the custom title bar is
+    // on: row 0 is the title strip, row 1 is the content.
+    void RebuildFrame() noexcept;
+    LRESULT CustomFrameHitTest(int screen_x, int screen_y) const noexcept;
 
     HWND hwnd_ = nullptr;
     std::unique_ptr<WindowGraphics> graphics_;
@@ -211,6 +223,9 @@ private:
     Theme theme_;
     OverlayRoot* root_ = nullptr;
     Ref<Element> content_;
+    Ref<Element> frame_;
+    std::wstring title_;
+    bool custom_title_bar_ = false;
     StyleSheet* style_sheet_ = nullptr;
     Element* hovered_ = nullptr;
     Element* pressed_ = nullptr;

@@ -14,9 +14,14 @@
 
 #include "nopeui/base/diagnostic.h"
 #include "nopeui/base/strings.h"
+#include "nopeui/controls/border.h"
+#include "nopeui/controls/grid.h"
+#include "nopeui/controls/label.h"
 #include "nopeui/controls/tooltip.h"
 #include "nopeui/graphics/offscreen.h"
 #include "nopeui/graphics/scene.h"
+#include "nopeui/layout/attached.h"
+#include "nopeui/layout/layout_types.h"
 #include "nopeui/layout/style.h"
 #include "nopeui/a11y/automation.h"
 
@@ -103,6 +108,7 @@ Result<Ref<Window>> Window::Create(int width, int height, std::u16string_view ti
     }
 
     window->hwnd_ = hwnd;
+    window->title_ = native_title;
 
     // CreateWindowExW sizes the native window in physical pixels. The API
     // accepts logical DIPs, so scale the outer window to the DPI of the
@@ -219,6 +225,12 @@ void Window::SetContent(Ref<Element> content) noexcept {
     if (root_ != nullptr) {
         root_->ClearPopup();
         root_->SetPrimaryContent(Ref<Element>());
+    }
+    if (frame_.Get() != nullptr) {
+        if (content_) {
+            content_->SetParent(nullptr);
+        }
+        frame_ = Ref<Element>();
     } else if (content_) {
         content_->SetParent(nullptr);
     }
@@ -230,6 +242,8 @@ void Window::SetContent(Ref<Element> content) noexcept {
     popup_close_pending_ = false;
     popup_is_tooltip_ = false;
     tracking_mouse_ = false;
+
+    RebuildFrame();
 
     if (content_) {
         if (root_ == nullptr) {
@@ -252,7 +266,11 @@ void Window::SetContent(Ref<Element> content) noexcept {
                 RenderFrame();
             });
         }
-        root_->SetPrimaryContent(content_);
+        if (frame_.Get() != nullptr) {
+            root_->SetPrimaryContent(frame_);
+        } else {
+            root_->SetPrimaryContent(content_);
+        }
         content_->RefreshThemeResources();
     } else if (root_ != nullptr) {
         root_->Release();
@@ -269,6 +287,146 @@ void Window::SetContent(Ref<Element> content) noexcept {
 
 Element* Window::Content() const noexcept {
     return content_.Get();
+}
+
+void Window::SetCustomTitleBar(bool enabled) noexcept {
+    if (custom_title_bar_ == enabled) {
+        return;
+    }
+    custom_title_bar_ = enabled;
+    if (hwnd_ != nullptr) {
+        const int preference = DWMWCP_ROUND;
+        DwmSetWindowAttribute(
+            hwnd_, DWMWA_WINDOW_CORNER_PREFERENCE, &preference, sizeof(preference));
+        SetWindowPos(hwnd_, nullptr, 0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    }
+    if (root_ != nullptr) {
+        root_->SetPrimaryContent(Ref<Element>());
+    }
+    if (frame_.Get() != nullptr) {
+        if (content_) {
+            content_->SetParent(nullptr);
+        }
+        frame_ = Ref<Element>();
+    }
+    RebuildFrame();
+    if (root_ != nullptr && content_) {
+        if (frame_.Get() != nullptr) {
+            root_->SetPrimaryContent(frame_);
+        } else {
+            root_->SetPrimaryContent(content_);
+        }
+    }
+    LayoutContent(client_width_, client_height_);
+    RenderFrame();
+}
+
+void Window::RebuildFrame() noexcept {
+    if (!custom_title_bar_ || content_.Get() == nullptr) {
+        return;
+    }
+    auto frame = Grid::Create();
+    frame->SetRows({PixelLength(kTitleBarHeightDip), StarLength()});
+
+    auto bar = Border::Create();
+    auto row = Grid::Create();
+    row->SetColumns({StarLength(), PixelLength(kCaptionButtonWidthDip),
+                     PixelLength(kCaptionButtonWidthDip), PixelLength(kCaptionButtonWidthDip)});
+
+    auto title = Label::Create(title_);
+    title->SetMargin(Thickness{12.0f, 0.0f, 12.0f, 0.0f});
+    title->SetVerticalAlignment(VerticalAlignment::Center);
+    row->Add(title);
+
+    const auto add_glyph = [&row](const wchar_t* text, int column) {
+        auto glyph = Label::Create(text);
+        glyph->SetWidth(kCaptionButtonWidthDip);
+        glyph->SetHorizontalAlignment(HorizontalAlignment::Center);
+        glyph->SetVerticalAlignment(VerticalAlignment::Center);
+        glyph->SetAttachedProperty(GridColumnProperty(), PropertyValue(column));
+        row->Add(glyph);
+    };
+    add_glyph(L"\u2013", 1);
+    add_glyph(L"\u25A1", 2);
+    add_glyph(L"\u2715", 3);
+
+    bar->SetChild(row);
+    frame->Add(bar);
+
+    content_->SetAttachedProperty(GridRowProperty(), PropertyValue(1));
+    frame->Add(content_);
+
+    frame_ = frame;
+}
+
+LRESULT Window::CustomFrameHitTest(int screen_x, int screen_y) const noexcept {
+    if (hwnd_ == nullptr) {
+        return HTCLIENT;
+    }
+    RECT window_rect{};
+    GetWindowRect(hwnd_, &window_rect);
+    const int dpi = QueryWindowDpi(hwnd_);
+    const int frame_x =
+        GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+    const int frame_y =
+        GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+    if (IsZoomed(hwnd_) == FALSE) {
+        const bool left = screen_x < window_rect.left + frame_x;
+        const bool right = screen_x >= window_rect.right - frame_x;
+        const bool top = screen_y < window_rect.top + frame_y;
+        const bool bottom = screen_y >= window_rect.bottom - frame_y;
+        if (top && left) {
+            return HTTOPLEFT;
+        }
+        if (top && right) {
+            return HTTOPRIGHT;
+        }
+        if (bottom && left) {
+            return HTBOTTOMLEFT;
+        }
+        if (bottom && right) {
+            return HTBOTTOMRIGHT;
+        }
+        if (top) {
+            return HTTOP;
+        }
+        if (bottom) {
+            return HTBOTTOM;
+        }
+        if (left) {
+            return HTLEFT;
+        }
+        if (right) {
+            return HTRIGHT;
+        }
+    }
+
+    POINT point{screen_x, screen_y};
+    if (ScreenToClient(hwnd_, &point) == FALSE) {
+        return HTCLIENT;
+    }
+    RECT client{};
+    GetClientRect(hwnd_, &client);
+    const float scale = DpiScaleFrom(QueryWindowDpi(hwnd_));
+    const float dip_x = static_cast<float>(point.x) / scale;
+    const float dip_y = static_cast<float>(point.y) / scale;
+    if (dip_y >= 0.0f && dip_y < kTitleBarHeightDip) {
+        const float right_dip = static_cast<float>(client.right) / scale;
+        const float buttons_left = right_dip - kCaptionButtonWidthDip * kCaptionButtonCount;
+        if (dip_x >= buttons_left) {
+            const int index = static_cast<int>((dip_x - buttons_left) / kCaptionButtonWidthDip);
+            if (index == 0) {
+                return HTMINBUTTON;
+            }
+            if (index == 1) {
+                return HTMAXBUTTON;
+            }
+            return HTCLOSE;
+        }
+        return HTCAPTION;
+    }
+    return HTCLIENT;
 }
 
 void Window::SetStyleSheet(Ref<StyleSheet> style_sheet) noexcept {

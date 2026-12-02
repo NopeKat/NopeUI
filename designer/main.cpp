@@ -31,6 +31,7 @@ int WINAPI wWinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ PWSTR command_line_
     auto page = nopeui::Border::Create();
     page->SetPadding(nopeui::Thickness{24.0f, 24.0f, 24.0f, 24.0f});
     page->SetChild(stack);
+    window->SetCustomTitleBar(true);
     window->SetContent(page);
 
     const std::wstring_view command_line =

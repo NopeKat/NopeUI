@@ -872,6 +872,7 @@ int WINAPI wWinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ PWSTR command_line_
     auto window = std::move(result).value();
     auto* window_ptr = window.Get();
 
+    window->SetCustomTitleBar(true);
     window->SetContent(BuildGallery(window_ptr));
 
     if (command_line.find(L"--light") != std::wstring_view::npos) {

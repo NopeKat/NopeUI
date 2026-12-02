@@ -92,6 +92,47 @@ LRESULT CALLBACK Window::WndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM 
             }
             return TRUE;
 
+        case WM_GETMINMAXINFO:
+            if (window != nullptr && window->IsCustomTitleBar() && lparam != 0) {
+                auto* limits = reinterpret_cast<MINMAXINFO*>(lparam);
+                MONITORINFO info{};
+                info.cbSize = sizeof(info);
+                if (GetMonitorInfoW(
+                        MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &info) != FALSE) {
+                    limits->ptMaxPosition.x = info.rcWork.left - info.rcMonitor.left;
+                    limits->ptMaxPosition.y = info.rcWork.top - info.rcMonitor.top;
+                    limits->ptMaxSize.x = info.rcWork.right - info.rcWork.left;
+                    limits->ptMaxSize.y = info.rcWork.bottom - info.rcWork.top;
+                    return 0;
+                }
+            }
+            break;
+
+        case WM_NCCALCSIZE:
+            if (window != nullptr && window->IsCustomTitleBar() && wparam == TRUE && lparam != 0) {
+                auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
+                if (IsZoomed(hwnd) != FALSE) {
+                    // A maximized frame normally overhangs the monitor by the
+                    // resize border. Pull the client back onto the work area so
+                    // the caption buttons stay on screen.
+                    MONITORINFO info{};
+                    info.cbSize = sizeof(info);
+                    if (GetMonitorInfoW(
+                            MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &info) != FALSE) {
+                        params->rgrc[0] = info.rcWork;
+                        return WVR_ALIGNTOP | WVR_ALIGNLEFT;
+                    }
+                }
+                return 0;
+            }
+            break;
+
+        case WM_NCHITTEST:
+            if (window != nullptr && window->IsCustomTitleBar()) {
+                return window->CustomFrameHitTest(GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam));
+            }
+            break;
+
         case WM_NCLBUTTONDOWN:
             if (window != nullptr && wparam >= HTLEFT && wparam <= HTBOTTOMRIGHT) {
                 window->BeginLiveResize();

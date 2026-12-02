@@ -28,6 +28,11 @@ constexpr UINT kClosePopupMessage = WM_APP + 7;
 constexpr UINT kRecreateGraphicsMessage = WM_APP + 8;
 constexpr UINT kLiveResizeIntervalMs = 8;
 constexpr UINT kResizeSettleIntervalMs = 300;
+// Custom title bar geometry, in DIPs. The strip sits above the content and the
+// caption buttons are system-hit-tested so Snap Layouts keeps working.
+constexpr float kTitleBarHeightDip = 32.0f;
+constexpr float kCaptionButtonWidthDip = 46.0f;
+constexpr int kCaptionButtonCount = 3;
 
 inline void EnableDpiAwareness() noexcept {
     static std::once_flag once;
