@@ -17,6 +17,7 @@
 #include "nopeui/controls/control_state.h"
 #include "nopeui/controls/list_box.h"
 #include "nopeui/graphics/text.h"
+#include "nopeui/theme/corner_radius.h"
 #include "nopeui/theme/theme.h"
 
 namespace nopeui {
@@ -31,7 +32,8 @@ constexpr float kRowHeight = 32.0f;
 constexpr float kSelectionInset = 4.0f;
 
 const PropertyMetadata kListBoxItemProperties[] = {
-    {L"CornerRadius", PropertyValueType::Float, PropertyFlags::AffectsRender, PropertyValue(4.0f)},
+    {L"CornerRadius", PropertyValueType::Float, PropertyFlags::AffectsRender,
+     PropertyValue(corner::kControl)},
 };
 }  // namespace
 

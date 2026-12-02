@@ -19,6 +19,7 @@
 #include "nopeui/controls/control_state.h"
 #include "nopeui/graphics/text.h"
 #include "nopeui/layout/control_template.h"
+#include "nopeui/theme/corner_radius.h"
 #include "nopeui/theme/theme.h"
 
 namespace nopeui {
@@ -34,7 +35,8 @@ constexpr float kMinHeight = 32.0f;
 
 const PropertyMetadata kButtonProperties[] = {
     {L"Text", PropertyValueType::String, PropertyFlags::None, PropertyValue(std::wstring())},
-    {L"CornerRadius", PropertyValueType::Float, PropertyFlags::AffectsRender, PropertyValue(4.0f)},
+    {L"CornerRadius", PropertyValueType::Float, PropertyFlags::AffectsRender,
+     PropertyValue(corner::kControl)},
 };
 
 // CommonStates names, matching the WPF vocabulary so templates read the same.

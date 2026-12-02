@@ -10,6 +10,7 @@
 #include "nopeui/base/ref.h"
 #include "nopeui/graphics/text.h"
 #include "nopeui/layout/element.h"
+#include "nopeui/theme/corner_radius.h"
 
 namespace nopeui {
 
@@ -70,7 +71,7 @@ private:
     std::unique_ptr<graphics::TextRun> run_;
     ListBox* owner_ = nullptr;
     std::size_t index_ = 0;
-    float corner_radius_ = 4.0f;
+    float corner_radius_ = corner::kControl;
     bool selected_ = false;
     bool hovered_ = false;
     bool pressed_ = false;

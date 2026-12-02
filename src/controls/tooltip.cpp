@@ -14,6 +14,7 @@
 #include <unordered_map>
 #include <utility>
 
+#include "nopeui/theme/corner_radius.h"
 #include "nopeui/theme/theme.h"
 
 namespace nopeui {
@@ -24,7 +25,7 @@ namespace {
 
 constexpr float kPaddingX = 9.0f;
 constexpr float kPaddingY = 6.0f;
-constexpr float kCornerRadius = 4.0f;
+constexpr float kCornerRadius = corner::kToolTip;
 
 std::unordered_map<const Element*, std::wstring>& TooltipStore() {
     static std::unordered_map<const Element*, std::wstring> store;
