@@ -94,38 +94,44 @@ LRESULT CALLBACK Window::WndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM 
             return TRUE;
 
         case WM_GETMINMAXINFO:
+            if (window != nullptr && window->IsCustomTitleBar() && lparam != 0) {
+                auto* limits = reinterpret_cast<MINMAXINFO*>(lparam);
+                MONITORINFO info{};
+                info.cbSize = sizeof(info);
+                if (GetMonitorInfoW(
+                        MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &info) != FALSE) {
+                    limits->ptMaxPosition.x = info.rcWork.left - info.rcMonitor.left;
+                    limits->ptMaxPosition.y = info.rcWork.top - info.rcMonitor.top;
+                    limits->ptMaxSize.x = info.rcWork.right - info.rcWork.left;
+                    limits->ptMaxSize.y = info.rcWork.bottom - info.rcWork.top;
+                    return 0;
+                }
+            }
             break;
 
         case WM_NCCALCSIZE:
             if (window != nullptr && window->IsCustomTitleBar() && wparam == TRUE && lparam != 0) {
                 auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
-                // Keep the system frame outside the client, but drop the native
-                // caption so the custom title strip is the top of the client.
-                // A maximized frame then lands its client exactly on the work
-                // area, which keeps the caption buttons on screen.
-                const UINT dpi = GetDpiForWindow(hwnd);
-                const int frame_x = GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) +
-                                    GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
-                const int frame_y = GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) +
-                                    GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
-                params->rgrc[0].left += frame_x;
-                params->rgrc[0].right -= frame_x;
-                params->rgrc[0].top += frame_y;
-                params->rgrc[0].bottom -= frame_y;
+                if (IsZoomed(hwnd) != FALSE) {
+                    // A maximized frame normally overhangs the monitor by the
+                    // resize border. Pull the client back onto the work area so
+                    // the caption buttons stay on screen.
+                    MONITORINFO info{};
+                    info.cbSize = sizeof(info);
+                    if (GetMonitorInfoW(
+                            MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &info) != FALSE) {
+                        params->rgrc[0] = info.rcWork;
+                        return WVR_ALIGNTOP | WVR_ALIGNLEFT;
+                    }
+                }
                 return 0;
             }
             break;
 
         case WM_NCHITTEST:
             if (window != nullptr && window->IsCustomTitleBar()) {
-                const LRESULT hit = window->CustomFrameHitTest(
-                    GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam));
-                if (hit != HTCLIENT) {
-                    return hit;
-                }
+                return window->CustomFrameHitTest(GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam));
             }
-            // The frame border and everything below the title strip stay with
-            // the system, so the resize band sits outside the client area.
             break;
 
         case WM_NCLBUTTONDOWN:
@@ -221,46 +227,6 @@ LRESULT CALLBACK Window::WndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM 
                 window->nc_mouse_tracked_ = false;
                 window->SetCaptionHot(-1);
                 window->SetCaptionPressed(-1);
-            }
-            break;
-
-        case WM_NCPAINT:
-            if (window != nullptr && window->IsCustomTitleBar()) {
-                // Dropping the compositor border leaves the frame band showing
-                // whatever sits behind the window, so the band is filled here
-                // with the window background instead.
-                HDC device = GetWindowDC(hwnd);
-                if (device != nullptr) {
-                    // The update region only covers the band the system asked
-                    // for; every side is painted, so the clip is cleared first.
-                    SelectClipRgn(device, nullptr);
-                    RECT window_rect{};
-                    GetWindowRect(hwnd, &window_rect);
-                    const int width = window_rect.right - window_rect.left;
-                    const int height = window_rect.bottom - window_rect.top;
-                    const UINT dpi = GetDpiForWindow(hwnd);
-                    const int frame_x = GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) +
-                                        GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
-                    const int frame_y = GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) +
-                                        GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
-                    const std::uint32_t colour = window->GetTheme().background;
-                    HBRUSH brush = CreateSolidBrush(RGB(
-                        (colour >> 16) & 0xFFu, (colour >> 8) & 0xFFu, colour & 0xFFu));
-                    if (brush != nullptr) {
-                        const RECT bands[4] = {
-                            {0, 0, width, frame_y},
-                            {0, height - frame_y, width, height},
-                            {0, frame_y, frame_x, height - frame_y},
-                            {width - frame_x, frame_y, width, height - frame_y},
-                        };
-                        for (const RECT& band : bands) {
-                            FillRect(device, &band, brush);
-                        }
-                        DeleteObject(brush);
-                    }
-                    ReleaseDC(hwnd, device);
-                }
-                return 0;
             }
             break;
 
