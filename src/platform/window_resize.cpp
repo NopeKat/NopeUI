@@ -227,6 +227,13 @@ void Window::ApplyResize(int width, int height) noexcept {
     last_resize_ms_ = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - resize_start).count();
     if (!resized.ok()) {
+        // The old buffers stay in place, so the window keeps its previous size
+        // until this succeeds. Say why, once per distinct reason.
+        static std::string last_resize_error;
+        if (resized.error().message != last_resize_error) {
+            last_resize_error = resized.error().message;
+            LogMessage(LogLevel::Warning, "resize failed: " + last_resize_error);
+        }
         resize_pending_ = true;
         return;
     }

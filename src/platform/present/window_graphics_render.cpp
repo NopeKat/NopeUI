@@ -1,8 +1,64 @@
 #include "window_graphics.h"
 
+#include <cstdio>
+#include <string>
+
+#include "nopeui/base/diagnostic.h"
+
 namespace nopeui {
 
 // Drawing one frame and handing it to the compositor.
+
+namespace {
+
+// A dropped frame used to leave no trace, which turned a glyph bug into a
+// window that quietly stopped updating. Report each distinct code once, plus
+// the count it repeated, and say when frames flow again.
+struct FrameFailureState {
+    HRESULT code = S_OK;
+    unsigned long repeats = 0;
+};
+
+FrameFailureState& FailureState() noexcept {
+    static FrameFailureState state;
+    return state;
+}
+
+std::string HexCode(HRESULT result) noexcept {
+    char buffer[16];
+    std::snprintf(buffer, sizeof(buffer), "0x%08lX", static_cast<unsigned long>(result));
+    return buffer;
+}
+
+void ReportFrameFailure(const char* stage, HRESULT result) noexcept {
+    auto& state = FailureState();
+    if (result == state.code) {
+        ++state.repeats;
+        return;
+    }
+    std::string text = "frame dropped at ";
+    text += stage;
+    text += ": ";
+    text += HexCode(result);
+    if (state.code != S_OK && state.repeats > 0) {
+        text += " (previous code repeated " + std::to_string(state.repeats) + " times)";
+    }
+    LogMessage(LogLevel::Warning, text);
+    state.code = result;
+    state.repeats = 0;
+}
+
+void ReportFrameSuccess() noexcept {
+    auto& state = FailureState();
+    if (state.code == S_OK) {
+        return;
+    }
+    LogMessage(LogLevel::Info, "frame presentation recovered");
+    state.code = S_OK;
+    state.repeats = 0;
+}
+
+}  // namespace
 
 // DrawSoftwareScene
 void WindowGraphics::DrawSoftwareScene(const RECT* update_ptr, const D2D1_RECT_F& background_rect) noexcept {
@@ -144,6 +200,7 @@ void WindowGraphics::Render(const RECT* dirty_rect, bool force_commit) noexcept 
         }
         const auto begin_end = std::chrono::steady_clock::now();
         if (FAILED(result)) {
+            ReportFrameFailure(flip_model_ ? "GetBuffer" : "BeginDraw", result);
             if (result == D2DERR_RECREATE_TARGET) {
                 device_lost_ = true;
             }
@@ -159,6 +216,7 @@ void WindowGraphics::Render(const RECT* dirty_rect, bool force_commit) noexcept 
             result = d2d_context_->CreateBitmapFromDxgiSurface(
                 dxgi_surface.Get(), properties, surface_state.target_bitmap.GetAddressOf());
             if (FAILED(result)) {
+                ReportFrameFailure("CreateBitmapFromDxgiSurface", result);
                 if (!flip_model_) {
                     surface_state.surface->EndDraw();
                 }
@@ -320,6 +378,7 @@ void WindowGraphics::Render(const RECT* dirty_rect, bool force_commit) noexcept 
         }
         result = d2d_context_->EndDraw();
         if (FAILED(result)) {
+            ReportFrameFailure("EndDraw", result);
             if (flip_model_) {
                 d2d_context_->SetTarget(nullptr);
                 surface_state.target_bitmap.Reset();
@@ -347,6 +406,7 @@ void WindowGraphics::Render(const RECT* dirty_rect, bool force_commit) noexcept 
                 return;
             }
             if (FAILED(present_result)) {
+                ReportFrameFailure("Present", present_result);
                 if (present_result == DXGI_ERROR_DEVICE_REMOVED ||
                     present_result == DXGI_ERROR_DEVICE_RESET) {
                     device_lost_ = true;
@@ -354,6 +414,7 @@ void WindowGraphics::Render(const RECT* dirty_rect, bool force_commit) noexcept 
                 return;
             }
             first_flip_present_ = false;
+            ReportFrameSuccess();
             last_commit_ms_ =
                 std::chrono::duration<double, std::milli>(present_end - present_start).count();
             if (dcomp_device_ != nullptr) {
