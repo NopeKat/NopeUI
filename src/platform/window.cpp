@@ -718,6 +718,3 @@ HWND Window::Handle() const noexcept {
 }
 
 }  // namespace nopeui
-
-
-
