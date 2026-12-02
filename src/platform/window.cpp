@@ -147,10 +147,12 @@ protected:
             case Kind::Restore: {
                 // SquareMultiple: the back square is drawn first, the front
                 // square's area is repainted with the cell color, then the
-                // front outline goes on top.
+                // front outline goes on top. Both squares are 9 DIP so the
+                // restore glyph reads at the same weight as the maximize one;
+                // the back square peeks out 1 DIP on the top and right edges.
                 target->DrawRoundedRectangle(
                     D2D1::RoundedRect(
-                        D2D1::RectF(x(5.5f), y(3.5f), x(12.5f), y(10.5f)),
+                        D2D1::RectF(x(4.5f), y(2.5f), x(13.5f), y(11.5f)),
                         1.5f * kScale,
                         1.5f * kScale),
                     brush.Get(),
@@ -160,14 +162,14 @@ protected:
                         D2D1::ColorF(backdrop_), backdrop.GetAddressOf()))) {
                     target->FillRoundedRectangle(
                         D2D1::RoundedRect(
-                            D2D1::RectF(x(3.0f), y(5.0f), x(11.0f), y(13.0f)),
+                            D2D1::RectF(x(2.0f), y(4.0f), x(11.5f), y(14.0f)),
                             2.0f * kScale,
                             2.0f * kScale),
                         backdrop.Get());
                 }
                 target->DrawRoundedRectangle(
                     D2D1::RoundedRect(
-                        D2D1::RectF(x(3.5f), y(5.5f), x(10.5f), y(12.5f)),
+                        D2D1::RectF(x(2.5f), y(4.5f), x(11.5f), y(13.5f)),
                         1.5f * kScale,
                         1.5f * kScale),
                     brush.Get(),
