@@ -72,6 +72,9 @@ private:
     ListBox* owner_ = nullptr;
     std::size_t index_ = 0;
     float corner_radius_ = corner::kControl;
+    // True when the row took focus from a pointer press: WinUI only draws the
+    // focus visual for keyboard navigation, so the press path suppresses it.
+    bool pointer_focus_ = false;
     bool selected_ = false;
     bool hovered_ = false;
     bool pressed_ = false;

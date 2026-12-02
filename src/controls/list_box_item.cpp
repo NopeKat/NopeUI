@@ -143,7 +143,7 @@ void ListBoxItem::PaintContent(ID2D1RenderTarget* target) noexcept {
             color);
     }
 
-    if (IsFocused() && IsEnabled()) {
+    if (IsFocused() && IsEnabled() && !pointer_focus_) {
         ComPtr<ID2D1SolidColorBrush> focus;
         if (SUCCEEDED(target->CreateSolidColorBrush(
                 D2D1::ColorF(colors.accent), focus.GetAddressOf()))) {
@@ -177,6 +177,7 @@ void ListBoxItem::OnPointerLeave() noexcept {
 void ListBoxItem::OnPointerDown(Point point) noexcept {
     if (Contains(point)) {
         pressed_ = true;
+        pointer_focus_ = true;
         Invalidate();
     }
 }
@@ -200,6 +201,7 @@ void ListBoxItem::CollectFocusable(std::vector<Element*>&) noexcept {
 }
 
 bool ListBoxItem::OnKeyDown(unsigned int key) noexcept {
+    pointer_focus_ = false;
     return owner_ != nullptr && owner_->OnItemKeyDown(index_, key);
 }
 
