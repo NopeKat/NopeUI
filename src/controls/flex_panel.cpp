@@ -230,7 +230,7 @@ Element* FlexPanel::HitTestOverride(Point point) noexcept {
 }
 
 void FlexPanel::CollectFocusable(std::vector<Element*>& elements) noexcept {
-    if (!IsEnabled()) {
+    if (!IsEnabled() || !IsVisible()) {
         return;
     }
     for (const auto& child : children_) {
@@ -239,6 +239,9 @@ void FlexPanel::CollectFocusable(std::vector<Element*>& elements) noexcept {
 }
 
 void FlexPanel::CollectChildren(std::vector<Element*>& elements) noexcept {
+    if (!IsVisible()) {
+        return;
+    }
     for (const auto& child : children_) {
         elements.push_back(child.Get());
     }

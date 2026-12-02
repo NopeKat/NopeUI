@@ -20,6 +20,7 @@ public:
         std::wstring text,
         graphics::TextStyle style = {}) noexcept;
 
+    void SetText(std::wstring text) noexcept;
     void SetTextStyle(graphics::TextStyle style) noexcept;
 
     // Zero means the theme text color.

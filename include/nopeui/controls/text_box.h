@@ -33,6 +33,12 @@ public:
         submit_ = std::move(handler);
     }
 
+    // Fires after the text changed through typing, editing, undo or SetText.
+    // Handlers may read Text() but should not call SetText from inside.
+    void SetOnTextChanged(std::function<void()> handler) {
+        text_changed_ = std::move(handler);
+    }
+
     std::wstring_view TypeName() const noexcept override {
         return L"TextBox";
     }
@@ -97,6 +103,8 @@ private:
     std::size_t SelectionEnd() const noexcept;
     bool HasSelection() const noexcept;
 
+    void NotifyTextChanged() noexcept;
+
     std::wstring text_;
     std::wstring placeholder_;
     std::wstring composition_;
@@ -105,6 +113,7 @@ private:
     std::unique_ptr<graphics::TextRun> placeholder_run_;
     std::unique_ptr<graphics::TextRun> composition_run_;
     std::function<void()> submit_;
+    std::function<void()> text_changed_;
     std::vector<EditState> undo_stack_;
     std::vector<EditState> redo_stack_;
     std::size_t caret_ = 0;

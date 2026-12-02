@@ -28,6 +28,16 @@ std::vector<std::wstring> MakeItems(std::size_t count) {
 }  // namespace
 
 int main() {
+    // Selecting before the first layout must not scroll: with no viewport the
+    // "scroll into view" math would push the selected row out of sight.
+    {
+        auto early = nopeui::ListBox::Create();
+        early->SetItemHeight(32.0f);
+        early->SetItems(MakeItems(10));
+        early->SetSelectedIndex(0);
+        NOPEUI_CHECK(early->ScrollOffset() == 0.0f);
+    }
+
     auto list = nopeui::ListBox::Create();
     nopeui::Element* list_element = list.Get();
     list->SetItemHeight(32.0f);

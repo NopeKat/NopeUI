@@ -53,6 +53,9 @@ void ListBox::SetItems(std::vector<std::wstring> items) noexcept {
     }
     panel_->SetItemCount(items_.size());
     panel_->SetSelectedIndex(selected_);
+    // Realized rows beyond the new count belong to removed items; recycle them
+    // so a shorter list does not keep painting stale text.
+    panel_->RefreshItems();
     UpdateRealizedSelection();
     InvalidateLayout();
 }
@@ -155,6 +158,11 @@ void ListBox::ScrollIndexIntoView(std::size_t index) noexcept {
     const float viewport = external_scroll_
         ? external_viewport_.height
         : panel_->Bounds().height;
+    // Before the first layout the list has no viewport; scrolling "to fit"
+    // against a zero viewport would push the first item out of view.
+    if (viewport <= 0.0f) {
+        return;
+    }
     float offset = panel_->ScrollOffset();
     if (top < offset) {
         offset = top;

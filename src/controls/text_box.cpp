@@ -48,6 +48,7 @@ void TextBox::SetText(std::wstring text) noexcept {
     ClearComposition();
     RebuildRun();
     InvalidateLayout();
+    NotifyTextChanged();
 }
 
 void TextBox::SetPlaceholder(std::wstring placeholder) noexcept {
@@ -138,6 +139,7 @@ void TextBox::ApplyEditState(const EditState& state) noexcept {
     ClearComposition();
     RebuildRun();
     InvalidateLayout();
+    NotifyTextChanged();
 }
 
 void TextBox::Undo() noexcept {
@@ -188,6 +190,12 @@ std::size_t TextBox::SelectionEnd() const noexcept {
 
 bool TextBox::HasSelection() const noexcept {
     return caret_ != anchor_;
+}
+
+void TextBox::NotifyTextChanged() noexcept {
+    if (text_changed_) {
+        text_changed_();
+    }
 }
 
 const PropertyMetadata* TextBox::ControlPropertyTable(std::size_t* count) const noexcept {

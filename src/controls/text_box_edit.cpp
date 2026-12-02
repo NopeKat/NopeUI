@@ -158,6 +158,7 @@ bool TextBox::OnKeyDown(unsigned int key) noexcept {
                     WriteClipboardText(
                         text_.substr(SelectionStart(), SelectionEnd() - SelectionStart()));
                     DropSelection();
+                    NotifyTextChanged();
                 }
                 return true;
             case 'V': {
@@ -172,6 +173,7 @@ bool TextBox::OnKeyDown(unsigned int key) noexcept {
                 anchor_ = caret_;
                 RebuildRun();
                 InvalidateLayout();
+                NotifyTextChanged();
                 return true;
             }
             case 'Z':
@@ -195,6 +197,7 @@ bool TextBox::OnKeyDown(unsigned int key) noexcept {
             if (HasSelection()) {
                 RecordEdit();
                 DropSelection();
+                NotifyTextChanged();
             } else if (caret_ > 0) {
                 RecordEdit();
                 const std::size_t previous = PreviousCharacter(text_, caret_);
@@ -203,18 +206,21 @@ bool TextBox::OnKeyDown(unsigned int key) noexcept {
                 anchor_ = caret_;
                 RebuildRun();
                 InvalidateLayout();
+                NotifyTextChanged();
             }
             return true;
         case VK_DELETE:
             if (HasSelection()) {
                 RecordEdit();
                 DropSelection();
+                NotifyTextChanged();
             } else if (caret_ < text_.size()) {
                 RecordEdit();
                 const std::size_t next = NextCharacter(text_, caret_);
                 text_.erase(caret_, next - caret_);
                 RebuildRun();
                 InvalidateLayout();
+                NotifyTextChanged();
             }
             return true;
         case VK_LEFT:
@@ -263,6 +269,7 @@ bool TextBox::OnChar(wchar_t character) noexcept {
     anchor_ = caret_;
     RebuildRun();
     InvalidateLayout();
+    NotifyTextChanged();
     return true;
 }
 
@@ -303,6 +310,7 @@ void TextBox::OnImeResult(std::wstring_view text) noexcept {
     ClearComposition();
     RebuildRun();
     InvalidateLayout();
+    NotifyTextChanged();
 }
 
 void TextBox::OnImeEnd() noexcept {

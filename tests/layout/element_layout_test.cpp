@@ -42,6 +42,28 @@ protected:
 }  // namespace
 
 int main() {
+    // A hidden element measures to nothing and keeps its state for when it
+    // becomes visible again.
+    {
+        auto label = nopeui::Label::Create(L"Hidden");
+        label->Measure(nopeui::Size{400.0f, 200.0f});
+        const nopeui::Size shown = label->DesiredSize();
+        NOPEUI_CHECK(shown.width > 0.0f && shown.height > 0.0f);
+
+        label->SetVisible(false);
+        label->Measure(nopeui::Size{400.0f, 200.0f});
+        NOPEUI_CHECK(Near(label->DesiredSize().width, 0.0f));
+        NOPEUI_CHECK(Near(label->DesiredSize().height, 0.0f));
+
+        label->Arrange(nopeui::Rect{0.0f, 0.0f, 400.0f, 200.0f});
+        NOPEUI_CHECK(Near(label->Bounds().width, 0.0f));
+        NOPEUI_CHECK(label->HitTest(nopeui::Point{10.0f, 10.0f}) == nullptr);
+
+        label->SetVisible(true);
+        label->Measure(nopeui::Size{400.0f, 200.0f});
+        NOPEUI_CHECK(Near(label->DesiredSize().width, shown.width));
+    }
+
     // Margin is added around the measured content and shifts the bounds.
     {
         auto label = nopeui::Label::Create(L"Margins");

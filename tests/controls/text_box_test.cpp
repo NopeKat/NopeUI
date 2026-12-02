@@ -48,5 +48,13 @@ int main() {
     NOPEUI_CHECK(element->OnKeyDown(VK_RIGHT));
     NOPEUI_CHECK(element->AccessibilitySelectionStart() == 4);
 
+    // Edits, including programmatic ones, notify the text-changed handler once.
+    int changes = 0;
+    text->SetOnTextChanged([&changes] { ++changes; });
+    text->SetText(L"abc");
+    NOPEUI_CHECK(changes == 1);
+    NOPEUI_CHECK(element->OnKeyDown(VK_BACK));
+    NOPEUI_CHECK(changes == 2);
+
     return 0;
 }

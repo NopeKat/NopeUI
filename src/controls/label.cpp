@@ -35,6 +35,15 @@ Ref<Label> Label::Create(std::wstring text, graphics::TextStyle style) noexcept 
     return label;
 }
 
+void Label::SetText(std::wstring text) noexcept {
+    if (text_ == text) {
+        return;
+    }
+    text_ = std::move(text);
+    run_dirty_ = true;
+    InvalidateLayout();
+}
+
 void Label::SetTextStyle(graphics::TextStyle style) noexcept {
     if (style_ == style) {
         return;

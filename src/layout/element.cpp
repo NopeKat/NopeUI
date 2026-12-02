@@ -193,6 +193,11 @@ Rect Element::ResolveSlot(const Rect& slot) const noexcept {
 }
 
 void Element::Measure(Size available) noexcept {
+    if (!visible_) {
+        content_desired_ = Size{};
+        desired_ = Size{};
+        return;
+    }
     content_desired_ = MeasureOverride(ApplyMeasureConstraints(available));
     const Size content = ApplySizeConstraints(content_desired_);
     content_desired_ = content;
@@ -202,6 +207,10 @@ void Element::Measure(Size available) noexcept {
 }
 
 void Element::Arrange(const Rect& slot) noexcept {
+    if (!visible_) {
+        bounds_ = Rect{};
+        return;
+    }
     const Rect resolved = ResolveSlot(slot);
     const bool resized =
         resolved.width != bounds_.width || resolved.height != bounds_.height;
@@ -223,7 +232,7 @@ bool Element::Contains(Point point) const noexcept {
 }
 
 Element* Element::HitTest(Point point) noexcept {
-    if (!enabled_ || !Contains(point)) {
+    if (!visible_ || !enabled_ || !Contains(point)) {
         return nullptr;
     }
     Element* child = HitTestOverride(point);
@@ -238,9 +247,10 @@ Element* Element::HitTestOverride(Point) noexcept {
 }
 
 void Element::Paint(ID2D1RenderTarget* target) noexcept {
-    if (target != nullptr) {
-        PaintContent(target);
+    if (!visible_ || target == nullptr) {
+        return;
     }
+    PaintContent(target);
 }
 
 const Theme& Element::Colors() const noexcept {
@@ -344,7 +354,7 @@ void Element::RequestClosePopup() {
     }
 }
 
-void Element::CollectFocusable(std::vector<Element*>& elements) noexcept {    if (!enabled_) {
+void Element::CollectFocusable(std::vector<Element*>& elements) noexcept {    if (!enabled_ || !visible_) {
         return;
     }
     if (IsFocusable()) {
@@ -361,6 +371,20 @@ void Element::SetEnabled(bool enabled) noexcept {
     Invalidate();
     // Triggers and bindings watch this property, so report it like SetProperty.
     properties_.Raise(kIsEnabledProperty, PropertyValue(old), PropertyValue(enabled_));
+}
+
+void Element::SetVisible(bool visible) noexcept {
+    if (visible_ == visible) {
+        return;
+    }
+    visible_ = visible;
+    if (!visible_) {
+        bounds_ = Rect{};
+        desired_ = Size{};
+        content_desired_ = Size{};
+    }
+    InvalidateLayout();
+    Invalidate();
 }
 
 void Element::OnCompositionStart() noexcept {

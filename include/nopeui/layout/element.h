@@ -458,6 +458,14 @@ public:
     }
     void SetEnabled(bool enabled) noexcept;
 
+    // A hidden element measures to zero, is skipped by hit testing and painting,
+    // and contributes no children to the accessibility tree. Unlike removing it
+    // from its parent, its state (focus chain, handlers) is preserved.
+    bool IsVisible() const noexcept {
+        return visible_;
+    }
+    void SetVisible(bool visible) noexcept;
+
     // Foreground inheritance. A value of 0 is a legal color, so controllers
     // that paint text ask for "explicit foreground or fallback" instead of
     // testing against 0.
@@ -588,6 +596,7 @@ private:
     VerticalAlignment vertical_alignment_ = VerticalAlignment::Stretch;
     bool focused_ = false;
     bool enabled_ = true;
+    bool visible_ = true;
     bool close_popup_on_click_ = false;
 };
 

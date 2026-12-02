@@ -32,6 +32,7 @@ void ScrollViewer::SetChild(Ref<Element> child) noexcept {
     }
     offset_x_ = 0.0f;
     offset_y_ = 0.0f;
+    InvalidateLayout();
     Invalidate();
 }
 
