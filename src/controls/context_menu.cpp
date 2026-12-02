@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "nopeui/theme/corner_radius.h"
 #include "nopeui/theme/theme.h"
 
 namespace nopeui {
@@ -26,7 +27,7 @@ constexpr float kItemHeight = 30.0f;
 constexpr float kPaddingX = 10.0f;
 constexpr float kPaddingY = 6.0f;
 constexpr float kMinWidth = 180.0f;
-constexpr float kCornerRadius = 6.0f;
+constexpr float kCornerRadius = corner::kOverlay;
 constexpr std::uint32_t kNoItem = 0xffffffffu;
 
 }  // namespace

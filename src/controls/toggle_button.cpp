@@ -17,6 +17,7 @@
 
 #include "nopeui/controls/control_state.h"
 #include "nopeui/graphics/text.h"
+#include "nopeui/theme/corner_radius.h"
 #include "nopeui/theme/theme.h"
 
 namespace nopeui {
@@ -34,7 +35,7 @@ constexpr float kPaddingX = 16.0f;
 constexpr float kPaddingY = 8.0f;
 constexpr float kMinWidth = 88.0f;
 constexpr float kMinHeight = 32.0f;
-constexpr float kCornerRadius = 4.0f;
+constexpr float kCornerRadius = corner::kControl;
 
 }  // namespace
 

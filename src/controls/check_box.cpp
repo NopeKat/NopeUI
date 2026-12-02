@@ -18,6 +18,7 @@
 #include "nopeui/controls/control_state.h"
 #include "nopeui/graphics/text.h"
 #include "nopeui/layout/control_template.h"
+#include "nopeui/theme/corner_radius.h"
 #include "nopeui/theme/theme.h"
 
 namespace nopeui {
@@ -28,7 +29,7 @@ namespace {
 
 constexpr float kBoxSize = 18.0f;
 constexpr float kGap = 8.0f;
-constexpr float kCornerRadius = 3.0f;
+constexpr float kCornerRadius = corner::kControl;
 
 const PropertyMetadata kCheckBoxProperties[] = {
     {L"Label", PropertyValueType::String, PropertyFlags::None, PropertyValue(std::wstring())},

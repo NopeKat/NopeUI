@@ -18,6 +18,7 @@
 #include <utility>
 #include <vector>
 
+#include "nopeui/theme/corner_radius.h"
 #include "nopeui/theme/theme.h"
 
 namespace nopeui {
@@ -129,8 +130,8 @@ void Image::PaintContent(ID2D1RenderTarget* target) noexcept {
             target->FillRoundedRectangle(
                 D2D1::RoundedRect(
                     D2D1::RectF(bounds_.x, bounds_.y, bounds_.Right(), bounds_.Bottom()),
-                    4.0f,
-                    4.0f),
+                    corner::kControl,
+                    corner::kControl),
                 fill.Get());
         }
         ComPtr<ID2D1SolidColorBrush> line;

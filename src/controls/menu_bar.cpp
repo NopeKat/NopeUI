@@ -16,6 +16,7 @@
 
 #include "nopeui/controls/context_menu.h"
 #include "nopeui/graphics/text.h"
+#include "nopeui/theme/corner_radius.h"
 #include "nopeui/theme/theme.h"
 
 namespace nopeui {
@@ -129,8 +130,8 @@ void MenuBar::PaintContent(ID2D1RenderTarget* target) noexcept {
                         bounds_.y + 2.0f,
                         x + width - 2.0f,
                         bounds_.Bottom() - 3.0f),
-                    3.0f,
-                    3.0f),
+                    corner::kControl,
+                    corner::kControl),
                 highlight.Get());
         }
         if (item.run != nullptr) {

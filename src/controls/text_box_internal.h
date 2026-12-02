@@ -4,6 +4,8 @@
 #include <cstddef>
 #include <string>
 
+#include "nopeui/theme/corner_radius.h"
+
 namespace nopeui {
 namespace detail {
 
@@ -11,7 +13,7 @@ namespace detail {
 inline constexpr float kPaddingX = 10.0f;
 inline constexpr float kPaddingY = 8.0f;
 inline constexpr float kMinHeight = 32.0f;
-inline constexpr float kCornerRadius = 4.0f;
+inline constexpr float kCornerRadius = corner::kControl;
 
 inline bool IsHighSurrogate(wchar_t value) noexcept {
     return value >= 0xD800 && value <= 0xDBFF;
