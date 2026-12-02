@@ -202,7 +202,14 @@ void Element::Measure(Size available) noexcept {
 }
 
 void Element::Arrange(const Rect& slot) noexcept {
-    bounds_ = ResolveSlot(slot);
+    const Rect resolved = ResolveSlot(slot);
+    const bool resized =
+        resolved.width != bounds_.width || resolved.height != bounds_.height;
+    const Size previous{bounds_.width, bounds_.height};
+    bounds_ = resolved;
+    if (resized) {
+        OnSizeChanged(previous, Size{resolved.width, resolved.height});
+    }
     ArrangeOverride(Size{bounds_.width, bounds_.height});
 }
 

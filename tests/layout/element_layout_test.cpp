@@ -17,6 +17,28 @@ bool Near(float left, float right) {
     return std::fabs(left - right) < 0.5f;
 }
 
+class SizeWatcher final : public nopeui::Element {
+public:
+    static nopeui::Ref<SizeWatcher> Create() noexcept {
+        return nopeui::Ref<SizeWatcher>(new SizeWatcher());
+    }
+
+    int calls = 0;
+    nopeui::Size previous{};
+    nopeui::Size current{};
+
+protected:
+    nopeui::Size MeasureOverride(nopeui::Size available) noexcept override {
+        return available;
+    }
+    void PaintContent(ID2D1RenderTarget*) noexcept override {}
+    void OnSizeChanged(nopeui::Size before, nopeui::Size after) noexcept override {
+        ++calls;
+        previous = before;
+        current = after;
+    }
+};
+
 }  // namespace
 
 int main() {
@@ -212,6 +234,25 @@ int main() {
         NOPEUI_CHECK(button->GetAttachedProperty(L"Canvas.Left", &value));
         float left = -1.0f;
         NOPEUI_CHECK(value.AsFloat(&left) && Near(left, 0.0f));
+    }
+
+    // The size hook fires on the first arrange and whenever the arranged size
+    // changes, but not when a pass lands on the same bounds again.
+    {
+        auto watcher = SizeWatcher::Create();
+        watcher->Measure(nopeui::Size{300.0f, 200.0f});
+        watcher->Arrange(nopeui::Rect{0.0f, 0.0f, 300.0f, 200.0f});
+        NOPEUI_CHECK(watcher->calls == 1);
+        NOPEUI_CHECK(Near(watcher->previous.width, 0.0f));
+        NOPEUI_CHECK(Near(watcher->current.width, 300.0f));
+
+        watcher->Arrange(nopeui::Rect{0.0f, 0.0f, 300.0f, 200.0f});
+        NOPEUI_CHECK(watcher->calls == 1);
+
+        watcher->Arrange(nopeui::Rect{0.0f, 0.0f, 260.0f, 200.0f});
+        NOPEUI_CHECK(watcher->calls == 2);
+        NOPEUI_CHECK(Near(watcher->previous.width, 300.0f));
+        NOPEUI_CHECK(Near(watcher->current.width, 260.0f));
     }
 
     return 0;

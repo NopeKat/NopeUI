@@ -522,6 +522,10 @@ protected:
 
     virtual Size MeasureOverride(Size available) = 0;
     virtual Size ArrangeOverride(Size final_size) noexcept;
+    // Called after a layout pass changed the element's own size, which is where
+    // a page can swap its layout for a different width. Changing child layout
+    // properties here is fine; the next pass picks them up.
+    virtual void OnSizeChanged(Size /*previous*/, Size /*current*/) noexcept {}
     virtual void PaintContent(ID2D1RenderTarget* target) = 0;
     virtual Element* HitTestOverride(Point point) noexcept;
 
