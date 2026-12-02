@@ -24,9 +24,11 @@ using Microsoft::WRL::ComPtr;
 namespace {
 
 constexpr float kItemHeight = 30.0f;
+constexpr float kSeparatorHeight = 9.0f;
 constexpr float kPaddingX = 10.0f;
 constexpr float kPaddingY = 6.0f;
 constexpr float kMinWidth = 180.0f;
+constexpr float kCheckGutter = 18.0f;
 constexpr float kCornerRadius = corner::kOverlay;
 constexpr std::uint32_t kNoItem = 0xffffffffu;
 
@@ -38,37 +40,97 @@ Ref<ContextMenu> ContextMenu::Create() noexcept {
     return menu;
 }
 
-void ContextMenu::AddItem(std::wstring text, std::function<void()> handler) noexcept {
+void ContextMenu::AddRow(
+    std::wstring text,
+    bool checked,
+    std::function<void()> handler,
+    bool separator) {
     Item item;
     item.text = std::move(text);
-    graphics::TextStyle style;
-    style.size = 13.0f;
-    auto run = graphics::TextRun::Create(item.text, style);
-    if (run.ok()) {
-        item.run = std::move(run.value());
+    if (!separator) {
+        graphics::TextStyle style;
+        style.size = 13.0f;
+        auto run = graphics::TextRun::Create(item.text, style);
+        if (run.ok()) {
+            item.run = std::move(run.value());
+        }
     }
     item.handler = std::move(handler);
+    item.checked = checked;
+    item.separator = separator;
     items_.push_back(std::move(item));
     InvalidateLayout();
 }
 
-Size ContextMenu::MeasureOverride(Size available) noexcept {
-    float width = kMinWidth;
+void ContextMenu::AddItem(std::wstring text, std::function<void()> handler) noexcept {
+    AddRow(std::move(text), false, std::move(handler), false);
+}
+
+void ContextMenu::AddCheckedItem(
+    std::wstring text,
+    bool checked,
+    std::function<void()> handler) noexcept {
+    AddRow(std::move(text), checked, std::move(handler), false);
+}
+
+void ContextMenu::AddSeparator() noexcept {
+    AddRow(std::wstring(), false, std::function<void()>(), true);
+}
+
+bool ContextMenu::HasChecks() const noexcept {
+    for (const Item& item : items_) {
+        if (item.checked) {
+            return true;
+        }
+    }
+    return false;
+}
+
+float ContextMenu::RowHeight(std::size_t index) const noexcept {
+    if (index >= items_.size()) {
+        return 0.0f;
+    }
+    return items_[index].separator ? kSeparatorHeight : kItemHeight;
+}
+
+float ContextMenu::RowTop(std::size_t index) const noexcept {
+    float top = kPaddingY;
+    for (std::size_t offset = 0; offset < index && offset < items_.size(); ++offset) {
+        top += RowHeight(offset);
+    }
+    return top;
+}
+
+float ContextMenu::ContentHeight() const noexcept {
     float height = kPaddingY * 2.0f;
+    for (const Item& item : items_) {
+        height += item.separator ? kSeparatorHeight : kItemHeight;
+    }
+    return height;
+}
+
+Size ContextMenu::MeasureOverride(Size available) noexcept {
+    const bool checks = HasChecks();
+    float width = kMinWidth;
     for (const auto& item : items_) {
-        const float item_width = item.run != nullptr
-            ? item.run->Measure().width + kPaddingX * 2.0f
-            : static_cast<float>(item.text.size()) * 7.0f + kPaddingX * 2.0f;
-        width = std::max(width, item_width);
-        height += kItemHeight;
+        if (item.separator) {
+            continue;
+        }
+        const float text_width = item.run != nullptr
+            ? item.run->Measure().width
+            : static_cast<float>(item.text.size()) * 7.0f;
+        width = std::max(
+            width,
+            text_width + kPaddingX * 2.0f + (checks ? kCheckGutter : 0.0f));
     }
     return Size{
         std::min(width, available.width),
-        std::min(height, available.height)};
+        std::min(ContentHeight(), available.height)};
 }
 
 void ContextMenu::PaintContent(ID2D1RenderTarget* target) noexcept {
     const Theme& colors = Colors();
+    const bool checks = HasChecks();
     ComPtr<ID2D1SolidColorBrush> background;
     if (FAILED(target->CreateSolidColorBrush(
             D2D1::ColorF(colors.surface), background.GetAddressOf()))) {
@@ -108,11 +170,10 @@ void ContextMenu::PaintContent(ID2D1RenderTarget* target) noexcept {
     if (SUCCEEDED(target->CreateSolidColorBrush(
             D2D1::ColorF(colors.button_hover), hover.GetAddressOf()))) {
         for (std::uint32_t index = 0; index < items_.size(); ++index) {
-            if (index != hovered_) {
+            if (index != hovered_ || items_[index].separator) {
                 continue;
             }
-            const float top =
-                bounds_.y + kPaddingY + kItemHeight * static_cast<float>(index) - scroll_;
+            const float top = bounds_.y + RowTop(index) - scroll_;
             target->FillRoundedRectangle(
                 D2D1::RoundedRect(
                     D2D1::RectF(
@@ -126,21 +187,55 @@ void ContextMenu::PaintContent(ID2D1RenderTarget* target) noexcept {
         }
     }
 
+    if (outline) {
+        for (std::uint32_t index = 0; index < items_.size(); ++index) {
+            if (!items_[index].separator) {
+                continue;
+            }
+            const float y = bounds_.y + RowTop(index) - scroll_ + kSeparatorHeight / 2.0f;
+            target->DrawLine(
+                D2D1::Point2F(bounds_.x + kPaddingX, y),
+                D2D1::Point2F(bounds_.Right() - kPaddingX, y),
+                outline.Get(),
+                1.0f);
+        }
+    }
+
     ComPtr<ID2D1SolidColorBrush> text;
     if (SUCCEEDED(target->CreateSolidColorBrush(
             D2D1::ColorF(colors.text), text.GetAddressOf()))) {
+        ComPtr<ID2D1SolidColorBrush> check;
+        if (checks) {
+            target->CreateSolidColorBrush(D2D1::ColorF(colors.accent), check.GetAddressOf());
+        }
         for (std::uint32_t index = 0; index < items_.size(); ++index) {
             const Item& item = items_[index];
+            if (item.separator) {
+                continue;
+            }
+            const float top = bounds_.y + RowTop(index) - scroll_;
+            if (item.checked && check) {
+                const float middle = top + kItemHeight / 2.0f;
+                const float x = bounds_.x + kPaddingX + 2.0f;
+                target->DrawLine(
+                    D2D1::Point2F(x, middle),
+                    D2D1::Point2F(x + 3.5f, middle + 4.0f),
+                    check.Get(),
+                    1.6f);
+                target->DrawLine(
+                    D2D1::Point2F(x + 3.5f, middle + 4.0f),
+                    D2D1::Point2F(x + 10.0f, middle - 4.5f),
+                    check.Get(),
+                    1.6f);
+            }
             if (item.run == nullptr) {
                 continue;
             }
             const Size measured = item.run->Measure();
-            const float top =
-                bounds_.y + kPaddingY + kItemHeight * static_cast<float>(index) - scroll_;
             item.run->Draw(
                 target,
                 Point{
-                    bounds_.x + kPaddingX,
+                    bounds_.x + kPaddingX + (checks ? kCheckGutter : 0.0f),
                     top + (kItemHeight - measured.height) / 2.0f},
                 colors.text);
         }
@@ -148,30 +243,30 @@ void ContextMenu::PaintContent(ID2D1RenderTarget* target) noexcept {
     PopContentClip(target);
 }
 
-float ContextMenu::ContentHeight() const noexcept {
-    return kPaddingY * 2.0f + kItemHeight * static_cast<float>(items_.size());
-}
-
 float ContextMenu::MaxScroll() const noexcept {
     return std::max(0.0f, ContentHeight() - bounds_.height);
 }
 
 void ContextMenu::EnsureVisible(int index) noexcept {
-    if (index < 0) {
+    if (index < 0 || static_cast<std::size_t>(index) >= items_.size()) {
         return;
     }
-    const float top = kItemHeight * static_cast<float>(index);
+    const float top = RowTop(static_cast<std::size_t>(index)) - kPaddingY;
+    const float row_height = RowHeight(static_cast<std::size_t>(index));
     const float visible = bounds_.height - kPaddingY * 2.0f;
     if (top < scroll_) {
         scroll_ = top;
-    } else if (top + kItemHeight > scroll_ + visible) {
-        scroll_ = top + kItemHeight - visible;
+    } else if (top + row_height > scroll_ + visible) {
+        scroll_ = top + row_height - visible;
     }
     scroll_ = std::clamp(scroll_, 0.0f, MaxScroll());
 }
 
 void ContextMenu::Activate(int index) noexcept {
     if (index < 0 || static_cast<std::size_t>(index) >= items_.size()) {
+        return;
+    }
+    if (items_[static_cast<std::size_t>(index)].separator) {
         return;
     }
     auto handler = items_[static_cast<std::size_t>(index)].handler;
@@ -194,6 +289,26 @@ void ContextMenu::OnPopupOpened() noexcept {
     Invalidate();
 }
 
+int ContextMenu::NextSelectable(int from, int step) const noexcept {
+    const int count = static_cast<int>(items_.size());
+    if (count == 0) {
+        return -1;
+    }
+    int index = from;
+    for (int guard = 0; guard < count; ++guard) {
+        index += step;
+        if (index < 0) {
+            index = count - 1;
+        } else if (index >= count) {
+            index = 0;
+        }
+        if (!items_[static_cast<std::size_t>(index)].separator) {
+            return index;
+        }
+    }
+    return -1;
+}
+
 bool ContextMenu::OnKeyDown(unsigned int key) noexcept {
     if (!IsEnabled()) {
         return false;
@@ -205,16 +320,16 @@ bool ContextMenu::OnKeyDown(unsigned int key) noexcept {
     int index = hovered_ == kNoItem ? -1 : static_cast<int>(hovered_);
     switch (key) {
         case VK_DOWN:
-            index = index < 0 ? 0 : std::min(index + 1, count - 1);
+            index = NextSelectable(index, 1);
             break;
         case VK_UP:
-            index = index < 0 ? 0 : std::max(index - 1, 0);
+            index = NextSelectable(index < 0 ? 0 : index, -1);
             break;
         case VK_HOME:
-            index = 0;
+            index = NextSelectable(-1, 1);
             break;
         case VK_END:
-            index = count - 1;
+            index = NextSelectable(count, -1);
             break;
         case VK_RETURN:
         case VK_SPACE:
@@ -222,6 +337,9 @@ bool ContextMenu::OnKeyDown(unsigned int key) noexcept {
             return true;
         default:
             return false;
+    }
+    if (index < 0) {
+        return true;
     }
     hovered_ = static_cast<std::uint32_t>(index);
     EnsureVisible(index);
@@ -250,12 +368,15 @@ int ContextMenu::ItemAt(Point point) const noexcept {
     if (local_y < 0.0f) {
         return -1;
     }
-    const std::uint32_t index =
-        static_cast<std::uint32_t>(local_y / kItemHeight);
-    if (index >= items_.size()) {
-        return -1;
+    float top = 0.0f;
+    for (std::size_t index = 0; index < items_.size(); ++index) {
+        const float height = RowHeight(index);
+        if (local_y >= top && local_y < top + height) {
+            return items_[index].separator ? -1 : static_cast<int>(index);
+        }
+        top += height;
     }
-    return static_cast<int>(index);
+    return -1;
 }
 
 void ContextMenu::OnPointerEnter() noexcept {
@@ -301,13 +422,12 @@ std::wstring ContextMenu::AccessibilityName() const {
 }
 
 Rect ContextMenu::AccessibilityMenuItemBounds(std::size_t index) const noexcept {
-    if (index >= items_.size()) {
+    if (index >= items_.size() || items_[index].separator) {
         return Rect{};
     }
-    const float top = kPaddingY + kItemHeight * static_cast<float>(index) - scroll_;
+    const float top = RowTop(index) - scroll_;
     const float visible_top = kPaddingY;
-    const float visible_bottom =
-        std::max(kPaddingY, bounds_.height - kPaddingY);
+    const float visible_bottom = std::max(kPaddingY, bounds_.height - kPaddingY);
     const float clipped_top = std::max(top, visible_top);
     const float clipped_bottom = std::min(top + kItemHeight, visible_bottom);
     if (clipped_bottom <= clipped_top) {
@@ -321,7 +441,7 @@ Rect ContextMenu::AccessibilityMenuItemBounds(std::size_t index) const noexcept 
 }
 
 bool ContextMenu::InvokeAccessibilityMenuItem(std::size_t index) noexcept {
-    if (index >= items_.size()) {
+    if (index >= items_.size() || items_[index].separator) {
         return false;
     }
     Activate(static_cast<int>(index));
@@ -331,7 +451,9 @@ bool ContextMenu::InvokeAccessibilityMenuItem(std::size_t index) noexcept {
 void ContextMenu::CollectAccessibleMenuItems(
     std::vector<std::wstring>& items) const noexcept {
     for (const Item& item : items_) {
-        items.push_back(item.text);
+        if (!item.separator) {
+            items.push_back(item.text);
+        }
     }
 }
 

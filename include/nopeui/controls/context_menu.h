@@ -20,6 +20,9 @@ public:
     static Ref<ContextMenu> Create() noexcept;
 
     void AddItem(std::wstring text, std::function<void()> handler) noexcept;
+    // A row with a check mark in the gutter, for a menu that mirrors a state.
+    void AddCheckedItem(std::wstring text, bool checked, std::function<void()> handler) noexcept;
+    void AddSeparator() noexcept;
 
     std::wstring_view TypeName() const noexcept override {
         return L"ContextMenu";
@@ -49,15 +52,22 @@ private:
         std::wstring text;
         std::unique_ptr<graphics::TextRun> run;
         std::function<void()> handler;
+        bool checked = false;
+        bool separator = false;
     };
 
     ContextMenu() noexcept = default;
 
+    void AddRow(std::wstring text, bool checked, std::function<void()> handler, bool separator);
     int ItemAt(Point point) const noexcept;
     void Activate(int index) noexcept;
     void EnsureVisible(int index) noexcept;
     float ContentHeight() const noexcept;
     float MaxScroll() const noexcept;
+    float RowTop(std::size_t index) const noexcept;
+    float RowHeight(std::size_t index) const noexcept;
+    bool HasChecks() const noexcept;
+    int NextSelectable(int from, int step) const noexcept;
 
     std::vector<Item> items_;
     std::uint32_t hovered_ = 0xffffffffu;
