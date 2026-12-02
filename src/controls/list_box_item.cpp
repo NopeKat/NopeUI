@@ -25,11 +25,15 @@ namespace nopeui {
 using Microsoft::WRL::ComPtr;
 
 namespace {
-constexpr float kPaddingX = 10.0f;
+constexpr float kPaddingX = 16.0f;
 constexpr float kRowHeight = 32.0f;
 // The row hit area stays full width; only the selection plate is inset, the
 // same way a NavigationViewItem carries a 4 DIP margin around its fill.
 constexpr float kSelectionInset = 4.0f;
+// Selected rows carry the 3 by 16 DIP accent bar that NavigationView draws
+// against the leading edge of the plate.
+constexpr float kIndicatorWidth = 3.0f;
+constexpr float kIndicatorHeight = 16.0f;
 
 const PropertyMetadata kListBoxItemProperties[] = {
     {L"CornerRadius", PropertyValueType::Float, PropertyFlags::AffectsRender,
@@ -103,6 +107,26 @@ void ListBoxItem::PaintContent(ID2D1RenderTarget* target) noexcept {
             target->FillRoundedRectangle(
                 D2D1::RoundedRect(plate, corner_radius_, corner_radius_),
                 brush.Get());
+        }
+    }
+
+    if (selected_ && IsEnabled()) {
+        const float height = std::min(kIndicatorHeight, bounds_.height);
+        const float top = bounds_.y + (bounds_.height - height) / 2.0f;
+        ComPtr<ID2D1SolidColorBrush> indicator;
+        if (SUCCEEDED(target->CreateSolidColorBrush(
+                D2D1::ColorF(colors.accent),
+                indicator.GetAddressOf()))) {
+            target->FillRoundedRectangle(
+                D2D1::RoundedRect(
+                    D2D1::RectF(
+                        plate.left,
+                        top,
+                        plate.left + kIndicatorWidth,
+                        top + height),
+                    kIndicatorWidth / 2.0f,
+                    kIndicatorWidth / 2.0f),
+                indicator.Get());
         }
     }
 
