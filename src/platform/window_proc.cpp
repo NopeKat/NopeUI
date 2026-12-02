@@ -158,24 +158,20 @@ LRESULT CALLBACK Window::WndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM 
             break;
 
         case WM_NCLBUTTONUP:
-            if (window != nullptr) {
+            if (window != nullptr && window->pressed_caption_ >= 0) {
                 // The frame has no system caption, so DefWindowProc will not run
                 // the caption commands; the press is completed here.
-                const int released = window->pressed_caption_;
-                window->SetCaptionPressed(-1);
-                if (GetCapture() == hwnd) {
-                    ReleaseCapture();
-                }
-                if (released >= 0 && released == window->hot_caption_) {
-                    if (released == 0) {
-                        ShowWindow(hwnd, SW_MINIMIZE);
-                    } else if (released == 1) {
-                        ShowWindow(hwnd, IsZoomed(hwnd) != FALSE ? SW_RESTORE : SW_MAXIMIZE);
-                    } else {
-                        PostMessageW(hwnd, WM_CLOSE, 0, 0);
-                    }
-                }
+                window->FinishCaptionPress();
                 return 0;
+            }
+            break;
+
+        case WM_CANCELMODE:
+            // A lost capture (Alt+Tab, a modal switch) must not leave a caption
+            // cell painted as pressed.
+            if (window != nullptr) {
+                window->SetCaptionPressed(-1);
+                window->SetCaptionHot(-1);
             }
             break;
 
@@ -248,6 +244,14 @@ LRESULT CALLBACK Window::WndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM 
 
         case WM_MOUSEMOVE:
             if (window != nullptr) {
+                // Captured caption drags arrive as client moves; keep the cell
+                // feedback following the cursor instead of the old hit code.
+                if (window->pressed_caption_ >= 0) {
+                    POINT cursor{};
+                    GetCursorPos(&cursor);
+                    window->SetCaptionHot(window->CaptionIndexAt(cursor.x, cursor.y));
+                    return 0;
+                }
                 window->OnMouseMove(window->ToClientDip(
                     GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)));
             }
@@ -284,6 +288,11 @@ LRESULT CALLBACK Window::WndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM 
 
         case WM_LBUTTONDOWN:
             if (window != nullptr) {
+                // The caption press already ran from WM_NCLBUTTONDOWN; a second
+                // client press must not reach the element tree.
+                if (window->pressed_caption_ >= 0) {
+                    return 0;
+                }
                 window->OnMouseDown(window->ToClientDip(
                     GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)));
                 SetCapture(hwnd);
@@ -292,6 +301,13 @@ LRESULT CALLBACK Window::WndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM 
 
         case WM_LBUTTONUP:
             if (window != nullptr) {
+                // While a caption button holds the capture, the release arrives
+                // here instead of as WM_NCLBUTTONUP, so it has to be finished
+                // before the element tree sees it.
+                if (window->pressed_caption_ >= 0) {
+                    window->FinishCaptionPress();
+                    return 0;
+                }
                 window->OnMouseUp(window->ToClientDip(
                     GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)));
                 ReleaseCapture();

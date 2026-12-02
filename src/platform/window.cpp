@@ -716,6 +716,45 @@ void Window::SyncCaptionGlyphs() noexcept {
         ->SetKind(maximized ? CaptionGlyph::Kind::Restore : CaptionGlyph::Kind::Maximize);
 }
 
+int Window::CaptionIndexAt(int screen_x, int screen_y) const noexcept {
+    const LRESULT hit = CustomFrameHitTest(screen_x, screen_y);
+    if (hit == HTMINBUTTON) {
+        return 0;
+    }
+    if (hit == HTMAXBUTTON) {
+        return 1;
+    }
+    if (hit == HTCLOSE) {
+        return 2;
+    }
+    return -1;
+}
+
+void Window::FinishCaptionPress() noexcept {
+    if (pressed_caption_ < 0) {
+        return;
+    }
+    POINT cursor{};
+    GetCursorPos(&cursor);
+    const int released = pressed_caption_;
+    const int hit = CaptionIndexAt(cursor.x, cursor.y);
+    SetCaptionPressed(-1);
+    SetCaptionHot(hit);
+    if (hwnd_ != nullptr && GetCapture() == hwnd_) {
+        ReleaseCapture();
+    }
+    if (hwnd_ == nullptr || hit != released) {
+        return;
+    }
+    if (released == 0) {
+        ShowWindow(hwnd_, SW_MINIMIZE);
+    } else if (released == 1) {
+        ShowWindow(hwnd_, IsZoomed(hwnd_) != FALSE ? SW_RESTORE : SW_MAXIMIZE);
+    } else {
+        PostMessageW(hwnd_, WM_CLOSE, 0, 0);
+    }
+}
+
 LRESULT Window::CustomFrameHitTest(int screen_x, int screen_y) const noexcept {
     if (hwnd_ == nullptr) {
         return HTCLIENT;

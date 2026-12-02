@@ -222,6 +222,12 @@ private:
     void UpdateCaptionVisual() noexcept;
     void SyncCaptionGlyphs() noexcept;
     LRESULT CustomFrameHitTest(int screen_x, int screen_y) const noexcept;
+    // Which caption cell sits under a screen point, or -1.
+    int CaptionIndexAt(int screen_x, int screen_y) const noexcept;
+    // A caption press captures the pointer, so Windows delivers the release as
+    // a client message rather than WM_NCLBUTTONUP. This closes the press out by
+    // re-testing the cell under the cursor and running its command.
+    void FinishCaptionPress() noexcept;
 
     HWND hwnd_ = nullptr;
     std::unique_ptr<WindowGraphics> graphics_;
