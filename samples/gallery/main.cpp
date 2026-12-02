@@ -1,4 +1,9 @@
+#include <algorithm>
 #include <cstdint>
+#include <cwctype>
+#include <functional>
+#include <iterator>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -19,7 +24,7 @@
 #include "nopeui/controls/grid.h"
 #include "nopeui/controls/image.h"
 #include "nopeui/controls/label.h"
-#include "nopeui/controls/menu_bar.h"
+#include "nopeui/controls/list_box.h"
 #include "nopeui/controls/progress_bar.h"
 #include "nopeui/controls/radio_button.h"
 #include "nopeui/controls/scroll_viewer.h"
@@ -294,8 +299,9 @@ Ref<Element> SectionPopups(Window* window) {
     column->Add(menu_host);
 
     column->Add(Label::Create(
-        L"MenuBar above belongs to the window popup layer too: the drop-down is not part "
-        L"of the content tree, and Escape or an outside click closes it.",
+        L"Flyouts, tooltips and context menus live in the window popup layer: the "
+        L"drop-down is not part of the content tree, and Escape or an outside click "
+        L"closes it.",
         NoteStyle()));
     return column;
 }
@@ -318,82 +324,369 @@ Ref<Element> SectionTheme(Window* window) {
     return row;
 }
 
-Ref<Element> BuildGallery(Window* window) {
-    auto page = GalleryPage::Create();
+enum class PageId {
+    Controls,
+    Panels,
+    Popups,
+    Settings,
+};
+
+struct NavEntry {
+    PageId id;
+    const wchar_t* title;
+};
+
+const NavEntry kSamplePages[] = {
+    {PageId::Controls, L"Controls"},
+    {PageId::Panels, L"Layout panels"},
+    {PageId::Popups, L"Popups"},
+};
+
+const NavEntry kAppPages[] = {
+    {PageId::Settings, L"Settings"},
+};
+
+std::wstring Fold(std::wstring_view text) {
+    std::wstring folded(text);
+    std::transform(folded.begin(), folded.end(), folded.begin(), [](wchar_t character) {
+        return static_cast<wchar_t>(std::towlower(character));
+    });
+    return folded;
+}
+
+graphics::TextStyle PageTitleStyle() {
+    graphics::TextStyle style;
+    style.size = 22.0f;
+    style.bold = true;
+    return style;
+}
+
+graphics::TextStyle GroupLabelStyle() {
+    graphics::TextStyle style;
+    style.size = 11.0f;
+    style.bold = true;
+    return style;
+}
+
+std::wstring_view TitleOf(PageId id) {
+    switch (id) {
+        case PageId::Controls:
+            return L"Controls";
+        case PageId::Panels:
+            return L"Layout panels";
+        case PageId::Popups:
+            return L"Popups and accessibility";
+        case PageId::Settings:
+            return L"Settings";
+    }
+    return L"";
+}
+
+constexpr std::size_t kPageCount = 4;
+
+std::size_t PageIndex(PageId id) {
+    return static_cast<std::size_t>(id);
+}
+
+graphics::TextStyle TitleStyle(bool wrap) {
+    graphics::TextStyle style = PageTitleStyle();
+    style.wrap = wrap;
+    return style;
+}
+
+// The shell mirrors the WinUI 3 Gallery: a left navigation pane with a search
+// field and grouped pages, and one scrolling page at a time. Every page is
+// built once, so a resize only reconfigures the live tree.
+struct Shell {
+    Window* window = nullptr;
+    Ref<GalleryPage> page;
+    Ref<Grid> layout;
+    Ref<DockPanel> content_panel;
+    Ref<FlexPanel> compact_nav;
+    Ref<Border> pane;
+    Ref<ScrollViewer> content;
+    Ref<TextBox> search;
+    Ref<Label> sample_group;
+    Ref<Label> app_group;
+    Ref<ListBox> sample_list;
+    Ref<ListBox> app_list;
+    Ref<StackPanel> pages[kPageCount];
+    Ref<Label> titles[kPageCount];
+    PanelsSectionParts panels;
+    std::vector<PageId> sample_map;
+    std::vector<PageId> app_map;
+    PageId current = PageId::Controls;
+    bool narrow = false;
+    bool updating = false;
+    bool built = false;
+
+    void Build();
+    Ref<StackPanel> BuildPage(PageId id);
+    void ShowPage(PageId id);
+    void ApplyWidth(bool is_narrow);
+    void LayoutPanels(bool fold);
+    void RebuildNav();
+
+    void FillGroup(
+        const std::vector<NavEntry>& entries,
+        std::vector<PageId>& map,
+        const Ref<ListBox>& list,
+        const Ref<Label>& header,
+        const wchar_t* title) {
+        const std::wstring query = Fold(search->Text());
+        std::vector<std::wstring> items;
+        map.clear();
+        for (const NavEntry& entry : entries) {
+            std::wstring label = entry.title;
+            if (!query.empty() && Fold(label).find(query) == std::wstring::npos) {
+                continue;
+            }
+            items.push_back(std::move(label));
+            map.push_back(entry.id);
+        }
+        list->SetItems(items);
+        list->SetHeight(items.empty()
+            ? 1.0f
+            : static_cast<float>(items.size()) * list->ItemHeight());
+        header->SetText(items.empty() ? std::wstring{} : std::wstring(title));
+    }
+};
+
+std::unique_ptr<Shell> g_shell;
+
+void PlaceCell(Element& element, int row, int column, int span) {
+    element.SetAttachedProperty(GridRowProperty(), PropertyValue(row));
+    element.SetAttachedProperty(GridColumnProperty(), PropertyValue(column));
+    element.SetAttachedProperty(GridColumnSpanProperty(), PropertyValue(span));
+}
+
+void Shell::Build() {
+    page = GalleryPage::Create();
     page->SetBreakpoint(700.0f);
     page->SetBorderVisible(false);
-    page->SetPadding(Thickness{16.0f, 12.0f, 16.0f, 16.0f});
+    page->SetPadding(Thickness{});
+    page->UseSurfaceBackground(true);
 
-    auto body = DockPanel::Create();
-    body->SetLastChildFill(true);
+    auto shell_grid = Grid::Create();
+    shell_grid->SetColumns({PixelLength(240.0f), StarLength(1.0f)});
+    shell_grid->SetRows({StarLength(1.0f)});
+    layout = shell_grid;
 
-    auto menu = MenuBar::Create();
-    menu->AddMenu(L"File", {
-        MenuCommand{L"Close", [window] { window->Close(); }},
-    });
-    menu->AddMenu(L"Edit", {
-        MenuCommand{L"Undo", {}},
-        MenuCommand{L"Redo", {}},
-    });
-    menu->AddMenu(L"View", {
-        MenuCommand{L"Light theme", [window] { window->SetTheme(LightTheme()); }},
-        MenuCommand{L"Dark theme", [window] { window->SetTheme(DarkTheme()); }},
-        MenuCommand{L"Contrast theme", [window] { window->SetTheme(HighContrastTheme()); }},
-    });
-    menu->SetAttachedProperty(DockProperty(), PropertyValue(1));
-    body->Add(menu);
+    pane = Border::Create();
+    pane->UseSurfaceBackground(true);
+    pane->SetBorderVisible(false);
+    pane->SetPadding(Thickness{16.0f, 16.0f, 16.0f, 12.0f});
+    pane->SetWidth(240.0f);
 
-    auto scroll = ScrollViewer::Create();
-    auto stack = StackPanel::Create(14.0f);
-    auto heading = Label::Create(
-        L"Gallery - controls, layout panels, popups and themes in one page", HeadingStyle());
-    stack->Add(heading);
-    stack->Add(Card(L"Controls", SectionBasics()));
-    PanelsSectionParts panels;
-    stack->Add(Card(L"Layout panels", SectionPanels(&panels)));
-    stack->Add(Card(L"Popups and accessibility", SectionPopups(window)));
-    stack->Add(Card(L"Theme", SectionTheme(window)));
-    scroll->SetChild(stack);
-    body->Add(scroll);
+    auto nav = StackPanel::Create(8.0f);
+    nav->Add(Label::Create(L"NopeUI Gallery", HeadingStyle()));
 
-    auto place_cell = [](Element& element, int row, int column_index, int span) {
-        element.SetAttachedProperty(GridRowProperty(), PropertyValue(row));
-        element.SetAttachedProperty(GridColumnProperty(), PropertyValue(column_index));
-        element.SetAttachedProperty(GridColumnSpanProperty(), PropertyValue(span));
-    };
-    auto apply_profile = [page, stack, heading, panels, place_cell](bool narrow) {
-        if (narrow) {
-            page->SetPadding(Thickness{12.0f, 10.0f, 12.0f, 12.0f});
-            stack->SetSpacing(10.0f);
-            graphics::TextStyle title = HeadingStyle();
-            title.wrap = true;
-            heading->SetTextStyle(title);
-            // The three-column grid becomes four stacked cells and the dock
-            // gets enough height for its edges plus a fill.
-            panels.grid->SetColumns({StarLength(1.0f)});
-            panels.grid->SetRows(std::vector<GridLength>(4, AutoLength()));
-            place_cell(*panels.cell_a, 0, 0, 1);
-            place_cell(*panels.cell_b, 1, 0, 1);
-            place_cell(*panels.cell_c, 2, 0, 1);
-            place_cell(*panels.cell_d, 3, 0, 1);
-            panels.dock->SetHeight(200.0f);
+    search = TextBox::Create();
+    search->SetPlaceholder(L"Search");
+    search->SetHeight(32.0f);
+    search->SetOnTextChanged([this] { RebuildNav(); });
+    nav->Add(search);
+
+    sample_group = Label::Create(L"Samples", GroupLabelStyle());
+    nav->Add(sample_group);
+    sample_list = ListBox::Create();
+    sample_list->SetItemHeight(32.0f);
+    sample_list->SetOnSelectionChanged([this](std::size_t index) {
+        if (updating || index >= sample_map.size()) {
             return;
         }
-        page->SetPadding(Thickness{16.0f, 12.0f, 16.0f, 16.0f});
-        stack->SetSpacing(14.0f);
-        heading->SetTextStyle(HeadingStyle());
-        panels.grid->SetColumns(
-            {AutoLength(), StarLength(1.0f), StarLength(1.0f)});
-        panels.grid->SetRows({AutoLength(), AutoLength()});
-        place_cell(*panels.cell_a, 0, 0, 1);
-        place_cell(*panels.cell_b, 0, 1, 1);
-        place_cell(*panels.cell_c, 0, 2, 1);
-        place_cell(*panels.cell_d, 1, 1, 2);
-        panels.dock->SetHeight(120.0f);
-    };
-    page->SetNarrowLayout(apply_profile);
+        const PageId id = sample_map[index];
+        app_list->ClearSelection();
+        if (id != current) {
+            ShowPage(id);
+        }
+    });
+    nav->Add(sample_list);
 
-    page->SetChild(body);
+    app_group = Label::Create(L"App", GroupLabelStyle());
+    nav->Add(app_group);
+    app_list = ListBox::Create();
+    app_list->SetItemHeight(32.0f);
+    app_list->SetOnSelectionChanged([this](std::size_t index) {
+        if (updating || index >= app_map.size()) {
+            return;
+        }
+        const PageId id = app_map[index];
+        sample_list->ClearSelection();
+        if (id != current) {
+            ShowPage(id);
+        }
+    });
+    nav->Add(app_list);
+
+    pane->SetChild(nav);
+
+    content = ScrollViewer::Create();
+    content->SetMargin(Thickness{24.0f, 20.0f, 24.0f, 28.0f});
+
+    compact_nav = FlexPanel::Create(8.0f);
+    compact_nav->SetWrap(true);
+    compact_nav->SetVisible(false);
+    compact_nav->SetAttachedProperty(DockProperty(), PropertyValue(1));
+    for (const NavEntry& entry : kSamplePages) {
+        auto jump = Button::Create(entry.title);
+        const PageId target = entry.id;
+        jump->SetOnClick([this, target] { ShowPage(target); });
+        compact_nav->Add(jump);
+    }
+    auto settings_jump = Button::Create(L"Settings");
+    settings_jump->SetOnClick([this] { ShowPage(PageId::Settings); });
+    compact_nav->Add(settings_jump);
+
+    content_panel = DockPanel::Create();
+    content_panel->SetLastChildFill(true);
+    content_panel->SetAttachedProperty(GridColumnProperty(), PropertyValue(1));
+    content_panel->Add(compact_nav);
+    content_panel->Add(content);
+
+    shell_grid->Add(pane);
+    shell_grid->Add(content_panel);
+    page->SetChild(shell_grid);
+
+    for (const PageId id : {PageId::Controls, PageId::Panels, PageId::Popups, PageId::Settings}) {
+        BuildPage(id);
+    }
+    RebuildNav();
+    ShowPage(current);
+    built = true;
+    page->SetNarrowLayout([this](bool is_narrow) { ApplyWidth(is_narrow); });
+}
+
+Ref<StackPanel> Shell::BuildPage(PageId id) {
+    auto stack = StackPanel::Create(14.0f);
+    auto title = Label::Create(std::wstring(TitleOf(id)), PageTitleStyle());
+    titles[PageIndex(id)] = title;
+    stack->Add(title);
+
+    switch (id) {
+        case PageId::Controls:
+            stack->Add(Card(L"Controls", SectionBasics()));
+            break;
+        case PageId::Panels:
+            stack->Add(Card(L"Layout panels", SectionPanels(&panels)));
+            break;
+        case PageId::Popups:
+            stack->Add(Card(L"Popups and accessibility", SectionPopups(window)));
+            break;
+        case PageId::Settings:
+            stack->Add(Card(L"Theme", SectionTheme(window)));
+            stack->Add(Card(
+                L"About",
+                Label::Create(
+                    L"A one-window tour of the NopeUI controls. Pick a page on the "
+                    L"left; the theme is applied to the whole window.",
+                    NoteStyle())));
+            break;
+    }
+
+    pages[PageIndex(id)] = stack;
+    return stack;
+}
+
+void Shell::ShowPage(PageId id) {
+    current = id;
+    content->SetChild(pages[PageIndex(id)]);
+    content->SetVerticalOffset(0.0f);
+}
+
+void Shell::LayoutPanels(bool fold) {
+    if (fold) {
+        // One column, four rows, and a dock tall enough for its edges.
+        panels.grid->SetColumns({StarLength(1.0f)});
+        panels.grid->SetRows(std::vector<GridLength>(4, AutoLength()));
+        PlaceCell(*panels.cell_a, 0, 0, 1);
+        PlaceCell(*panels.cell_b, 1, 0, 1);
+        PlaceCell(*panels.cell_c, 2, 0, 1);
+        PlaceCell(*panels.cell_d, 3, 0, 1);
+        panels.dock->SetHeight(200.0f);
+        panels.grid->InvalidateLayout();
+        return;
+    }
+    panels.grid->SetColumns({AutoLength(), StarLength(1.0f), StarLength(1.0f)});
+    panels.grid->SetRows({AutoLength(), AutoLength()});
+    PlaceCell(*panels.cell_a, 0, 0, 1);
+    PlaceCell(*panels.cell_b, 0, 1, 1);
+    PlaceCell(*panels.cell_c, 0, 2, 1);
+    PlaceCell(*panels.cell_d, 1, 1, 2);
+    panels.dock->SetHeight(120.0f);
+    panels.grid->InvalidateLayout();
+}
+
+void Shell::ApplyWidth(bool is_narrow) {
+    if (built && is_narrow == narrow) {
+        return;
+    }
+    narrow = is_narrow;
+    layout->SetColumns({PixelLength(narrow ? 0.0f : 240.0f), StarLength(1.0f)});
+    pane->SetWidth(narrow ? 0.0f : 240.0f);
+    pane->SetPadding(narrow
+        ? Thickness{}
+        : Thickness{16.0f, 16.0f, 16.0f, 12.0f});
+    // The pane folds away below the breakpoint; a short strip of page buttons
+    // keeps navigation reachable.
+    compact_nav->SetVisible(narrow);
+    content->SetMargin(narrow
+        ? Thickness{14.0f, 8.0f, 14.0f, 16.0f}
+        : Thickness{24.0f, 20.0f, 24.0f, 28.0f});
+
+    for (std::size_t index = 0; index < kPageCount; ++index) {
+        pages[index]->SetSpacing(narrow ? 10.0f : 14.0f);
+        titles[index]->SetTextStyle(TitleStyle(narrow));
+    }
+    LayoutPanels(narrow);
+}
+
+void Shell::RebuildNav() {
+    FillGroup(
+        std::vector<NavEntry>(std::begin(kSamplePages), std::end(kSamplePages)),
+        sample_map,
+        sample_list,
+        sample_group,
+        L"Samples");
+    FillGroup(
+        std::vector<NavEntry>(std::begin(kAppPages), std::end(kAppPages)),
+        app_map,
+        app_list,
+        app_group,
+        L"App");
+
+    updating = true;
+    bool selected = false;
+    for (std::size_t index = 0; index < sample_map.size(); ++index) {
+        if (sample_map[index] == current) {
+            sample_list->SetSelectedIndex(index);
+            selected = true;
+            break;
+        }
+    }
+    if (!selected) {
+        sample_list->ClearSelection();
+    }
+    selected = false;
+    for (std::size_t index = 0; index < app_map.size(); ++index) {
+        if (app_map[index] == current) {
+            app_list->SetSelectedIndex(index);
+            selected = true;
+            break;
+        }
+    }
+    if (!selected) {
+        app_list->ClearSelection();
+    }
+    updating = false;
+}
+
+Ref<Element> BuildGallery(Window* window) {
+    auto shell = std::make_unique<Shell>();
+    shell->window = window;
+    shell->Build();
+    Ref<GalleryPage> page = shell->page;
+    g_shell = std::move(shell);
     return page;
 }
 
