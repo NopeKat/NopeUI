@@ -26,6 +26,7 @@ using Microsoft::WRL::ComPtr;
 namespace {
 constexpr float kPaddingX = 10.0f;
 constexpr float kRowHeight = 32.0f;
+constexpr float kCornerRadius = 4.0f;
 }  // namespace
 
 Ref<ListBoxItem> ListBoxItem::Create(std::wstring text) noexcept {
@@ -79,12 +80,15 @@ void ListBoxItem::PaintContent(ID2D1RenderTarget* target) noexcept {
         if (SUCCEEDED(target->CreateSolidColorBrush(
                 D2D1::ColorF(background, selected_ ? 0.32f : 1.0f),
                 brush.GetAddressOf()))) {
-            target->FillRectangle(
-                D2D1::RectF(
-                    bounds_.x,
-                    bounds_.y,
-                    bounds_.Right(),
-                    bounds_.Bottom()),
+            target->FillRoundedRectangle(
+                D2D1::RoundedRect(
+                    D2D1::RectF(
+                        bounds_.x,
+                        bounds_.y,
+                        bounds_.Right(),
+                        bounds_.Bottom()),
+                    kCornerRadius,
+                    kCornerRadius),
                 brush.Get());
         }
     }
@@ -104,12 +108,15 @@ void ListBoxItem::PaintContent(ID2D1RenderTarget* target) noexcept {
         ComPtr<ID2D1SolidColorBrush> focus;
         if (SUCCEEDED(target->CreateSolidColorBrush(
                 D2D1::ColorF(colors.accent), focus.GetAddressOf()))) {
-            target->DrawRectangle(
-                D2D1::RectF(
-                    bounds_.x + 1.0f,
-                    bounds_.y + 1.0f,
-                    bounds_.Right() - 1.0f,
-                    bounds_.Bottom() - 1.0f),
+            target->DrawRoundedRectangle(
+                D2D1::RoundedRect(
+                    D2D1::RectF(
+                        bounds_.x + 1.0f,
+                        bounds_.y + 1.0f,
+                        bounds_.Right() - 1.0f,
+                        bounds_.Bottom() - 1.0f),
+                    kCornerRadius - 1.0f,
+                    kCornerRadius - 1.0f),
                 focus.Get(),
                 1.0f);
         }
