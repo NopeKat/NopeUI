@@ -94,44 +94,38 @@ LRESULT CALLBACK Window::WndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM 
             return TRUE;
 
         case WM_GETMINMAXINFO:
-            if (window != nullptr && window->IsCustomTitleBar() && lparam != 0) {
-                auto* limits = reinterpret_cast<MINMAXINFO*>(lparam);
-                MONITORINFO info{};
-                info.cbSize = sizeof(info);
-                if (GetMonitorInfoW(
-                        MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &info) != FALSE) {
-                    limits->ptMaxPosition.x = info.rcWork.left - info.rcMonitor.left;
-                    limits->ptMaxPosition.y = info.rcWork.top - info.rcMonitor.top;
-                    limits->ptMaxSize.x = info.rcWork.right - info.rcWork.left;
-                    limits->ptMaxSize.y = info.rcWork.bottom - info.rcWork.top;
-                    return 0;
-                }
-            }
             break;
 
         case WM_NCCALCSIZE:
             if (window != nullptr && window->IsCustomTitleBar() && wparam == TRUE && lparam != 0) {
                 auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
-                if (IsZoomed(hwnd) != FALSE) {
-                    // A maximized frame normally overhangs the monitor by the
-                    // resize border. Pull the client back onto the work area so
-                    // the caption buttons stay on screen.
-                    MONITORINFO info{};
-                    info.cbSize = sizeof(info);
-                    if (GetMonitorInfoW(
-                            MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &info) != FALSE) {
-                        params->rgrc[0] = info.rcWork;
-                        return WVR_ALIGNTOP | WVR_ALIGNLEFT;
-                    }
-                }
+                // Keep the system frame outside the client, but drop the native
+                // caption so the custom title strip is the top of the client.
+                // A maximized frame then lands its client exactly on the work
+                // area, which keeps the caption buttons on screen.
+                const UINT dpi = GetDpiForWindow(hwnd);
+                const int frame_x = GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) +
+                                    GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+                const int frame_y = GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) +
+                                    GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+                params->rgrc[0].left += frame_x;
+                params->rgrc[0].right -= frame_x;
+                params->rgrc[0].top += frame_y;
+                params->rgrc[0].bottom -= frame_y;
                 return 0;
             }
             break;
 
         case WM_NCHITTEST:
             if (window != nullptr && window->IsCustomTitleBar()) {
-                return window->CustomFrameHitTest(GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam));
+                const LRESULT hit = window->CustomFrameHitTest(
+                    GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam));
+                if (hit != HTCLIENT) {
+                    return hit;
+                }
             }
+            // The frame border and everything below the title strip stay with
+            // the system, so the resize band sits outside the client area.
             break;
 
         case WM_NCLBUTTONDOWN:

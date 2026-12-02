@@ -33,10 +33,6 @@ constexpr UINT kResizeSettleIntervalMs = 300;
 constexpr float kTitleBarHeightDip = 32.0f;
 constexpr float kCaptionButtonWidthDip = 46.0f;
 constexpr int kCaptionButtonCount = 3;
-// The window keeps the whole client area, so the resize band is carved out of
-// the content edge. Two DIP keeps the caption cells almost whole while still
-// leaving the pointer a band to grab.
-constexpr float kResizeBorderDip = 2.0f;
 
 inline void EnableDpiAwareness() noexcept {
     static std::once_flag once;

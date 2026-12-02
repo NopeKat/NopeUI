@@ -759,43 +759,7 @@ LRESULT Window::CustomFrameHitTest(int screen_x, int screen_y) const noexcept {
     if (hwnd_ == nullptr) {
         return HTCLIENT;
     }
-    RECT window_rect{};
-    GetWindowRect(hwnd_, &window_rect);
     const float scale = DpiScaleFrom(QueryWindowDpi(hwnd_));
-    const int frame = static_cast<int>(kResizeBorderDip * scale + 0.5f);
-    const int frame_x = frame;
-    const int frame_y = frame;
-    if (IsZoomed(hwnd_) == FALSE) {
-        const bool left = screen_x < window_rect.left + frame_x;
-        const bool right = screen_x >= window_rect.right - frame_x;
-        const bool top = screen_y < window_rect.top + frame_y;
-        const bool bottom = screen_y >= window_rect.bottom - frame_y;
-        if (top && left) {
-            return HTTOPLEFT;
-        }
-        if (top && right) {
-            return HTTOPRIGHT;
-        }
-        if (bottom && left) {
-            return HTBOTTOMLEFT;
-        }
-        if (bottom && right) {
-            return HTBOTTOMRIGHT;
-        }
-        if (top) {
-            return HTTOP;
-        }
-        if (bottom) {
-            return HTBOTTOM;
-        }
-        if (left) {
-            return HTLEFT;
-        }
-        if (right) {
-            return HTRIGHT;
-        }
-    }
-
     POINT point{screen_x, screen_y};
     if (ScreenToClient(hwnd_, &point) == FALSE) {
         return HTCLIENT;
