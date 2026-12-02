@@ -21,6 +21,7 @@
 #include "nopeui/graphics/offscreen.h"
 #include "nopeui/graphics/scene.h"
 #include "nopeui/layout/attached.h"
+#include "nopeui/layout/element.h"
 #include "nopeui/layout/layout_types.h"
 #include "nopeui/layout/style.h"
 #include "nopeui/a11y/automation.h"
@@ -71,12 +72,131 @@ bool IsDarkColor(std::uint32_t color) noexcept {
     return luminance < 128000u;
 }
 
-constexpr wchar_t kMinimizeGlyph = 0xE921;
-constexpr wchar_t kMaximizeGlyph = 0xE922;
-constexpr wchar_t kRestoreGlyph = 0xE923;
-constexpr wchar_t kCloseGlyph = 0xE8BB;
 constexpr std::uint32_t kCloseHoverColor = 0xC42B1C;
 constexpr std::uint32_t kClosePressedColor = 0x9E2A1E;
+
+// Caption icons live on a 16 unit grid that maps one to one onto the 16 DIP
+// frame. The ink follows the native WinUI metrics: 10 DIP bar and cross, a 9
+// DIP box, and two 8 DIP boxes offset by 2 DIP, all stroked at 1 DIP.
+class CaptionGlyph final : public Element {
+public:
+    enum class Kind { Minimize, Maximize, Restore, Close };
+
+    static Ref<CaptionGlyph> Create(Kind kind) noexcept {
+        return Ref<CaptionGlyph>(new CaptionGlyph(kind));
+    }
+
+    void SetKind(Kind kind) noexcept {
+        if (kind_ == kind) {
+            return;
+        }
+        kind_ = kind;
+        Invalidate();
+    }
+
+    void SetColor(std::uint32_t color) noexcept {
+        if (color_ == color) {
+            return;
+        }
+        color_ = color;
+        Invalidate();
+    }
+
+    void SetBackdropColor(std::uint32_t color) noexcept {
+        if (backdrop_ == color) {
+            return;
+        }
+        backdrop_ = color;
+        Invalidate();
+    }
+
+protected:
+    Size MeasureOverride(Size) noexcept override {
+        return Size{kDisplaySize, kDisplaySize};
+    }
+
+    void PaintContent(ID2D1RenderTarget* target) noexcept override {
+        ComPtr<ID2D1SolidColorBrush> brush;
+        if (target == nullptr ||
+            FAILED(target->CreateSolidColorBrush(D2D1::ColorF(color_), brush.GetAddressOf()))) {
+            return;
+        }
+        const float left = bounds_.x + (bounds_.width - kDisplaySize) * 0.5f;
+        const float top = bounds_.y + (bounds_.height - kDisplaySize) * 0.5f;
+        constexpr float kScale = kDisplaySize / 16.0f;
+        const auto x = [&](float value) { return left + value * kScale; };
+        const auto y = [&](float value) { return top + value * kScale; };
+        constexpr float kStroke = 1.0f;
+        switch (kind_) {
+            case Kind::Minimize:
+                target->DrawLine(
+                    D2D1::Point2F(x(3.0f), y(8.0f)),
+                    D2D1::Point2F(x(13.0f), y(8.0f)),
+                    brush.Get(),
+                    kStroke);
+                break;
+            case Kind::Maximize:
+                target->DrawRoundedRectangle(
+                    D2D1::RoundedRect(
+                        D2D1::RectF(x(4.0f), y(4.0f), x(12.0f), y(12.0f)),
+                        1.5f * kScale,
+                        1.5f * kScale),
+                    brush.Get(),
+                    kStroke);
+                break;
+            case Kind::Restore: {
+                // SquareMultiple: the back square is drawn first, the front
+                // square's area is repainted with the cell color, then the
+                // front outline goes on top.
+                target->DrawRoundedRectangle(
+                    D2D1::RoundedRect(
+                        D2D1::RectF(x(5.5f), y(3.5f), x(12.5f), y(10.5f)),
+                        1.5f * kScale,
+                        1.5f * kScale),
+                    brush.Get(),
+                    kStroke);
+                ComPtr<ID2D1SolidColorBrush> backdrop;
+                if (SUCCEEDED(target->CreateSolidColorBrush(
+                        D2D1::ColorF(backdrop_), backdrop.GetAddressOf()))) {
+                    target->FillRoundedRectangle(
+                        D2D1::RoundedRect(
+                            D2D1::RectF(x(3.0f), y(5.0f), x(11.0f), y(13.0f)),
+                            2.0f * kScale,
+                            2.0f * kScale),
+                        backdrop.Get());
+                }
+                target->DrawRoundedRectangle(
+                    D2D1::RoundedRect(
+                        D2D1::RectF(x(3.5f), y(5.5f), x(10.5f), y(12.5f)),
+                        1.5f * kScale,
+                        1.5f * kScale),
+                    brush.Get(),
+                    kStroke);
+                break;
+            }
+            case Kind::Close:
+                target->DrawLine(
+                    D2D1::Point2F(x(3.5f), y(3.5f)),
+                    D2D1::Point2F(x(12.5f), y(12.5f)),
+                    brush.Get(),
+                    kStroke);
+                target->DrawLine(
+                    D2D1::Point2F(x(12.5f), y(3.5f)),
+                    D2D1::Point2F(x(3.5f), y(12.5f)),
+                    brush.Get(),
+                    kStroke);
+                break;
+        }
+    }
+
+private:
+    explicit CaptionGlyph(Kind kind) noexcept : kind_(kind) {}
+
+    static constexpr float kDisplaySize = 16.0f;
+    Kind kind_;
+    std::uint32_t color_ = 0xFFFFFFu;
+    std::uint32_t backdrop_ = 0x202020u;
+};
 
 }  // namespace
 
@@ -390,18 +510,17 @@ void Window::RebuildFrame() noexcept {
     row->Add(title);
     caption_title_ = title;
 
-    graphics::TextStyle glyph_style{};
-    glyph_style.size = 10.0f;
-    glyph_style.font_family = L"Segoe Fluent Icons";
-
-    const wchar_t glyphs[3] = {kMinimizeGlyph, kMaximizeGlyph, kCloseGlyph};
+    const CaptionGlyph::Kind glyph_kinds[3] = {
+        CaptionGlyph::Kind::Minimize,
+        CaptionGlyph::Kind::Maximize,
+        CaptionGlyph::Kind::Close};
     for (int index = 0; index < 3; ++index) {
         auto cell = Border::Create();
         cell->SetBorderVisible(false);
         cell->SetBackground(theme_.background);
-        auto glyph = Label::Create(std::wstring(1, glyphs[index]));
-        glyph->SetTextStyle(glyph_style);
+        auto glyph = CaptionGlyph::Create(glyph_kinds[index]);
         glyph->SetColor(theme_.text);
+        glyph->SetBackdropColor(theme_.background);
         glyph->SetHorizontalAlignment(HorizontalAlignment::Center);
         glyph->SetVerticalAlignment(VerticalAlignment::Center);
         cell->SetChild(glyph);
@@ -411,8 +530,12 @@ void Window::RebuildFrame() noexcept {
         caption_glyphs_[index] = glyph;
     }
 
-    bar->SetChild(row);
+    // The bar only paints the strip background. It has no child, because a
+    // Border keeps a 1 DIP inset even when its outline is hidden, which would
+    // pull the caption cells 1 DIP away from the right edge. The row is laid
+    // out directly in the same grid cell so it spans the full width.
     frame->Add(bar);
+    frame->Add(row);
 
     content_->SetAttachedProperty(GridRowProperty(), PropertyValue(1));
     frame->Add(content_);
@@ -459,9 +582,10 @@ void Window::UpdateCaptionVisual() noexcept {
             fill = BlendCaptionColor(theme_.background, overlay, 0.06f);
         }
         static_cast<Border*>(caption_cells_[index].Get())->SetBackground(fill);
+        static_cast<CaptionGlyph*>(caption_glyphs_[index].Get())->SetBackdropColor(fill);
         const std::uint32_t glyph_color =
             index == 2 && (hovered || pressed) ? 0xFFFFFFu : theme_.text;
-        static_cast<Label*>(caption_glyphs_[index].Get())->SetColor(glyph_color);
+        static_cast<CaptionGlyph*>(caption_glyphs_[index].Get())->SetColor(glyph_color);
     }
     static_cast<Label*>(caption_title_.Get())->SetColor(theme_.text);
 }
@@ -475,8 +599,8 @@ void Window::SyncCaptionGlyphs() noexcept {
         return;
     }
     caption_maximized_ = maximized;
-    static_cast<Label*>(caption_glyphs_[1].Get())
-        ->SetText(std::wstring(1, maximized ? kRestoreGlyph : kMaximizeGlyph));
+    static_cast<CaptionGlyph*>(caption_glyphs_[1].Get())
+        ->SetKind(maximized ? CaptionGlyph::Kind::Restore : CaptionGlyph::Kind::Maximize);
 }
 
 LRESULT Window::CustomFrameHitTest(int screen_x, int screen_y) const noexcept {
@@ -594,3 +718,6 @@ HWND Window::Handle() const noexcept {
 }
 
 }  // namespace nopeui
+
+
+
