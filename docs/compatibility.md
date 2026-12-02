@@ -22,7 +22,10 @@ listed here is unsupported even if it happens to compile.
 - Direct3D 11.1 core interfaces for the composition swap chain; no D3D12 and no
   compiled shaders
 - DXGI 1.2 (`IDXGIFactory2`, `IDXGISwapChain1`, `IDXGISwapChain2`)
-- Direct2D 1.0 and 1.1; DirectWrite 1.0 core interfaces; DirectComposition 1.0
+- Direct2D 1.0 and 1.1; DirectComposition 1.0
+- DirectWrite: the 1.0 layout path ships today; the DWrite 3 font-axis path
+  (`IDWriteFactory5`, `IDWriteFontFace5`) is the planned baseline for Segoe UI
+  Variable
 - WIC for PNG encode and decode, bitmap cache, and the software fallback
 - Remote sessions and `SetSoftwareRender(true)` use WIC software rasterization;
   software and hardware output match pixel for pixel in the golden images
@@ -45,6 +48,14 @@ listed here is unsupported even if it happens to compile.
 - Accessibility: UIA providers exist, but the full pattern set and high contrast
   audit are P4 work
 - No symbol package: Release binaries ship without PDB files
+
+## Visual baseline
+
+Pixel comparisons target Windows 11 26H2 at nine scale steps from 100% through
+400% (100, 125, 150, 175, 200, 225, 250, 300, 400), in Light and Dark. Mica and
+Acrylic are disabled on both sides, icons follow the project's own spec and are
+excluded from the diff, and text uses Segoe UI Variable through the DWrite 3
+axes.
 
 ## Versioning
 
