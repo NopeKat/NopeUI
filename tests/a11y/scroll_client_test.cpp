@@ -20,6 +20,7 @@
 #include <string>
 #include <vector>
 
+#include "nopeui/controls/border.h"
 #include "nopeui/controls/list_box.h"
 #include "nopeui/controls/scroll_viewer.h"
 #include "nopeui/platform/window.h"
@@ -170,6 +171,73 @@ int main() {
     NOPEUI_CHECK(SUCCEEDED(scroll->SetScrollPercent(
         UIA_ScrollPatternNoScroll, UIA_ScrollPatternNoScroll)));
     NOPEUI_CHECK(viewer->VerticalOffset() == bottom);
+
+    // A child wider than the viewport turns on the horizontal axis, and the
+    // pattern drives that offset in percent and in increments.
+    auto wide_created =
+        nopeui::Window::Create(400, 300, u"NopeUI UIA HScroll");
+    NOPEUI_CHECK(wide_created.ok());
+    auto wide_window = std::move(wide_created).value();
+    auto wide_content = nopeui::Border::Create();
+    NOPEUI_CHECK(wide_content->SetProperty(
+        L"Width", nopeui::PropertyValue(1200.0f)));
+    NOPEUI_CHECK(wide_content->SetProperty(
+        L"Height", nopeui::PropertyValue(300.0f)));
+    auto wide_viewer = nopeui::ScrollViewer::Create();
+    wide_viewer->SetAccessibilityName(L"Wide scroller");
+    wide_viewer->SetChild(wide_content);
+    wide_window->SetContent(wide_viewer);
+
+    ComPtr<IUIAutomationElement> wide_root;
+    NOPEUI_CHECK(SUCCEEDED(automation->ElementFromHandle(
+        wide_window->Handle(), wide_root.GetAddressOf())));
+    ComPtr<IUIAutomationElement> wide_element =
+        FindByName(automation.Get(), wide_root.Get(), L"Wide scroller");
+    NOPEUI_CHECK(wide_element != nullptr);
+    ComPtr<IUnknown> wide_pattern;
+    NOPEUI_CHECK(SUCCEEDED(wide_element->GetCurrentPattern(
+        UIA_ScrollPatternId, wide_pattern.GetAddressOf())));
+    ComPtr<IUIAutomationScrollPattern> wide_scroll;
+    NOPEUI_CHECK(SUCCEEDED(wide_pattern.As(&wide_scroll)));
+
+    BOOL horizontally = FALSE;
+    NOPEUI_CHECK(SUCCEEDED(
+        wide_scroll->get_CurrentHorizontallyScrollable(&horizontally)));
+    NOPEUI_CHECK(horizontally);
+    BOOL wide_vertical = TRUE;
+    NOPEUI_CHECK(SUCCEEDED(
+        wide_scroll->get_CurrentVerticallyScrollable(&wide_vertical)));
+    NOPEUI_CHECK(!wide_vertical);
+
+    NOPEUI_CHECK(SUCCEEDED(wide_scroll->SetScrollPercent(
+        50.0, UIA_ScrollPatternNoScroll)));
+    NOPEUI_CHECK(wide_viewer->HorizontalOffset() > 0.0f);
+    double wide_percent = -1.0;
+    NOPEUI_CHECK(SUCCEEDED(
+        wide_scroll->get_CurrentHorizontalScrollPercent(&wide_percent)));
+    NOPEUI_CHECK(wide_percent > 40.0 && wide_percent < 60.0);
+
+    NOPEUI_CHECK(SUCCEEDED(wide_scroll->SetScrollPercent(
+        0.0, UIA_ScrollPatternNoScroll)));
+    NOPEUI_CHECK(wide_viewer->HorizontalOffset() == 0.0f);
+    NOPEUI_CHECK(SUCCEEDED(wide_scroll->SetScrollPercent(
+        100.0, UIA_ScrollPatternNoScroll)));
+    const float wide_full = wide_viewer->HorizontalOffset();
+    NOPEUI_CHECK(wide_full > 0.0f);
+    NOPEUI_CHECK(SUCCEEDED(wide_scroll->SetScrollPercent(
+        0.0, UIA_ScrollPatternNoScroll)));
+
+    NOPEUI_CHECK(SUCCEEDED(wide_scroll->Scroll(
+        ScrollAmount_SmallIncrement, ScrollAmount_NoAmount)));
+    NOPEUI_CHECK(NearlyEqual(wide_viewer->HorizontalOffset(), wide_full * 0.05f));
+    NOPEUI_CHECK(SUCCEEDED(wide_scroll->Scroll(
+        ScrollAmount_LargeIncrement, ScrollAmount_NoAmount)));
+    NOPEUI_CHECK(NearlyEqual(wide_viewer->HorizontalOffset(), wide_full * 0.25f));
+    NOPEUI_CHECK(SUCCEEDED(wide_scroll->Scroll(
+        ScrollAmount_SmallDecrement, ScrollAmount_NoAmount)));
+    NOPEUI_CHECK(NearlyEqual(wide_viewer->HorizontalOffset(), wide_full * 0.20f));
+
+    wide_window->Close();
 
     window->Close();
     if (SUCCEEDED(initialized)) {
