@@ -373,6 +373,7 @@ void Window::RebuildFrame() noexcept {
     frame->SetRows({PixelLength(kTitleBarHeightDip), StarLength()});
 
     auto bar = Border::Create();
+    bar->SetBorderVisible(false);
     auto row = Grid::Create();
     row->SetColumns({StarLength(), PixelLength(kCaptionButtonWidthDip),
                      PixelLength(kCaptionButtonWidthDip), PixelLength(kCaptionButtonWidthDip)});
@@ -396,6 +397,7 @@ void Window::RebuildFrame() noexcept {
     const wchar_t glyphs[3] = {kMinimizeGlyph, kMaximizeGlyph, kCloseGlyph};
     for (int index = 0; index < 3; ++index) {
         auto cell = Border::Create();
+        cell->SetBorderVisible(false);
         cell->SetBackground(theme_.background);
         auto glyph = Label::Create(std::wstring(1, glyphs[index]));
         glyph->SetTextStyle(glyph_style);
