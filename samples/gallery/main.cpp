@@ -14,6 +14,9 @@
 #include <vector>
 
 #include <Windows.h>
+#include <d2d1.h>
+#include <d2d1helper.h>
+#include <wrl/client.h>
 
 #include "nopeui/base/diagnostic.h"
 #include "nopeui/base/geometry.h"
@@ -677,6 +680,165 @@ graphics::TextStyle GroupLabelStyle() {
     return style;
 }
 
+// A NavigationView group header: the caption on the leading edge and a chevron
+// on the trailing one. Pressing it folds the list underneath, the way the group
+// headers of a NavigationView do.
+class NavGroupHeader : public Element {
+public:
+    static Ref<NavGroupHeader> Create(std::wstring text) noexcept {
+        Ref<NavGroupHeader> header(new NavGroupHeader());
+        header->chevron_style_.size = kChevronSize;
+        header->chevron_style_.font_family = L"Segoe Fluent Icons";
+        header->SetText(std::move(text));
+        header->UpdateChevron();
+        return header;
+    }
+
+    void SetText(std::wstring text) noexcept {
+        text_ = std::move(text);
+        text_run_.reset();
+        if (!text_.empty()) {
+            graphics::TextStyle style;
+            style.size = 14.0f;
+            style.bold = true;
+            auto created = graphics::TextRun::Create(text_, style);
+            if (created.ok()) {
+                text_run_ = std::move(created.value());
+            }
+        }
+        InvalidateLayout();
+    }
+
+    const std::wstring& Text() const noexcept {
+        return text_;
+    }
+
+    bool IsExpanded() const noexcept {
+        return expanded_;
+    }
+
+    void SetExpanded(bool expanded) noexcept {
+        if (expanded_ == expanded) {
+            return;
+        }
+        expanded_ = expanded;
+        UpdateChevron();
+        Invalidate();
+    }
+
+    void SetOnToggle(std::function<void(bool)> handler) {
+        on_toggle_ = std::move(handler);
+    }
+
+    // Flips the group and reports it, so a pointer press and a keyboard or test
+    // driven toggle share one path.
+    void Toggle() noexcept {
+        expanded_ = !expanded_;
+        UpdateChevron();
+        Invalidate();
+        if (on_toggle_) {
+            on_toggle_(expanded_);
+        }
+    }
+
+    std::wstring_view TypeName() const noexcept override {
+        return L"NavGroupHeader";
+    }
+
+protected:
+    Size MeasureOverride(Size available) noexcept override {
+        return Size{available.width, (std::min)(kHeight, available.height)};
+    }
+
+    void PaintContent(ID2D1RenderTarget* target) noexcept override {
+        const Theme& colors = Colors();
+        if (hovered_) {
+            Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> fill;
+            if (SUCCEEDED(target->CreateSolidColorBrush(
+                    D2D1::ColorF(colors.button_hover),
+                    fill.GetAddressOf()))) {
+                target->FillRectangle(
+                    D2D1::RectF(bounds_.x, bounds_.y, bounds_.Right(), bounds_.Bottom()),
+                    fill.Get());
+            }
+        }
+        if (text_run_ != nullptr) {
+            const Size text = text_run_->Measure();
+            text_run_->Draw(
+                target,
+                Point{bounds_.x + kTextLeft, bounds_.y + (bounds_.height - text.height) / 2.0f},
+                colors.text);
+        }
+        if (chevron_run_ != nullptr) {
+            const Size arrow = chevron_run_->Measure();
+            chevron_run_->Draw(
+                target,
+                Point{
+                    bounds_.Right() - kTextLeft - arrow.width,
+                    bounds_.y + (bounds_.height - arrow.height) / 2.0f},
+                colors.text_secondary);
+        }
+    }
+
+    void OnPointerEnter() noexcept override {
+        hovered_ = true;
+        Invalidate();
+    }
+
+    void OnPointerLeave() noexcept override {
+        hovered_ = false;
+        pressed_ = false;
+        Invalidate();
+    }
+
+    void OnPointerDown(Point) noexcept override {
+        pressed_ = true;
+    }
+
+    void OnPointerUp(Point point) noexcept override {
+        const bool activate = pressed_ && Contains(point);
+        pressed_ = false;
+        Invalidate();
+        if (activate) {
+            Toggle();
+        }
+    }
+
+    bool IsFocusable() const noexcept override {
+        return true;
+    }
+
+    void CollectFocusable(std::vector<Element*>&) noexcept override {
+        // The header takes focus from a click only; Tab stops stay on the lists.
+    }
+
+private:
+    NavGroupHeader() noexcept = default;
+
+    void UpdateChevron() noexcept {
+        chevron_run_.reset();
+        const std::wstring glyph = expanded_ ? L"\uE70D" : L"\uE76C";
+        auto created = graphics::TextRun::Create(glyph, chevron_style_);
+        if (created.ok()) {
+            chevron_run_ = std::move(created.value());
+        }
+        Invalidate();
+    }
+
+    static constexpr float kHeight = 40.0f;
+    static constexpr float kTextLeft = 16.0f;
+    static constexpr float kChevronSize = 12.0f;
+
+    std::wstring text_;
+    std::unique_ptr<graphics::TextRun> text_run_;
+    std::unique_ptr<graphics::TextRun> chevron_run_;
+    graphics::TextStyle chevron_style_{};
+    std::function<void(bool)> on_toggle_;
+    bool expanded_ = true;
+    bool hovered_ = false;
+    bool pressed_ = false;
+};
+
 std::wstring_view TitleOf(PageId id) {
     switch (id) {
         case PageId::Controls:
@@ -764,8 +926,10 @@ struct Shell {
     Ref<Border> pane;
     Ref<ScrollViewer> content;
     Ref<TextBox> search;
-    Ref<Label> sample_group;
-    Ref<Label> app_group;
+    Ref<NavGroupHeader> sample_group;
+    Ref<NavGroupHeader> app_group;
+    bool sample_open = true;
+    bool app_open = true;
     std::vector<Ref<ComboBox>> combos;
     std::vector<Ref<TextBox>> text_boxes;
     std::vector<Ref<ContentDialog>> dialogs;
@@ -798,7 +962,8 @@ struct Shell {
         const std::vector<NavEntry>& entries,
         std::vector<PageId>& map,
         const Ref<ListBox>& list,
-        const Ref<Label>& header,
+        const Ref<NavGroupHeader>& header,
+        bool open,
         const wchar_t* title) {
         const std::wstring query = Fold(search->Text());
         std::vector<std::wstring> items;
@@ -818,7 +983,12 @@ struct Shell {
         list->SetHeight(items.empty()
             ? 1.0f
             : static_cast<float>(items.size()) * list->ItemHeight());
+        // An empty group folds away completely, and a collapsed one keeps its
+        // header but drops the rows underneath.
         header->SetText(items.empty() ? std::wstring{} : std::wstring(title));
+        header->SetVisible(!items.empty());
+        header->SetExpanded(open);
+        list->SetVisible(!items.empty() && open);
     }
 };
 
@@ -857,8 +1027,11 @@ void Shell::Build() {
     search->SetOnTextChanged([this] { RebuildNav(); });
     nav->Add(search);
 
-    sample_group = Label::Create(L"Samples", GroupLabelStyle());
-    sample_group->SetMargin(kPaneTextMargin);
+    sample_group = NavGroupHeader::Create(L"Samples");
+    sample_group->SetOnToggle([this](bool open) {
+        sample_open = open;
+        sample_list->SetVisible(open);
+    });
     nav->Add(sample_group);
     sample_list = ListBox::Create();
     sample_list->SetItemHeight(40.0f);
@@ -875,8 +1048,11 @@ void Shell::Build() {
     });
     nav->Add(sample_list);
 
-    app_group = Label::Create(L"App", GroupLabelStyle());
-    app_group->SetMargin(kPaneTextMargin);
+    app_group = NavGroupHeader::Create(L"App");
+    app_group->SetOnToggle([this](bool open) {
+        app_open = open;
+        app_list->SetVisible(open);
+    });
     nav->Add(app_group);
     app_list = ListBox::Create();
     app_list->SetItemHeight(40.0f);
@@ -1122,12 +1298,14 @@ void Shell::RebuildNav() {
         sample_map,
         sample_list,
         sample_group,
+        sample_open,
         L"Samples");
     FillGroup(
         std::vector<NavEntry>(std::begin(kAppPages), std::end(kAppPages)),
         app_map,
         app_list,
         app_group,
+        app_open,
         L"App");
 
     updating = true;
@@ -1204,6 +1382,15 @@ int RunGallerySelfTest() {
     Check(!shell.page->IsNarrow(), "wide window renders the wide layout");
     Check(shell.pane->Width() == 240.0f, "wide layout keeps the 240 DIP pane");
     Check(!shell.compact_nav->IsVisible(), "wide layout hides the compact nav");
+
+    // A group header folds its list and opens it again on the next press.
+    Check(shell.sample_group->IsExpanded(), "a group starts folded out");
+    shell.sample_group->Toggle();
+    Check(!shell.sample_group->IsExpanded(), "a press folds the group header");
+    Check(!shell.sample_list->IsVisible(), "a folded group hides its rows");
+    shell.sample_group->Toggle();
+    Check(shell.sample_group->IsExpanded(), "a second press opens the group");
+    Check(shell.sample_list->IsVisible(), "an open group shows its rows");
 
     // The title flows with the content width instead of stepping at a tier.
     Check(TitleStyle(520.0f).size == 20.0f, "a narrow page title starts at 20 DIP");
