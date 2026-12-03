@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -89,7 +90,27 @@ graphics::TextStyle NoteStyle() {
     graphics::TextStyle style;
     style.size = 12.0f;
     style.wrap = true;
+    style.line_spacing = 1.4f;
     return style;
+}
+
+// Notes are kept together so the shell can rewrite their line height as the
+// window widens: dense paragraphs on a narrow page, looser ones on a wide page.
+struct NoteEntry {
+    Ref<Label> label;
+    graphics::TextStyle base;
+};
+
+std::vector<NoteEntry>& NoteEntries() {
+    static std::vector<NoteEntry> entries;
+    return entries;
+}
+
+Ref<Label> Note(std::wstring text) {
+    graphics::TextStyle style = NoteStyle();
+    auto label = Label::Create(std::move(text), style);
+    NoteEntries().push_back(NoteEntry{label, style});
+    return label;
 }
 
 Ref<Border> Card(std::wstring title, Ref<Element> content) {
@@ -170,16 +191,15 @@ Ref<Element> SectionBasics() {
     picture->SetDisplaySize(Size{160.0f, 160.0f});
     picture->SetStretch(ImageStretch::Uniform);
     media->Add(picture);
-    media->Add(Label::Create(L"Image: checkerboard BGRA, Uniform stretch", NoteStyle()));
+    media->Add(Note(L"Image: checkerboard BGRA, Uniform stretch"));
     column->Add(media);
 
     ToolTipService::SetToolTip(primary.Get(), L"Primary button tooltip");
     ToolTipService::SetToolTip(toggle.Get(), L"ToggleButton tooltip");
 
-    auto text = Label::Create(
+    auto text = Note(
         L"Tab walks every focusable control in visual order; Space and Enter press "
-        L"buttons and toggles, arrows move the slider, and Esc closes popups.",
-        NoteStyle());
+        L"buttons and toggles, arrows move the slider, and Esc closes popups.");
     column->Add(text);
     return column;
 }
@@ -234,7 +254,7 @@ Ref<Element> SectionPanels() {
     probe->UseSurfaceBackground(true);
     probe->SetPadding(Thickness{12.0f, 10.0f, 12.0f, 10.0f});
     auto probe_title = Label::Create(L"Container probe");
-    auto probe_status = Label::Create(L"width pending", NoteStyle());
+    auto probe_status = Note(L"width pending");
     auto probe_flow = FlexPanel::Create(8.0f);
     probe_flow->SetWrap(true);
     for (const wchar_t* text : {L"A", L"B", L"C"}) {
@@ -263,10 +283,9 @@ Ref<Element> SectionPanels() {
     probe_row->SetRows({AutoLength()});
     probe_row->SetColumnSpacing(8.0f);
     probe_row->Add(probe);
-    auto probe_note = Label::Create(
+    auto probe_note = Note(
         L"This card sits in a third of the row, so it goes narrow while the "
-        L"window stays wide. The chips stack once the card is under 320 DIP.",
-        NoteStyle());
+        L"window stays wide. The chips stack once the card is under 320 DIP.");
     probe_note->SetAttachedProperty(GridColumnProperty(), PropertyValue(1));
     probe_row->Add(probe_note);
     column->Add(probe_row);
@@ -315,11 +334,10 @@ Ref<Element> SectionPanels() {
     flex->Add(grow);
     column->Add(flex);
 
-    column->Add(Label::Create(
+    column->Add(Note(
         L"Resize the window: Grid stars and FlexGrow share the slack, FluidGrid "
         L"picks its column count, DockPanel keeps its edges, ScrollViewer grows a "
-        L"scrollbar once the cards no longer fit.",
-        NoteStyle()));
+        L"scrollbar once the cards no longer fit."));
     return column;
 }
 
@@ -333,7 +351,7 @@ Ref<Element> SectionNewControls(Window* window) {
     combo->SetPlaceholder(L"Pick a theme");
     combo->SetItems({L"Light", L"Dark", L"High contrast"});
     combo->SetSelectedIndex(0);
-    auto choice = Label::Create(L"Selected: Light", NoteStyle());
+    auto choice = Note(L"Selected: Light");
     Ref<Label> choice_ref = choice;
     combo->SetOnSelectionChanged([window, choice_ref](std::size_t index) {
         static const wchar_t* kNames[] = {L"Light", L"Dark", L"High contrast"};
@@ -404,11 +422,10 @@ Ref<Element> SectionNewControls(Window* window) {
     error->SetIsClosable(false);
     column->Add(error);
 
-    column->Add(Label::Create(
+    column->Add(Note(
         L"The combo box opens a checked menu in the popup layer, the menu flyout "
         L"keeps its toggle state, and the dialog fills the window so the scrim "
-        L"never light-dismisses it.",
-        NoteStyle()));
+        L"never light-dismisses it."));
     return column;
 }
 
@@ -428,7 +445,7 @@ Ref<Element> SectionPopups(Window* window) {
     flyout_body->SetPadding(Thickness{16.0f, 12.0f, 16.0f, 12.0f});
     auto flyout_stack = StackPanel::Create(6.0f);
     flyout_stack->Add(Label::Create(L"Flyout content", HeadingStyle()));
-    flyout_stack->Add(Label::Create(L"Esc or an outside click closes it.", NoteStyle()));
+    flyout_stack->Add(Note(L"Esc or an outside click closes it."));
     flyout_body->SetChild(flyout_stack);
     flyout->SetContent(flyout_body);
 
@@ -452,11 +469,10 @@ Ref<Element> SectionPopups(Window* window) {
     menu_host->SetContextMenu(menu);
     column->Add(menu_host);
 
-    column->Add(Label::Create(
+    column->Add(Note(
         L"Flyouts, tooltips and context menus live in the window popup layer: the "
         L"drop-down is not part of the content tree, and Escape or an outside click "
-        L"closes it.",
-        NoteStyle()));
+        L"closes it."));
     return column;
 }
 
@@ -595,6 +611,7 @@ struct Shell {
     PageId current = PageId::Controls;
     samples::WidthTier tier = samples::WidthTier::Wide;
     float width_dip = 0.0f;
+    float note_line_spacing = 0.0f;
     float pane_width = 240.0f;
     bool updating = false;
     bool built = false;
@@ -755,10 +772,9 @@ Ref<StackPanel> Shell::BuildPage(PageId id) {
             stack->Add(Card(L"Theme", SectionTheme(window)));
             stack->Add(Card(
                 L"About",
-                Label::Create(
+                Note(
                     L"A one-window tour of the NopeUI controls. Pick a page on the "
-                    L"left; the theme is applied to the whole window.",
-                    NoteStyle())));
+                    L"left; the theme is applied to the whole window.")));
             break;
     }
 
@@ -831,6 +847,15 @@ void Shell::ApplyWidth(float width) {
         width - (narrow ? 0.0f : pane_width) - horizontal * 2.0f);
     for (std::size_t index = 0; index < kPageCount; ++index) {
         titles[index]->SetTextStyle(TitleStyle(content_width));
+    }
+
+    // Body copy keeps its size but its line height is fluid, so paragraphs get
+    // airier as the page widens instead of staying at one fixed rhythm.
+    const float line_spacing = nopeui::FluidValue(width, 520.0f, 1200.0f, 1.3f, 1.55f);
+    note_line_spacing = line_spacing;
+    for (NoteEntry& entry : NoteEntries()) {
+        entry.base.line_spacing = line_spacing;
+        entry.label->SetTextStyle(entry.base);
     }
 }
 
@@ -952,6 +977,10 @@ int RunGallerySelfTest() {
     Check(middle_title > 20.0f && middle_title < 22.0f,
           "the page title scales between the two ends");
 
+    // Body copy keeps one size but its line height flows with the width.
+    Check(std::fabs(shell.note_line_spacing - 1.55f) < 0.01f,
+          "a wide page sets the loose line height");
+
     Check(search_element->AccessibilityRole() == AccessibleRole::Edit,
           "search exposes the edit role");
     Check(search_element->AccessibilityName() == L"Search",
@@ -988,10 +1017,14 @@ int RunGallerySelfTest() {
     Check(shell.pane->Width() >= 200.0f && shell.pane->Width() < 240.0f,
           "medium layout narrows the pane below 240 DIP");
     Check(!shell.compact_nav->IsVisible(), "medium layout hides the compact nav");
+    Check(shell.note_line_spacing > 1.3f && shell.note_line_spacing < 1.55f,
+          "the line height sits between the two ends in the middle");
 
     root->Measure(Size{520.0f, 900.0f});
     root->Arrange(Rect{0.0f, 0.0f, 520.0f, 900.0f});
     Check(shell.page->IsNarrow(), "a 520 DIP window renders the narrow layout");
+    Check(std::fabs(shell.note_line_spacing - 1.3f) < 0.01f,
+          "a narrow page sets the tight line height");
     Check(shell.compact_nav->IsVisible(), "narrow layout shows the compact nav");
     Check(!shell.pane->IsVisible(), "narrow layout hides the navigation pane");
     Check(static_cast<Element*>(shell.compact_buttons[1].Get())->AccessibilityName() ==
