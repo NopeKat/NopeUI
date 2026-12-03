@@ -26,6 +26,7 @@
 #include "nopeui/controls/context_menu.h"
 #include "nopeui/controls/dock_panel.h"
 #include "nopeui/controls/flex_panel.h"
+#include "nopeui/controls/fluid_grid.h"
 #include "nopeui/controls/flyout.h"
 #include "nopeui/controls/grid.h"
 #include "nopeui/controls/image.h"
@@ -74,15 +75,6 @@ protected:
         }
         return Element::OnKeyDown(key);
     }
-};
-
-struct PanelsSectionParts {
-    Ref<Grid> grid;
-    Ref<Element> cell_a;
-    Ref<Element> cell_b;
-    Ref<Element> cell_c;
-    Ref<Element> cell_d;
-    Ref<Element> dock;
 };
 
 graphics::TextStyle HeadingStyle() {
@@ -191,7 +183,7 @@ Ref<Element> SectionBasics() {
     return column;
 }
 
-Ref<Element> SectionPanels(PanelsSectionParts* parts) {
+Ref<Element> SectionPanels() {
     auto column = StackPanel::Create(10.0f);
 
     auto grid = Grid::Create();
@@ -217,6 +209,22 @@ Ref<Element> SectionPanels(PanelsSectionParts* parts) {
     grid->Add(cell_c);
     grid->Add(cell_d);
     column->Add(grid);
+
+    // FluidGrid picks its column count from the width, so this card reflows on
+    // its own and needs no breakpoint code in the shell.
+    auto fluid = FluidGrid::Create();
+    fluid->SetMinItemWidth(180.0f);
+    fluid->SetColumnSpacing(8.0f);
+    fluid->SetRowSpacing(8.0f);
+    for (const wchar_t* text : {L"Tile 1", L"Tile 2", L"Tile 3", L"Tile 4", L"Tile 5", L"Tile 6"}) {
+        auto tile = Border::Create();
+        tile->UseSurfaceBackground(true);
+        tile->SetPadding(Thickness{10.0f, 8.0f, 10.0f, 8.0f});
+        tile->SetChild(Label::Create(text));
+        fluid->Add(tile);
+    }
+    column->Add(Label::Create(L"FluidGrid: as many 180 DIP columns as fit"));
+    column->Add(fluid);
 
     auto canvas = Canvas::Create();
     canvas->SetHeight(110.0f);
@@ -263,18 +271,10 @@ Ref<Element> SectionPanels(PanelsSectionParts* parts) {
     column->Add(flex);
 
     column->Add(Label::Create(
-        L"Resize the window: Grid stars and FlexGrow share the slack, DockPanel keeps "
-        L"its edges, ScrollViewer grows a scrollbar once the cards no longer fit.",
+        L"Resize the window: Grid stars and FlexGrow share the slack, FluidGrid "
+        L"picks its column count, DockPanel keeps its edges, ScrollViewer grows a "
+        L"scrollbar once the cards no longer fit.",
         NoteStyle()));
-
-    if (parts != nullptr) {
-        parts->grid = grid;
-        parts->cell_a = cell_a;
-        parts->cell_b = cell_b;
-        parts->cell_c = cell_c;
-        parts->cell_d = cell_d;
-        parts->dock = dock;
-    }
     return column;
 }
 
@@ -545,7 +545,6 @@ struct Shell {
     Ref<ListBox> app_list;
     Ref<StackPanel> pages[kPageCount];
     Ref<Label> titles[kPageCount];
-    PanelsSectionParts panels;
     std::vector<PageId> sample_map;
     std::vector<PageId> app_map;
     PageId current = PageId::Controls;
@@ -560,7 +559,6 @@ struct Shell {
     void ShowPage(PageId id);
     void ApplyWidth(float width);
     void ApplyTier(samples::WidthTier width_tier);
-    void LayoutPanels(samples::WidthTier width_tier);
     void RebuildNav();
     void UpdateCompactNav();
     bool HandleKey(unsigned int key);
@@ -591,12 +589,6 @@ struct Shell {
 };
 
 std::unique_ptr<Shell> g_shell;
-
-void PlaceCell(Element& element, int row, int column, int span) {
-    element.SetAttachedProperty(GridRowProperty(), PropertyValue(row));
-    element.SetAttachedProperty(GridColumnProperty(), PropertyValue(column));
-    element.SetAttachedProperty(GridColumnSpanProperty(), PropertyValue(span));
-}
 
 void Shell::Build() {
     page = GalleryPage::Create();
@@ -709,7 +701,7 @@ Ref<StackPanel> Shell::BuildPage(PageId id) {
             stack->Add(Card(L"Controls", SectionBasics()));
             break;
         case PageId::Panels:
-            stack->Add(Card(L"Layout panels", SectionPanels(&panels)));
+            stack->Add(Card(L"Layout panels", SectionPanels()));
             break;
         case PageId::Popups:
             stack->Add(Card(L"Popups and accessibility", SectionPopups(window)));
@@ -758,41 +750,6 @@ bool Shell::HandleKey(unsigned int key) {
         }
     }
     return false;
-}
-
-void Shell::LayoutPanels(samples::WidthTier width_tier) {
-    if (width_tier == samples::WidthTier::Narrow) {
-        // One column, four rows, and a dock tall enough for its edges.
-        panels.grid->SetColumns({StarLength(1.0f)});
-        panels.grid->SetRows(std::vector<GridLength>(4, AutoLength()));
-        PlaceCell(*panels.cell_a, 0, 0, 1);
-        PlaceCell(*panels.cell_b, 1, 0, 1);
-        PlaceCell(*panels.cell_c, 2, 0, 1);
-        PlaceCell(*panels.cell_d, 3, 0, 1);
-        panels.dock->SetHeight(200.0f);
-        panels.grid->InvalidateLayout();
-        return;
-    }
-    if (width_tier == samples::WidthTier::Medium) {
-        // Two columns: the auto column keeps its demo, the rest share a row.
-        panels.grid->SetColumns({AutoLength(), StarLength(1.0f)});
-        panels.grid->SetRows({AutoLength(), AutoLength()});
-        PlaceCell(*panels.cell_a, 0, 0, 1);
-        PlaceCell(*panels.cell_b, 0, 1, 1);
-        PlaceCell(*panels.cell_c, 1, 0, 1);
-        PlaceCell(*panels.cell_d, 1, 1, 1);
-        panels.dock->SetHeight(160.0f);
-        panels.grid->InvalidateLayout();
-        return;
-    }
-    panels.grid->SetColumns({AutoLength(), StarLength(1.0f), StarLength(1.0f)});
-    panels.grid->SetRows({AutoLength(), AutoLength()});
-    PlaceCell(*panels.cell_a, 0, 0, 1);
-    PlaceCell(*panels.cell_b, 0, 1, 1);
-    PlaceCell(*panels.cell_c, 0, 2, 1);
-    PlaceCell(*panels.cell_d, 1, 1, 2);
-    panels.dock->SetHeight(120.0f);
-    panels.grid->InvalidateLayout();
 }
 
 // Fluid part of the layout: runs on every resize, so the page title, the
@@ -851,7 +808,6 @@ void Shell::ApplyTier(samples::WidthTier width_tier) {
     // The pane folds away below the narrow breakpoint; a short strip of page
     // buttons keeps navigation reachable.
     compact_nav->SetVisible(narrow);
-    LayoutPanels(tier);
     ApplyWidth(width_dip > 0.0f ? width_dip : 1000.0f);
 }
 
