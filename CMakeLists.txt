@@ -205,8 +205,12 @@ add_library(nopeui_c_dll SHARED
     src/abi/win32_backend.cpp
 )
 target_compile_definitions(nopeui_c_dll PRIVATE NOPEUI_C_BUILD_DLL)
+# Consumers name the DLL after their own casing convention: some projects use
+# lower case file names, others use the product name as written. Windows loads
+# either spelling, but the artifact should read the way the host project does.
+set(NOPEUI_DLL_NAME "nopeui" CACHE STRING "Base name of the shipped shared library")
 set_target_properties(nopeui_c_dll PROPERTIES
-    OUTPUT_NAME nopeui
+    OUTPUT_NAME ${NOPEUI_DLL_NAME}
     WINDOWS_EXPORT_ALL_SYMBOLS TRUE
     # The import library must not land next to the static one, or the linker
     # picks the wrong nopeui_c.lib and every consumer suddenly needs the DLL.
@@ -214,6 +218,24 @@ set_target_properties(nopeui_c_dll PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/dist
     ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/dist
 )
+
+# Windows cannot hold nopeui.dll and NopeUI.dll in one directory, so the second
+# spelling ships in its own folder. It is the same binary, only the name differs.
+if(NOT NOPEUI_ALT_DLL_NAME)
+    set(NOPEUI_ALT_DLL_NAME "NopeUI")
+endif()
+if(NOT NOPEUI_ALT_DLL_NAME STREQUAL NOPEUI_DLL_NAME)
+    add_custom_command(TARGET nopeui_c_dll POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory
+            "$<TARGET_FILE_DIR:nopeui_c_dll>/${NOPEUI_ALT_DLL_NAME}"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "$<TARGET_FILE:nopeui_c_dll>"
+            "$<TARGET_FILE_DIR:nopeui_c_dll>/${NOPEUI_ALT_DLL_NAME}/${NOPEUI_ALT_DLL_NAME}$<TARGET_FILE_SUFFIX:nopeui_c_dll>"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "$<TARGET_LINKER_FILE:nopeui_c_dll>"
+            "$<TARGET_FILE_DIR:nopeui_c_dll>/${NOPEUI_ALT_DLL_NAME}/${NOPEUI_ALT_DLL_NAME}$<TARGET_LINKER_FILE_SUFFIX:nopeui_c_dll>"
+        VERBATIM)
+endif()
 target_link_libraries(nopeui_c_dll
     PRIVATE nopeui_platform nopeui_controls nopeui_layout nopeui_graphics nopeui_theme
 )
