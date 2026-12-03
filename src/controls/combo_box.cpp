@@ -32,22 +32,32 @@ constexpr float kPaddingX = 10.0f;
 constexpr float kChevronWidth = 24.0f;
 constexpr float kTextSize = 13.0f;
 
-graphics::TextStyle ComboTextStyle() noexcept {
-    graphics::TextStyle style;
-    style.size = kTextSize;
-    return style;
-}
-
 }  // namespace
 
 Ref<ComboBox> ComboBox::Create() noexcept {
-    return Ref<ComboBox>(new ComboBox());
+    Ref<ComboBox> box(new ComboBox());
+    box->text_style_.size = kTextSize;
+    return box;
+}
+
+void ComboBox::SetTextStyle(graphics::TextStyle style) noexcept {
+    if (text_style_ == style) {
+        return;
+    }
+    text_style_ = std::move(style);
+    placeholder_run_.reset();
+    auto run = graphics::TextRun::Create(placeholder_, text_style_);
+    if (run.ok()) {
+        placeholder_run_ = std::move(run.value());
+    }
+    RebuildRuns();
+    InvalidateLayout();
 }
 
 void ComboBox::SetPlaceholder(std::wstring text) noexcept {
     placeholder_ = std::move(text);
     placeholder_run_.reset();
-    auto run = graphics::TextRun::Create(placeholder_, ComboTextStyle());
+    auto run = graphics::TextRun::Create(placeholder_, text_style_);
     if (run.ok()) {
         placeholder_run_ = std::move(run.value());
     }
@@ -67,7 +77,7 @@ void ComboBox::RebuildRuns() noexcept {
     runs_.clear();
     runs_.reserve(items_.size());
     for (const std::wstring& item : items_) {
-        auto run = graphics::TextRun::Create(item, ComboTextStyle());
+        auto run = graphics::TextRun::Create(item, text_style_);
         runs_.push_back(run.ok() ? std::move(run.value()) : nullptr);
     }
 }

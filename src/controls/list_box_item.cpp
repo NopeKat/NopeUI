@@ -38,6 +38,10 @@ constexpr float kIndicatorHeight = 16.0f;
 const PropertyMetadata kListBoxItemProperties[] = {
     {L"CornerRadius", PropertyValueType::Float, PropertyFlags::AffectsRender,
      PropertyValue(corner::kControl)},
+    {L"FontSize", PropertyValueType::Float, PropertyFlags::AffectsMeasure,
+     PropertyValue(14.0f)},
+    {L"FontBold", PropertyValueType::Bool, PropertyFlags::AffectsMeasure,
+     PropertyValue(false)},
 };
 }  // namespace
 
@@ -266,26 +270,54 @@ const PropertyMetadata* ListBoxItem::ControlPropertyTable(std::size_t* count) co
 bool ListBoxItem::GetControlProperty(
     std::wstring_view name,
     PropertyValue* value) const noexcept {
-    if (name != L"CornerRadius") {
-        return false;
+    if (name == L"CornerRadius") {
+        *value = PropertyValue(corner_radius_);
+        return true;
     }
-    *value = PropertyValue(corner_radius_);
-    return true;
+    if (name == L"FontSize") {
+        *value = PropertyValue(text_style_.size);
+        return true;
+    }
+    if (name == L"FontBold") {
+        *value = PropertyValue(text_style_.bold);
+        return true;
+    }
+    return false;
 }
 
 bool ListBoxItem::SetControlProperty(
     std::wstring_view name,
     const PropertyValue& value) noexcept {
-    if (name != L"CornerRadius") {
-        return false;
+    if (name == L"CornerRadius") {
+        float radius = 0.0f;
+        if (!value.AsFloat(&radius)) {
+            return false;
+        }
+        corner_radius_ = std::max(0.0f, radius);
+        Invalidate();
+        return true;
     }
-    float radius = 0.0f;
-    if (!value.AsFloat(&radius)) {
-        return false;
+    if (name == L"FontSize") {
+        float size = 0.0f;
+        if (!value.AsFloat(&size) || size <= 0.0f) {
+            return false;
+        }
+        graphics::TextStyle style = text_style_;
+        style.size = size;
+        SetTextStyle(std::move(style));
+        return true;
     }
-    corner_radius_ = std::max(0.0f, radius);
-    Invalidate();
-    return true;
+    if (name == L"FontBold") {
+        bool bold = false;
+        if (!value.AsBool(&bold)) {
+            return false;
+        }
+        graphics::TextStyle style = text_style_;
+        style.bold = bold;
+        SetTextStyle(std::move(style));
+        return true;
+    }
+    return false;
 }
 
 }  // namespace nopeui

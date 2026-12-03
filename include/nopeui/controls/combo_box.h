@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "nopeui/base/ref.h"
+#include "nopeui/graphics/text.h"
 #include "nopeui/layout/element.h"
 
 namespace nopeui {
@@ -59,6 +60,12 @@ public:
         return L"ComboBox";
     }
 
+    // Type for the selected value, the placeholder and every row.
+    void SetTextStyle(graphics::TextStyle style) noexcept;
+    const graphics::TextStyle& TextStyle() const noexcept {
+        return text_style_;
+    }
+
 protected:
     Size MeasureOverride(Size available) noexcept override;
     void PaintContent(ID2D1RenderTarget* target) noexcept override;
@@ -83,6 +90,7 @@ private:
 
     std::wstring placeholder_;
     std::unique_ptr<graphics::TextRun> placeholder_run_;
+    graphics::TextStyle text_style_{};
     std::vector<std::wstring> items_;
     std::vector<std::unique_ptr<graphics::TextRun>> runs_;
     std::function<void(std::size_t)> selection_changed_;

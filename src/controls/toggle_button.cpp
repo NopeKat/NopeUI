@@ -42,11 +42,24 @@ constexpr float kCornerRadius = corner::kControl;
 Ref<ToggleButton> ToggleButton::Create(std::wstring text) noexcept {
     Ref<ToggleButton> button(new ToggleButton());
     button->text_ = std::move(text);
-    auto run = graphics::TextRun::Create(button->text_, graphics::TextStyle{});
+    auto run = graphics::TextRun::Create(button->text_, button->text_style_);
     if (run.ok()) {
         button->run_ = std::move(run.value());
     }
     return button;
+}
+
+void ToggleButton::SetTextStyle(graphics::TextStyle style) noexcept {
+    if (text_style_ == style) {
+        return;
+    }
+    text_style_ = std::move(style);
+    run_.reset();
+    auto created = graphics::TextRun::Create(text_, text_style_);
+    if (created.ok()) {
+        run_ = std::move(created.value());
+    }
+    InvalidateLayout();
 }
 
 void ToggleButton::SetChecked(bool checked) noexcept {

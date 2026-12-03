@@ -67,6 +67,24 @@ int main() {
     list->SetItemText(5, L"Renamed");
     NOPEUI_CHECK(item->Text() == L"Renamed");
 
+    // A row can carry its own type size and weight, so one list can mix a
+    // section header with smaller rows.
+    float size = 0.0f;
+    bool bold = false;
+    nopeui::PropertyValue value;
+    NOPEUI_CHECK(item->GetProperty(L"FontSize", &value));
+    NOPEUI_CHECK(value.AsFloat(&size));
+    NOPEUI_CHECK(size == 14.0f);
+    NOPEUI_CHECK(item->SetProperty(L"FontSize", nopeui::PropertyValue(12.0f)));
+    NOPEUI_CHECK(item->GetProperty(L"FontSize", &value));
+    NOPEUI_CHECK(value.AsFloat(&size) && size == 12.0f);
+    NOPEUI_CHECK(!item->SetProperty(L"FontSize", nopeui::PropertyValue(-1.0f)));
+    NOPEUI_CHECK(item->GetProperty(L"FontBold", &value));
+    NOPEUI_CHECK(value.AsBool(&bold) && !bold);
+    NOPEUI_CHECK(item->SetProperty(L"FontBold", nopeui::PropertyValue(true)));
+    NOPEUI_CHECK(item->GetProperty(L"FontBold", &value));
+    NOPEUI_CHECK(value.AsBool(&bold) && bold);
+
     // Keyboard navigation from the list itself.
     NOPEUI_CHECK(list_element->OnKeyDown(VK_DOWN));
     NOPEUI_CHECK(list->SelectedIndex() == 6);

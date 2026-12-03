@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "nopeui/base/ref.h"
+#include "nopeui/graphics/text.h"
 #include "nopeui/layout/element.h"
 
 namespace nopeui {
@@ -42,6 +43,12 @@ public:
         return L"ToggleButton";
     }
 
+    // Type for the caption; the 88x32 minimum keeps the hit target intact.
+    void SetTextStyle(graphics::TextStyle style) noexcept;
+    const graphics::TextStyle& TextStyle() const noexcept {
+        return text_style_;
+    }
+
 protected:
     Size MeasureOverride(Size available) noexcept override;
     void PaintContent(ID2D1RenderTarget* target) noexcept override;
@@ -71,6 +78,7 @@ private:
 
     std::wstring text_;
     std::unique_ptr<graphics::TextRun> run_;
+    graphics::TextStyle text_style_{};
     std::function<void(bool)> checked_changed_;
     Event<> click_;
     Subscription click_subscription_;

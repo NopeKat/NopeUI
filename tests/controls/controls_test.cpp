@@ -492,6 +492,17 @@ int main() {
         e.SetEnabled(false);
         e.InvokeAccessibility();
         NOPEUI_CHECK(clicks == 3);
+
+        // A bigger caption grows the button instead of clipping it.
+        auto sized = nopeui::Button::Create(L"Apply");
+        sized->Measure(nopeui::Size{400.0f, 200.0f});
+        const float small_height = sized->DesiredSize().height;
+        nopeui::graphics::TextStyle caption;
+        caption.size = 20.0f;
+        sized->SetTextStyle(caption);
+        NOPEUI_CHECK(sized->TextStyle().size == 20.0f);
+        sized->Measure(nopeui::Size{400.0f, 200.0f});
+        NOPEUI_CHECK(sized->DesiredSize().height > small_height);
         NOPEUI_CHECK(!e.OnKeyDown(VK_SPACE));
         NOPEUI_CHECK(e.Cursor() == nopeui::CursorType::Arrow);
         e.Paint(target);

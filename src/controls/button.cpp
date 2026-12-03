@@ -73,13 +73,25 @@ void FillContentPresenters(Element& element, std::wstring_view text) {    if (au
 Ref<Button> Button::Create(std::wstring text) noexcept {
     Ref<Button> button(new Button());
     button->text_ = std::move(text);
-    graphics::TextStyle style;
-    style.size = 14.0f;
-    auto run = graphics::TextRun::Create(button->text_, style, 8192.0f);
+    button->text_style_.size = 14.0f;
+    auto run = graphics::TextRun::Create(button->text_, button->text_style_, 8192.0f);
     if (run.ok()) {
         button->run_ = std::move(run.value());
     }
     return button;
+}
+
+void Button::SetTextStyle(graphics::TextStyle style) noexcept {
+    if (text_style_ == style) {
+        return;
+    }
+    text_style_ = std::move(style);
+    run_.reset();
+    auto created = graphics::TextRun::Create(text_, text_style_, 8192.0f);
+    if (created.ok()) {
+        run_ = std::move(created.value());
+    }
+    InvalidateLayout();
 }
 
 Size Button::MeasureOverride(Size available) noexcept {

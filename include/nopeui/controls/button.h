@@ -11,6 +11,7 @@
 #include "nopeui/base/ref.h"
 #include "nopeui/layout/element.h"
 #include "nopeui/layout/control_template.h"
+#include "nopeui/graphics/text.h"
 
 namespace nopeui {
 namespace graphics {
@@ -34,6 +35,13 @@ public:
 
     std::wstring_view TypeName() const noexcept override {
         return L"Button";
+    }
+
+    // Type for the caption. The padding and minimum size stay put, so a bigger
+    // caption grows the button rather than clipping the text.
+    void SetTextStyle(graphics::TextStyle style) noexcept;
+    const graphics::TextStyle& TextStyle() const noexcept {
+        return text_style_;
     }
 
     // An enabled button reads as clickable, so it asks for the hand pointer.
@@ -70,6 +78,7 @@ private:
 
     std::wstring text_;
     std::unique_ptr<graphics::TextRun> run_;
+    graphics::TextStyle text_style_{};
     Event<> click_;
     Subscription click_subscription_;
     Ref<Element> template_root_;
