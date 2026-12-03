@@ -6,6 +6,7 @@
 #include <Windows.h>
 
 #include "nopeui_c/nopeui.h"
+#include "nopeui_c/platform.h"
 
 namespace {
 
@@ -118,6 +119,67 @@ int main() {
     NOPEUI_CHECK(lines.find(L"StackPanel") != std::wstring::npos);
     NOPEUI_CHECK(lines.find(L"Button") != std::wstring::npos);
 
+    // Collections are driven by index, so the binding never marshals arrays.
+    nopeui_combo_box combo = nullptr;
+    NOPEUI_CHECK(nopeui_combo_box_create(&combo) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_combo_box_add_item(combo, Text(L"Red")) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_combo_box_add_item(combo, Text(L"Green")) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_combo_box_set_selected(combo, 1) == NOPEUI_OK);
+    int32_t chosen = -1;
+    NOPEUI_CHECK(nopeui_combo_box_selected(combo, &chosen) == NOPEUI_OK);
+    NOPEUI_CHECK(chosen == 1);
+    NOPEUI_CHECK(nopeui_combo_box_set_selected(combo, 7) == NOPEUI_ERROR_INVALID_ARGUMENT);
+
+    nopeui_list_box list = nullptr;
+    NOPEUI_CHECK(nopeui_list_box_create(&list) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_list_box_add_item(list, Text(L"One")) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_list_box_add_item(list, Text(L"Two")) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_list_box_set_selected(list, 0) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_list_box_clear_items(list) == NOPEUI_OK);
+
+    nopeui_slider slider = nullptr;
+    NOPEUI_CHECK(nopeui_slider_create(&slider) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_slider_set_range(slider, 0.0, 10.0) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_slider_set_value(slider, 4.0) == NOPEUI_OK);
+    double slider_value = 0.0;
+    NOPEUI_CHECK(nopeui_slider_value(slider, &slider_value) == NOPEUI_OK);
+    NOPEUI_CHECK(slider_value == 4.0);
+
+    nopeui_progress_bar bar = nullptr;
+    NOPEUI_CHECK(nopeui_progress_bar_create(&bar) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_progress_bar_set_value(bar, 0.5) == NOPEUI_OK);
+
+    nopeui_tooltip tip = nullptr;
+    NOPEUI_CHECK(nopeui_tooltip_create(&tip) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_tooltip_set_text(tip, Text(L"Hint")) == NOPEUI_OK);
+
+    // Menus keep their own rows, so the handler is stored with the row.
+    nopeui_menu_flyout menu = nullptr;
+    NOPEUI_CHECK(nopeui_menu_flyout_create(&menu) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_menu_flyout_add_item(menu, Text(L"Copy"), OnClick, &g_clicks) ==
+                 NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_menu_flyout_add_separator(menu) == NOPEUI_OK);
+
+    nopeui_flyout flyout = nullptr;
+    NOPEUI_CHECK(nopeui_flyout_create(&flyout) == NOPEUI_OK);
+
+    // A dialog binds to its host window at creation time.
+    nopeui_content_dialog dialog = nullptr;
+    NOPEUI_CHECK(nopeui_content_dialog_create(window, &dialog) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_content_dialog_set_title(dialog, Text(L"Confirm")) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_content_dialog_set_message(dialog, Text(L"Really?")) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_content_dialog_add_button(dialog, Text(L"OK"), OnClick,
+                                                  &g_clicks) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_content_dialog_show(dialog) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_content_dialog_close(dialog) == NOPEUI_OK);
+
+    // The tree rejects ordering changes it cannot honour instead of lying.
+    NOPEUI_CHECK(nopeui_node_insert_child(root, 1, button) == NOPEUI_ERROR_NOT_SUPPORTED);
+    NOPEUI_CHECK(nopeui_node_remove_child(root, label) == NOPEUI_ERROR_NOT_SUPPORTED);
+
+    nopeui_str dump2{};
+    NOPEUI_CHECK(nopeui_node_dump(nopeui_window_content(window), &dump2) == NOPEUI_OK);
+
     // One frame, laid out and written out.
     const std::wstring path = TempPath(L"nopeui_c_abi.png");
     NOPEUI_CHECK(nopeui_window_render_png(window, Text(path.c_str())) == NOPEUI_OK);
@@ -125,6 +187,18 @@ int main() {
     ::DeleteFileW(path.c_str());
 
     NOPEUI_CHECK(nopeui_window_run(window) == NOPEUI_OK);
+
+    // The built-in backend is a real packet, not a bypass.
+    const nopeui_platform* active = nopeui_platform_current();
+    NOPEUI_CHECK(active != nullptr);
+    NOPEUI_CHECK(active->name != nullptr && std::string(active->name) == "offscreen");
+    NOPEUI_CHECK((active->capabilities & NOPEUI_CAP_SURFACE) != 0);
+    NOPEUI_CHECK(active->surface != nullptr);
+
+    nopeui_platform broken{};
+    broken.size = sizeof(broken) - 1;
+    NOPEUI_CHECK(nopeui_platform_set(&broken, nullptr) == NOPEUI_ERROR_INVALID_ARGUMENT);
+    NOPEUI_CHECK(nopeui_platform_set(nullptr, nullptr) == NOPEUI_ERROR_INVALID_ARGUMENT);
 
     NOPEUI_CHECK(nopeui_window_close(window) == NOPEUI_OK);
     nopeui_shutdown();

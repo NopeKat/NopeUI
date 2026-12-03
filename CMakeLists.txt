@@ -181,6 +181,7 @@ target_compile_features(nopeui_markup PUBLIC cxx_std_20)
 # link against, so it depends on the public libraries and adds nothing below.
 add_library(nopeui_c STATIC
     src/abi/nopeui_c.cpp
+    src/abi/offscreen_backend.cpp
 )
 
 target_link_libraries(nopeui_c
