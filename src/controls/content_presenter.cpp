@@ -28,7 +28,9 @@ const PropertyMetadata kContentPresenterProperties[] = {
 }  // namespace
 
 Ref<ContentPresenter> ContentPresenter::Create() noexcept {
-    return Ref<ContentPresenter>(new ContentPresenter());
+    Ref<ContentPresenter> presenter(new ContentPresenter());
+    presenter->text_style_.size = 14.0f;
+    return presenter;
 }
 
 void ContentPresenter::SetText(std::wstring text) noexcept {
@@ -40,10 +42,17 @@ void ContentPresenter::SetText(std::wstring text) noexcept {
     InvalidateLayout();
 }
 
+void ContentPresenter::SetTextStyle(graphics::TextStyle style) noexcept {
+    if (text_style_ == style) {
+        return;
+    }
+    text_style_ = std::move(style);
+    RebuildRun();
+    InvalidateLayout();
+}
+
 void ContentPresenter::RebuildRun() noexcept {
-    graphics::TextStyle style;
-    style.size = 14.0f;
-    auto created = graphics::TextRun::Create(text_, style, 8192.0f);
+    auto created = graphics::TextRun::Create(text_, text_style_, 8192.0f);
     if (created.ok()) {
         run_ = std::move(created.value());
     } else {

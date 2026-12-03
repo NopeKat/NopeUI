@@ -54,7 +54,12 @@ std::wstring StateName(ControlState state) {
     return L"Normal";
 }
 
-void FillContentPresenters(Element& element, std::wstring_view text) {    if (auto* presenter = dynamic_cast<ContentPresenter*>(&element)) {
+void FillContentPresenters(
+    Element& element,
+    std::wstring_view text,
+    const graphics::TextStyle& style) {
+    if (auto* presenter = dynamic_cast<ContentPresenter*>(&element)) {
+        presenter->SetTextStyle(style);
         if (presenter->Text().empty()) {
             presenter->SetText(std::wstring(text));
         }
@@ -63,7 +68,7 @@ void FillContentPresenters(Element& element, std::wstring_view text) {    if (au
     element.CollectChildren(children);
     for (Element* child : children) {
         if (child != nullptr) {
-            FillContentPresenters(*child, text);
+            FillContentPresenters(*child, text, style);
         }
     }
 }
@@ -90,6 +95,9 @@ void Button::SetTextStyle(graphics::TextStyle style) noexcept {
     auto created = graphics::TextRun::Create(text_, text_style_, 8192.0f);
     if (created.ok()) {
         run_ = std::move(created.value());
+    }
+    if (template_root_.Get() != nullptr) {
+        FillContentPresenters(*template_root_, text_, text_style_);
     }
     InvalidateLayout();
 }
@@ -329,7 +337,7 @@ void Button::ApplyControlTemplate(const ControlTemplate& control_template) noexc
                         }
                     }));
             }
-            FillContentPresenters(*template_root_, text_);
+            FillContentPresenters(*template_root_, text_, text_style_);
             InvalidateLayout();
             return;
         }

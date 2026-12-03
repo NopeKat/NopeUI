@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "nopeui/base/ref.h"
+#include "nopeui/graphics/text.h"
 #include "nopeui/layout/element.h"
 
 namespace nopeui {
@@ -22,6 +23,13 @@ public:
     void SetText(std::wstring text) noexcept;
     std::wstring_view Text() const noexcept {
         return text_;
+    }
+
+    // Type for the presented text; a templated control forwards its own caption
+    // style here so the content keeps the button's type instead of 14 DIP.
+    void SetTextStyle(graphics::TextStyle style) noexcept;
+    const graphics::TextStyle& TextStyle() const noexcept {
+        return text_style_;
     }
 
     std::wstring_view TypeName() const noexcept override {
@@ -42,6 +50,7 @@ private:
 
     std::wstring text_;
     std::unique_ptr<graphics::TextRun> run_;
+    graphics::TextStyle text_style_{};
 };
 
 }  // namespace nopeui

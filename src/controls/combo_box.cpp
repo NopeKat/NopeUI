@@ -262,6 +262,9 @@ void ComboBox::OpenDropDown() noexcept {
     });
 
     auto menu = ContextMenu::Create();
+    // The open list uses the same type as the closed control, so opening the
+    // drop-down does not restyle the value.
+    menu->SetTextStyle(text_style_);
     for (std::size_t index = 0; index < items_.size(); ++index) {
         menu->AddCheckedItem(items_[index], index == selected_, [this, index] {
             SetSelectedIndex(index);

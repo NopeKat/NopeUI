@@ -552,6 +552,13 @@ int main() {
         NOPEUI_CHECK(root->GetProperty(L"CornerRadius", &corner));
         float corner_value = 0.0f;
         NOPEUI_CHECK(corner.AsFloat(&corner_value) && corner_value == 3.0f);
+
+        // The presenter takes the button's caption type instead of a fixed 14.
+        NOPEUI_CHECK(presenter->TextStyle().size == 14.0f);
+        nopeui::graphics::TextStyle large;
+        large.size = 18.0f;
+        button->SetTextStyle(large);
+        NOPEUI_CHECK(presenter->TextStyle().size == 18.0f);
     }
 
     // Labels cover wrap, ellipsis, color and template-free painting.
@@ -686,6 +693,19 @@ int main() {
         e.Arrange(nopeui::Rect{0.0f, 0.0f, 220.0f, 120.0f});
         e.OnPopupOpened();
         e.Paint(target);
+
+        // A menu can take the type of the control that opened it.
+        NOPEUI_CHECK(menu->TextStyle().size == 13.0f);
+        auto wide_menu = nopeui::ContextMenu::Create();
+        wide_menu->AddItem(L"A considerably longer menu row", [] {});
+        wide_menu->Measure(nopeui::Size{400.0f, 120.0f});
+        const float small_width = wide_menu->DesiredSize().width;
+        nopeui::graphics::TextStyle bigger;
+        bigger.size = 20.0f;
+        wide_menu->SetTextStyle(bigger);
+        NOPEUI_CHECK(wide_menu->TextStyle().size == 20.0f);
+        wide_menu->Measure(nopeui::Size{400.0f, 120.0f});
+        NOPEUI_CHECK(wide_menu->DesiredSize().width > small_width);
 
         e.OnPointerEnter();
         e.OnPointerMove(nopeui::Point{40.0f, 51.0f});

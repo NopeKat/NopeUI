@@ -36,8 +36,31 @@ constexpr std::uint32_t kNoItem = 0xffffffffu;
 
 Ref<ContextMenu> ContextMenu::Create() noexcept {
     Ref<ContextMenu> menu(new ContextMenu());
+    menu->text_style_.size = 13.0f;
     menu->SetClosePopupOnClick(true);
     return menu;
+}
+
+void ContextMenu::SetTextStyle(graphics::TextStyle style) noexcept {
+    if (text_style_ == style) {
+        return;
+    }
+    text_style_ = std::move(style);
+    RebuildRuns();
+    InvalidateLayout();
+}
+
+void ContextMenu::RebuildRuns() noexcept {
+    for (Item& item : items_) {
+        if (item.separator) {
+            continue;
+        }
+        item.run.reset();
+        auto run = graphics::TextRun::Create(item.text, text_style_);
+        if (run.ok()) {
+            item.run = std::move(run.value());
+        }
+    }
 }
 
 void ContextMenu::AddRow(
@@ -48,9 +71,7 @@ void ContextMenu::AddRow(
     Item item;
     item.text = std::move(text);
     if (!separator) {
-        graphics::TextStyle style;
-        style.size = 13.0f;
-        auto run = graphics::TextRun::Create(item.text, style);
+        auto run = graphics::TextRun::Create(item.text, text_style_);
         if (run.ok()) {
             item.run = std::move(run.value());
         }

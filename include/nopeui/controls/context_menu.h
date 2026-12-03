@@ -24,6 +24,13 @@ public:
     void AddCheckedItem(std::wstring text, bool checked, std::function<void()> handler) noexcept;
     void AddSeparator() noexcept;
 
+    // Type for every row; a ComboBox forwards its caption style so the open
+    // list matches the closed one. Rows keep their 30 DIP height.
+    void SetTextStyle(graphics::TextStyle style) noexcept;
+    const graphics::TextStyle& TextStyle() const noexcept {
+        return text_style_;
+    }
+
     std::wstring_view TypeName() const noexcept override {
         return L"ContextMenu";
     }
@@ -59,6 +66,7 @@ private:
     ContextMenu() noexcept = default;
 
     void AddRow(std::wstring text, bool checked, std::function<void()> handler, bool separator);
+    void RebuildRuns() noexcept;
     int ItemAt(Point point) const noexcept;
     void Activate(int index) noexcept;
     void EnsureVisible(int index) noexcept;
@@ -70,6 +78,7 @@ private:
     int NextSelectable(int from, int step) const noexcept;
 
     std::vector<Item> items_;
+    graphics::TextStyle text_style_{};
     std::uint32_t hovered_ = 0xffffffffu;
     float scroll_ = 0.0f;
     bool pressed_ = false;
