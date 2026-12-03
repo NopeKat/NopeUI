@@ -59,9 +59,10 @@ nopeui_result nopeui_window_show(nopeui_window window) {
         }
         return Succeed();
     }
-    // The first show is what creates and presents a native surface.
-    if (g_platform != nullptr && g_platform->name != nullptr &&
-        std::string_view(g_platform->name) != "offscreen") {
+    // The first show is what creates and presents a native surface. A headless
+    // backend has no native window to show, so it paints on demand instead.
+    if (g_platform != nullptr &&
+        (g_platform->capabilities & NOPEUI_CAP_HEADLESS_SURFACE) == 0) {
         return RenderWindow(window);
     }
     return Succeed();

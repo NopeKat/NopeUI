@@ -116,7 +116,7 @@ const nopeui_platform_loop kLoop{sizeof(nopeui_platform_loop), RunLoop, Wake,
 
 const nopeui_platform kPlatform{
     sizeof(nopeui_platform), NOPEUI_PLATFORM_VERSION,
-    NOPEUI_CAP_SURFACE, "offscreen", nullptr, &kSurface,
+    NOPEUI_CAP_SURFACE | NOPEUI_CAP_HEADLESS_SURFACE, "offscreen", nullptr, &kSurface,
     nullptr, nullptr, nullptr, nullptr, nullptr, &kLoop};
 
 }  // namespace

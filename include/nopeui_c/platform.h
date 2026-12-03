@@ -48,6 +48,9 @@ extern "C" {
 #define NOPEUI_CAP_IME 0x00000100u
 #define NOPEUI_CAP_TRAY 0x00000200u
 #define NOPEUI_CAP_NOTIFICATION 0x00000400u
+/* Surfaces live off the desktop: the engine may create and paint one before the
+ * window is shown, and never waits on a compositor to do it. */
+#define NOPEUI_CAP_HEADLESS_SURFACE 0x00000800u
 
 /* -------------------------------------------------------------------------
  * Surfaces

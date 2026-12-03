@@ -278,9 +278,16 @@ add_executable(nopeui_c_bindings_test abi/bindings_test.cpp)
 target_link_libraries(nopeui_c_bindings_test PRIVATE nopeui_c)
 nopeui_add_test(nopeui_c.bindings_test nopeui_c_bindings_test)
 
+# The ABI against a platform package that owns no desktop. The fake forwards
+# surfaces to the offscreen renderer, so this case paints without a window
+# manager and proves a host supplied backend is enough to drive the library.
+add_executable(nopeui_c_fake_platform_test abi/fake_platform_test.cpp abi/fake_platform.cpp)
+target_include_directories(nopeui_c_fake_platform_test PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/abi)
+target_link_libraries(nopeui_c_fake_platform_test PRIVATE nopeui_c)
+nopeui_add_test(nopeui_c.fake_platform_test nopeui_c_fake_platform_test)
+
 # A second language proves the exports are usable as published, not just from
-# C++. The check is skipped when Python is not installed.
-find_program(NOPEUI_PYTHON_EXECUTABLE python)
+# C++. The check is skipped when Python is not installed.find_program(NOPEUI_PYTHON_EXECUTABLE python)
 if(NOPEUI_PYTHON_EXECUTABLE)
     add_test(NAME nopeui_c.python_binding
         COMMAND ${NOPEUI_PYTHON_EXECUTABLE}

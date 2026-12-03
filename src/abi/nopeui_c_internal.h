@@ -571,12 +571,10 @@ inline nopeui_result RenderWindow(nopeui_window window) {
     if (width <= 0 || height <= 0) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "window size must be positive");
     }
-    // A windowed backend builds its native surface only when the window is
-    // shown: creating a device behind the caller's back can wait on the
-    // compositor, and a hidden window has nothing to paint anyway.
-    const bool windowed = g_platform->name != nullptr &&
-                          std::string_view(g_platform->name) != "offscreen";
-    if (windowed && !window->shown) {
+    // A headless backend owns its surfaces instead of borrowing a desktop one:
+    // painting it needs no shown window and never waits on the compositor.
+    const bool headless = (g_platform->capabilities & NOPEUI_CAP_HEADLESS_SURFACE) != 0;
+    if (!headless && !window->shown) {
         return Fail(NOPEUI_ERROR_NOT_SUPPORTED,
                     "a windowed backend paints only after the window is shown");
     }
@@ -611,7 +609,7 @@ inline nopeui_result RenderWindow(nopeui_window window) {
         return g_platform->surface->present(g_platform->backend, window->surface, nullptr,
                                             &frame);
     }
-    if (windowed) {
+    if (!headless) {
         return Fail(NOPEUI_ERROR_NOT_SUPPORTED,
                     "a windowed backend that is not built in paints on its own");
     }
