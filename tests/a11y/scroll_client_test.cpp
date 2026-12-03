@@ -181,8 +181,11 @@ int main() {
     auto wide_content = nopeui::Border::Create();
     NOPEUI_CHECK(wide_content->SetProperty(
         L"Width", nopeui::PropertyValue(1200.0f)));
+    // Shorter than the viewport on purpose: the horizontal bar takes a slice of
+    // the height, and a content height equal to the window height would turn the
+    // vertical axis on at some DPI scales.
     NOPEUI_CHECK(wide_content->SetProperty(
-        L"Height", nopeui::PropertyValue(300.0f)));
+        L"Height", nopeui::PropertyValue(200.0f)));
     auto wide_viewer = nopeui::ScrollViewer::Create();
     wide_viewer->SetAccessibilityName(L"Wide scroller");
     wide_viewer->SetChild(wide_content);
