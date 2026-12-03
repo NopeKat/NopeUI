@@ -183,10 +183,19 @@ target_compile_features(nopeui_markup PUBLIC cxx_std_20)
 
 # The C ABI lives on top of everything: it is the only surface other languages
 # link against, so it depends on the public libraries and adds nothing below.
-add_library(nopeui_c STATIC
+# The entry points are grouped by what they touch, so a change lands in one file.
+set(NOPEUI_ABI_SOURCES
     src/abi/nopeui_c.cpp
+    src/abi/nopeui_c_window.cpp
+    src/abi/nopeui_c_node.cpp
+    src/abi/nopeui_c_controls.cpp
+    src/abi/nopeui_c_popup.cpp
     src/abi/offscreen_backend.cpp
     src/abi/win32_backend.cpp
+)
+
+add_library(nopeui_c STATIC
+    ${NOPEUI_ABI_SOURCES}
 )
 
 target_link_libraries(nopeui_c
@@ -224,9 +233,7 @@ if(MSVC)
 endif()
 
 add_library(nopeui_c_dll SHARED
-    src/abi/nopeui_c.cpp
-    src/abi/offscreen_backend.cpp
-    src/abi/win32_backend.cpp
+    ${NOPEUI_ABI_SOURCES}
 )
 if(MSVC)
     target_sources(nopeui_c_dll PRIVATE
