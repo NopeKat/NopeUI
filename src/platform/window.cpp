@@ -17,6 +17,7 @@
 #include "nopeui/controls/border.h"
 #include "nopeui/controls/grid.h"
 #include "nopeui/controls/label.h"
+#include "nopeui/controls/stack_panel.h"
 #include "nopeui/controls/tooltip.h"
 #include "nopeui/graphics/offscreen.h"
 #include "nopeui/graphics/scene.h"
@@ -64,6 +65,18 @@ std::uint32_t BlendCaptionColor(
     const std::uint32_t blue = mix(base & 0xFFu, overlay & 0xFFu);
     return (red << 16) | (green << 8) | blue;
 }
+
+// The caption mark repeats the application icon: two rounded cards, the back
+// one faded into the strip. Vector shapes keep it sharp at any DPI and free the
+// window from loading a bitmap before the first frame.
+constexpr std::uint32_t kCaptionBrandColor = 0x0078D4u;
+constexpr float kCaptionMarkWidthDip = 19.2f;
+constexpr float kCaptionMarkHeightDip = 16.0f;
+constexpr float kCaptionMarkCardWidthDip = 15.2f;
+constexpr float kCaptionMarkCardHeightDip = 12.0f;
+constexpr float kCaptionMarkCardRadiusDip = 2.4f;
+constexpr float kCaptionMarkCardOffsetDip = 4.0f;
+constexpr float kCaptionMarkTextGapDip = 8.0f;
 
 bool IsDarkColor(std::uint32_t color) noexcept {
     const std::uint32_t luminance =
@@ -593,6 +606,7 @@ void Window::RebuildFrame() noexcept {
     pressed_caption_ = -1;
     caption_maximized_ = false;
     caption_title_ = Ref<Element>();
+    caption_mark_back_ = Ref<Element>();
     for (Ref<Element>& cell : caption_cells_) {
         cell = Ref<Element>();
     }
@@ -618,10 +632,50 @@ void Window::RebuildFrame() noexcept {
     auto title = Label::Create(title_);
     title->SetTextStyle(caption_style);
     title->SetColor(theme_.text);
-    title->SetMargin(Thickness{12.0f, 0.0f, 12.0f, 0.0f});
     title->SetVerticalAlignment(VerticalAlignment::Center);
-    row->Add(title);
+
+    // The application mark leads the caption text the way a native title bar
+    // shows the window icon. Both cards share one grid cell; only their offsets
+    // differ, which is what produces the stacked look.
+    auto mark = Grid::Create();
+    mark->SetWidth(kCaptionMarkWidthDip);
+    mark->SetHeight(kCaptionMarkHeightDip);
+    mark->SetVerticalAlignment(VerticalAlignment::Center);
+
+    auto back_card = Border::Create();
+    back_card->SetBorderVisible(false);
+    back_card->SetCornerRadius(kCaptionMarkCardRadiusDip);
+    back_card->SetBackground(
+        BlendCaptionColor(theme_.background, kCaptionBrandColor, 0.35f));
+    back_card->SetWidth(kCaptionMarkCardWidthDip);
+    back_card->SetHeight(kCaptionMarkCardHeightDip);
+    back_card->SetHorizontalAlignment(HorizontalAlignment::Left);
+    back_card->SetVerticalAlignment(VerticalAlignment::Top);
+    back_card->SetMargin(
+        Thickness{kCaptionMarkCardOffsetDip, 0.0f, 0.0f, 0.0f});
+    mark->Add(back_card);
+
+    auto front_card = Border::Create();
+    front_card->SetBorderVisible(false);
+    front_card->SetCornerRadius(kCaptionMarkCardRadiusDip);
+    front_card->SetBackground(kCaptionBrandColor);
+    front_card->SetWidth(kCaptionMarkCardWidthDip);
+    front_card->SetHeight(kCaptionMarkCardHeightDip);
+    front_card->SetHorizontalAlignment(HorizontalAlignment::Left);
+    front_card->SetVerticalAlignment(VerticalAlignment::Top);
+    front_card->SetMargin(
+        Thickness{0.0f, kCaptionMarkCardOffsetDip, 0.0f, 0.0f});
+    mark->Add(front_card);
+
+    auto lead = StackPanel::Create(kCaptionMarkTextGapDip);
+    lead->SetOrientation(Orientation::Horizontal);
+    lead->SetVerticalAlignment(VerticalAlignment::Center);
+    lead->SetMargin(Thickness{12.0f, 0.0f, 12.0f, 0.0f});
+    lead->Add(mark);
+    lead->Add(title);
+    row->Add(lead);
     caption_title_ = title;
+    caption_mark_back_ = back_card;
 
     const CaptionGlyph::Kind glyph_kinds[3] = {
         CaptionGlyph::Kind::Minimize,
@@ -701,6 +755,11 @@ void Window::UpdateCaptionVisual() noexcept {
         static_cast<CaptionGlyph*>(caption_glyphs_[index].Get())->SetColor(glyph_color);
     }
     static_cast<Label*>(caption_title_.Get())->SetColor(theme_.text);
+    if (caption_mark_back_.Get() != nullptr) {
+        static_cast<Border*>(caption_mark_back_.Get())
+            ->SetBackground(BlendCaptionColor(
+                theme_.background, kCaptionBrandColor, 0.35f));
+    }
 }
 
 void Window::SyncCaptionGlyphs() noexcept {

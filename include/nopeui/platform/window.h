@@ -260,6 +260,7 @@ private:
     Ref<Element> content_;
     Ref<Element> frame_;
     Ref<Element> caption_title_;
+    Ref<Element> caption_mark_back_;
     Ref<Element> caption_cells_[3];
     Ref<Element> caption_glyphs_[3];
     std::wstring title_;
