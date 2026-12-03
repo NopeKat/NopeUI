@@ -269,6 +269,11 @@ private:
     bool resize_deferred_ = false;
     bool live_resizing_ = false;
     bool recreate_pending_ = false;
+    // Controls may ask for another layout from inside measure or arrange, for
+    // example when a size handler reconfigures children. The request is folded
+    // into one more pass here instead of nesting another layout in place.
+    bool in_layout_ = false;
+    bool layout_dirty_ = false;
     unsigned recreate_failures_ = 0;
     bool recreate_failure_logged_ = false;
     bool dpi_change_active_ = false;

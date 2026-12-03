@@ -203,27 +203,33 @@ void Window::LayoutContent(int width, int height) noexcept {
     if (width <= 0 || height <= 0) {
         return;
     }
+    if (in_layout_) {
+        layout_dirty_ = true;
+        return;
+    }
     const Size available{
         static_cast<float>(width),
         static_cast<float>(height)};
-    if (root_) {
-        root_->Measure(available);
-        root_->Arrange(Rect{
-            0.0f,
-            0.0f,
-            static_cast<float>(width),
-            static_cast<float>(height)});
-        return;
-    }
-    if (!content_) {
-        return;
-    }
-    content_->Measure(available);
-    content_->Arrange(Rect{
+    const Rect bounds{
         0.0f,
         0.0f,
         static_cast<float>(width),
-        static_cast<float>(height)});
+        static_cast<float>(height)};
+    in_layout_ = true;
+    int passes = 0;
+    do {
+        layout_dirty_ = false;
+        if (root_) {
+            root_->Measure(available);
+            root_->Arrange(bounds);
+        } else if (content_) {
+            content_->Measure(available);
+            content_->Arrange(bounds);
+        } else {
+            break;
+        }
+    } while (layout_dirty_ && ++passes < 4);
+    in_layout_ = false;
 }
 
 void Window::RecreateGraphics() noexcept {

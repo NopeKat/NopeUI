@@ -8,6 +8,7 @@
 
 #include "nopeui/controls/adaptive_panel.h"
 #include "nopeui/controls/border.h"
+#include "nopeui/controls/flex_panel.h"
 #include "nopeui/controls/grid.h"
 #include "nopeui/layout/attached.h"
 #include "nopeui/layout/layout_types.h"
@@ -96,6 +97,49 @@ int main() {
         grid2->Arrange(nopeui::Rect{0.0f, 0.0f, 1200.0f, 300.0f});
         NOPEUI_CHECK(Near(card2->Bounds().width, 900.0f));
         NOPEUI_CHECK(card2->Tier() == nopeui::WidthTier::Wide);
+    }
+
+    // A tier handler may restructure children. The handler runs between passes,
+    // so the panel's own height follows the new child layout instead of staying
+    // at the height measured before the switch.
+    {
+        auto panel = nopeui::AdaptivePanel::Create();
+        panel->SetBreakpoints(320.0f, 640.0f);
+        auto chips = nopeui::FlexPanel::Create(8.0f);
+        chips->SetDirection(nopeui::FlexDirection::Row);
+        for (int index = 0; index < 3; ++index) {
+            auto chip = nopeui::Border::Create();
+            chip->SetWidth(80.0f);
+            chip->SetHeight(30.0f);
+            chips->Add(chip);
+        }
+        panel->SetChild(chips);
+        panel->SetTierLayout([chips](nopeui::WidthTier tier) {
+            chips->SetDirection(tier == nopeui::WidthTier::Narrow
+                ? nopeui::FlexDirection::Column
+                : nopeui::FlexDirection::Row);
+        });
+
+        // The window runs one more pass after a handler asks for a relayout.
+        const nopeui::Size available{300.0f, 400.0f};
+        const nopeui::Rect slot{0.0f, 0.0f, 300.0f, 400.0f};
+        for (int pass = 0; pass < 2; ++pass) {
+            panel->Measure(available);
+            panel->Arrange(slot);
+        }
+        NOPEUI_CHECK(panel->Tier() == nopeui::WidthTier::Narrow);
+        // Three stacked chips plus the one pixel outline on both edges.
+        NOPEUI_CHECK(Near(panel->DesiredSize().height, 108.0f));
+
+        // Back to a wide panel: one row again, so the height shrinks.
+        const nopeui::Size wide{800.0f, 400.0f};
+        const nopeui::Rect wide_slot{0.0f, 0.0f, 800.0f, 400.0f};
+        for (int pass = 0; pass < 2; ++pass) {
+            panel->Measure(wide);
+            panel->Arrange(wide_slot);
+        }
+        NOPEUI_CHECK(panel->Tier() == nopeui::WidthTier::Wide);
+        NOPEUI_CHECK(Near(panel->DesiredSize().height, 32.0f));
     }
 
     return 0;

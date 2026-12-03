@@ -83,14 +83,40 @@ protected:
     AdaptivePanel() noexcept = default;
 
     void OnSizeChanged(Size, Size current) noexcept override {
-        if (resize_layout_ && current.width != last_width_) {
-            last_width_ = current.width;
-            resize_layout_(current.width);
+        if (current.width == last_width_ && has_pending_) {
+            return;
         }
-        Update(current.width);
+        // A resize arrives in the middle of an arrange pass, and the handlers
+        // are free to reconfigure children. Running them here would leave the
+        // parent with the sizes it measured a moment ago, so the width is only
+        // recorded now and the handlers run at the start of the next pass.
+        last_width_ = current.width;
+        has_pending_ = true;
+        InvalidateLayout();
+    }
+
+    Size MeasureOverride(Size available) noexcept override {
+        ApplyPending();
+        return Border::MeasureOverride(available);
+    }
+
+    Size ArrangeOverride(Size final_size) noexcept override {
+        ApplyPending();
+        return Border::ArrangeOverride(final_size);
     }
 
 private:
+    void ApplyPending() noexcept {
+        if (!has_pending_) {
+            return;
+        }
+        has_pending_ = false;
+        if (resize_layout_) {
+            resize_layout_(last_width_);
+        }
+        Update(last_width_);
+    }
+
     void Update(float width) noexcept {
         const WidthTier tier = width < breakpoint_
             ? WidthTier::Narrow
@@ -112,6 +138,7 @@ private:
     float breakpoint_ = 620.0f;
     float medium_breakpoint_ = 1000.0f;
     float last_width_ = -1.0f;
+    bool has_pending_ = false;
     WidthTier tier_ = WidthTier::Wide;
     std::function<void(bool)> narrow_layout_;
     std::function<void(WidthTier)> tier_layout_;
