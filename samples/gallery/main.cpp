@@ -145,7 +145,7 @@ Ref<Border> Card(std::wstring title, Ref<Element> content) {
     return card;
 }
 
-Ref<Element> SectionBasics() {
+Ref<Element> SectionBasics(std::vector<Ref<TextBox>>* text_boxes) {
     auto column = StackPanel::Create(10.0f);
 
     auto row = FlexPanel::Create(8.0f);
@@ -174,9 +174,13 @@ Ref<Element> SectionBasics() {
     auto long_label = Label::Create(L"TextBox (long text scrolls)");
     long_label->SetMinWidth(90.0f);
     fields->Add(long_label);
-    fields->Add(TextBox::Create(
+    auto long_field = TextBox::Create(
         L"A line long enough that the caret has to scroll the text into view "
-        L"while it is edited with the keyboard."));
+        L"while it is edited with the keyboard.");
+    fields->Add(long_field);
+    if (text_boxes != nullptr) {
+        text_boxes->push_back(long_field);
+    }
     column->Add(fields);
 
     auto ranges = FlexPanel::Create(8.0f);
@@ -223,7 +227,8 @@ Ref<Element> SectionBasics() {
     return column;
 }
 
-Ref<Element> SectionPanels(std::vector<Ref<ComboBox>>* combos) {    auto column = StackPanel::Create(10.0f);
+Ref<Element> SectionPanels(std::vector<Ref<ComboBox>>* combos) {
+    auto column = StackPanel::Create(10.0f);
 
     auto grid = Grid::Create();
     grid->SetColumns({AutoLength(), StarLength(1.0f), StarLength(1.0f)});
@@ -434,7 +439,10 @@ Ref<Element> SectionPanels(std::vector<Ref<ComboBox>>* combos) {    auto column 
     return column;
 }
 
-Ref<Element> SectionNewControls(Window* window) {
+Ref<Element> SectionNewControls(
+    Window* window,
+    std::vector<Ref<ComboBox>>* combos,
+    std::vector<Ref<ContentDialog>>* dialogs) {
     auto column = StackPanel::Create(10.0f);
 
     auto row = FlexPanel::Create(8.0f);
@@ -461,6 +469,9 @@ Ref<Element> SectionNewControls(Window* window) {
     });
     row->Add(combo);
     row->Add(choice);
+    if (combos != nullptr) {
+        combos->push_back(combo);
+    }
 
     auto menu_button = Button::Create(L"Open menu");
     auto menu = MenuFlyout::Create();
@@ -498,6 +509,9 @@ Ref<Element> SectionNewControls(Window* window) {
     });
     row->Add(dialog_button);
     column->Add(row);
+    if (dialogs != nullptr) {
+        dialogs->push_back(dialog);
+    }
 
     auto info = InfoBar::Create();
     info->SetSeverity(InfoBarSeverity::Warning);
@@ -685,6 +699,7 @@ struct FluidType {
 constexpr FluidType kPageTitleType{20.0f, 22.0f};
 constexpr FluidType kCardHeadingType{15.0f, 17.0f};
 constexpr FluidType kNavRowType{12.5f, 13.5f};
+constexpr FluidType kBodyTextType{13.5f, 15.0f};
 constexpr FluidType kBodyLineSpacing{1.3f, 1.55f};
 
 // The page title flows with the content width instead of stepping at the
@@ -713,6 +728,8 @@ struct Shell {
     Ref<Label> sample_group;
     Ref<Label> app_group;
     std::vector<Ref<ComboBox>> combos;
+    std::vector<Ref<TextBox>> text_boxes;
+    std::vector<Ref<ContentDialog>> dialogs;
     Ref<ListBox> sample_list;
     Ref<ListBox> app_list;
     Ref<StackPanel> pages[kPageCount];
@@ -789,6 +806,7 @@ void Shell::Build() {
     search = TextBox::Create();
     search->SetPlaceholder(L"Search");
     search->SetHeight(32.0f);
+    text_boxes.push_back(search);
     search->SetOnTextChanged([this] { RebuildNav(); });
     nav->Add(search);
 
@@ -872,8 +890,10 @@ Ref<StackPanel> Shell::BuildPage(PageId id) {
 
     switch (id) {
         case PageId::Controls:
-            stack->Add(Card(L"Drop-down, menu, banner, dialog", SectionNewControls(window)));
-            stack->Add(Card(L"Controls", SectionBasics()));
+            stack->Add(Card(
+                L"Drop-down, menu, banner, dialog",
+                SectionNewControls(window, &combos, &dialogs)));
+            stack->Add(Card(L"Controls", SectionBasics(&text_boxes)));
             break;
         case PageId::Panels:
             stack->Add(Card(L"Layout panels", SectionPanels(&combos)));
@@ -995,6 +1015,24 @@ void Shell::ApplyWidth(float width) {
     for (const Ref<ComboBox>& combo : combos) {
         if (combo) {
             combo->SetTextStyle(nav_style);
+        }
+    }
+
+    // Fields and dialog copy sit a step below the captions, so their type also
+    // reads the table instead of holding one fixed size.
+    graphics::TextStyle body_style;
+    body_style.size = kBodyTextType.At(width);
+    for (const Ref<TextBox>& box : text_boxes) {
+        if (box) {
+            box->SetTextStyle(body_style);
+        }
+    }
+    graphics::TextStyle dialog_style;
+    dialog_style.size = kBodyTextType.At(width);
+    dialog_style.wrap = true;
+    for (const Ref<ContentDialog>& dialog : dialogs) {
+        if (dialog) {
+            dialog->SetMessageTextStyle(dialog_style);
         }
     }
     // The compact strip shows only in the narrow band, but it follows the same
