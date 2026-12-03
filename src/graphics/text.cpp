@@ -252,4 +252,17 @@ Result<std::unique_ptr<TextRun>> TextRun::Create(
     return D2DTextRun::Create(text, style, max_width);
 }
 
+Result<std::unique_ptr<TextRun>> TextRun::CreateBuiltin(
+    std::wstring_view text, const TextStyle& style, float max_width) noexcept {
+    if (text.empty()) {
+        return Result<std::unique_ptr<TextRun>>::Fail(
+            Error{ErrorCode::InvalidArgument, "text is empty"});
+    }
+    if (style.size <= 0.0f) {
+        return Result<std::unique_ptr<TextRun>>::Fail(
+            Error{ErrorCode::InvalidArgument, "text size must be positive"});
+    }
+    return D2DTextRun::Create(text, style, max_width);
+}
+
 }  // namespace nopeui::graphics

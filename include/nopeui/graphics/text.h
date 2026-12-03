@@ -69,6 +69,14 @@ public:
         std::wstring_view text,
         const TextStyle& style,
         float max_width = 8192.0f) noexcept;
+
+    // Builds the built-in run without asking the installed shaper, so a
+    // platform-provided text stack can reuse it instead of reimplementing
+    // DirectWrite.
+    static Result<std::unique_ptr<TextRun>> CreateBuiltin(
+        std::wstring_view text,
+        const TextStyle& style,
+        float max_width = 8192.0f) noexcept;
 };
 
 // Provides shaped runs for TextRun::Create. The built-in provider is

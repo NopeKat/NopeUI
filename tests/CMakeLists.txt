@@ -289,6 +289,14 @@ target_include_directories(nopeui_c_fake_platform_test PRIVATE ${CMAKE_SOURCE_DI
 target_link_libraries(nopeui_c_fake_platform_test PRIVATE nopeui_c)
 nopeui_add_test(nopeui_c.fake_platform_test nopeui_c_fake_platform_test)
 
+# The win32 text packet paints through the same DirectWrite run as the built-in
+# one, so the two frames have to match. Composition presents a native window
+# without a readback path, so this compares two offscreen targets instead.
+add_executable(nopeui_c_win32_text_test abi/win32_text_test.cpp)
+target_include_directories(nopeui_c_win32_text_test PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/abi)
+target_link_libraries(nopeui_c_win32_text_test PRIVATE nopeui_c)
+nopeui_add_test(nopeui_c.win32_text_test nopeui_c_win32_text_test)
+
 # A second language proves the exports are usable as published, not just from
 # C++. The check is skipped when Python is not installed.find_program(NOPEUI_PYTHON_EXECUTABLE python)
 if(NOPEUI_PYTHON_EXECUTABLE)
