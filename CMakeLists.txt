@@ -190,6 +190,28 @@ target_link_libraries(nopeui_c
 )
 target_compile_features(nopeui_c PUBLIC cxx_std_20)
 
+# The shipped artifact is a DLL: a binding in any language loads it by name and
+# calls the flat exports. Every symbol is exported, and the import library comes
+# along for C and C++ consumers.
+add_library(nopeui_c_dll SHARED
+    src/abi/nopeui_c.cpp
+    src/abi/offscreen_backend.cpp
+)
+target_compile_definitions(nopeui_c_dll PRIVATE NOPEUI_C_BUILD_DLL)
+set_target_properties(nopeui_c_dll PROPERTIES
+    OUTPUT_NAME nopeui_c
+    WINDOWS_EXPORT_ALL_SYMBOLS TRUE
+    # The import library must not land next to the static one, or the linker
+    # picks the wrong nopeui_c.lib and every consumer suddenly needs the DLL.
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/dist
+    LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/dist
+    ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/dist
+)
+target_link_libraries(nopeui_c_dll
+    PRIVATE nopeui_controls nopeui_layout nopeui_graphics nopeui_theme
+)
+target_compile_features(nopeui_c_dll PRIVATE cxx_std_20)
+
 include(CTest)
 
 if(BUILD_TESTING)

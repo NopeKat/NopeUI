@@ -272,6 +272,17 @@ add_executable(nopeui_c_abi_test abi/c_abi_test.cpp)
 target_link_libraries(nopeui_c_abi_test PRIVATE nopeui_c)
 nopeui_add_test(nopeui_c.c_abi_test nopeui_c_abi_test)
 
+# A second language proves the exports are usable as published, not just from
+# C++. The check is skipped when Python is not installed.
+find_program(NOPEUI_PYTHON_EXECUTABLE python)
+if(NOPEUI_PYTHON_EXECUTABLE)
+    add_test(NAME nopeui_c.python_binding
+        COMMAND ${NOPEUI_PYTHON_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tools/bindings/python/nopeui_demo.py
+                $<TARGET_FILE:nopeui_c_dll>)
+    set_tests_properties(nopeui_c.python_binding PROPERTIES TIMEOUT 120)
+endif()
+
 # Script driven checks live in tools/scripts next to the code they guard.
 find_program(NOPEUI_PWSH_EXECUTABLE pwsh)
 if(NOPEUI_PWSH_EXECUTABLE)
