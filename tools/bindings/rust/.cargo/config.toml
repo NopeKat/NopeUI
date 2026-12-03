@@ -1,0 +1,3 @@
+[build]
+# Keep Rust artifacts beside the other build output instead of in the checkout.
+target-dir = "../../../.build/bindings/rust"

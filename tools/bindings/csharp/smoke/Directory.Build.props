@@ -1,0 +1,6 @@
+<Project>
+  <!-- Keep the smoke build output beside the native build, not in the checkout. -->
+  <PropertyGroup>
+    <ArtifactsPath>$(MSBuildThisFileDirectory)../../../../.build/bindings/csharp</ArtifactsPath>
+  </PropertyGroup>
+</Project>
