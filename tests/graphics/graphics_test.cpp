@@ -79,6 +79,22 @@ int main() {
         NOPEUI_CHECK(styled_run.ok());
         NOPEUI_CHECK(styled_run.value()->Measure().width <= 81.0f);
 
+        // Line spacing scales a wrapped run line by line, which is what lets a
+        // page loosen its paragraphs as it widens.
+        TextStyle tight;
+        tight.size = 12.0f;
+        tight.wrap = true;
+        const wchar_t* kParagraph =
+            L"one two three four five six seven eight nine ten eleven twelve";
+        TextStyle loose = tight;
+        loose.line_spacing = 1.6f;
+        auto tight_run = TextRun::Create(kParagraph, tight, 70.0f);
+        auto loose_run = TextRun::Create(kParagraph, loose, 70.0f);
+        NOPEUI_CHECK(tight_run.ok());
+        NOPEUI_CHECK(loose_run.ok());
+        NOPEUI_CHECK(loose_run.value()->Measure().height >
+                     tight_run.value()->Measure().height + 4.0f);
+
         TextStyle trailing;
         trailing.alignment = TextAlignment::Trailing;
         auto trailing_run = TextRun::Create(L"Trailing", trailing);
