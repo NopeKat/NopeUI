@@ -26,14 +26,19 @@ using Microsoft::WRL::ComPtr;
 
 namespace {
 constexpr float kPaddingX = 16.0f;
-constexpr float kRowHeight = 32.0f;
-// The row hit area stays full width; only the selection plate is inset, the
-// same way a NavigationViewItem carries a 4 DIP margin around its fill.
-constexpr float kSelectionInset = 4.0f;
+constexpr float kRowHeight = 40.0f;
+// The plate spans the pane: NavigationView fills its item edge to edge and
+// hangs the accent bar on the leading edge, so no inset is applied here.
+constexpr float kSelectionInset = 0.0f;
 // Selected rows carry the 3 by 16 DIP accent bar that NavigationView draws
 // against the leading edge of the plate.
 constexpr float kIndicatorWidth = 3.0f;
 constexpr float kIndicatorHeight = 16.0f;
+// Leading glyph column, measured the way NavigationViewItem reserves its icon:
+// a 16 DIP square followed by a 12 DIP gap before the label.
+constexpr float kIconSize = 16.0f;
+constexpr float kIconGap = 12.0f;
+constexpr wchar_t kIconFamily[] = L"Segoe Fluent Icons";
 
 const PropertyMetadata kListBoxItemProperties[] = {
     {L"CornerRadius", PropertyValueType::Float, PropertyFlags::AffectsRender,
@@ -74,8 +79,33 @@ void ListBoxItem::SetTextStyle(graphics::TextStyle style) noexcept {
     SetText(std::move(text));
 }
 
-void ListBoxItem::SetOwner(ListBox* owner, std::size_t index) noexcept {
-    owner_ = owner;
+float ListBoxItem::IconSize() noexcept {
+    return kIconSize;
+}
+
+float ListBoxItem::IconGap() noexcept {
+    return kIconGap;
+}
+
+void ListBoxItem::SetIcon(std::wstring glyph) noexcept {
+    if (icon_ == glyph) {
+        return;
+    }
+    icon_ = std::move(glyph);
+    icon_run_.reset();
+    if (!icon_.empty()) {
+        graphics::TextStyle style;
+        style.size = kIconSize;
+        style.font_family = kIconFamily;
+        auto created = graphics::TextRun::Create(icon_, style);
+        if (created.ok()) {
+            icon_run_ = std::move(created.value());
+        }
+    }
+    InvalidateLayout();
+}
+
+void ListBoxItem::SetOwner(ListBox* owner, std::size_t index) noexcept {    owner_ = owner;
     index_ = index;
 }
 
@@ -150,10 +180,18 @@ void ListBoxItem::PaintContent(ID2D1RenderTarget* target) noexcept {
         const std::uint32_t color = IsEnabled()
             ? ForegroundOr(colors.text)
             : colors.text_disabled;
+        const float left = plate.left + kPaddingX;
+        if (icon_run_ != nullptr) {
+            const Size icon = icon_run_->Measure();
+            icon_run_->Draw(
+                target,
+                Point{left, bounds_.y + (bounds_.height - icon.height) / 2.0f},
+                color);
+        }
         run_->Draw(
             target,
             Point{
-                plate.left + kPaddingX,
+                left + (icon_run_ != nullptr ? kIconSize + kIconGap : 0.0f),
                 bounds_.y + (bounds_.height - text.height) / 2.0f},
             color);
     }

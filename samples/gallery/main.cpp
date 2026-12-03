@@ -641,16 +641,18 @@ enum class PageId {
 struct NavEntry {
     PageId id;
     const wchar_t* title;
+    // Segoe Fluent Icons glyph, the same column NavigationViewItem draws.
+    const wchar_t* glyph;
 };
 
 const NavEntry kSamplePages[] = {
-    {PageId::Controls, L"Controls"},
-    {PageId::Panels, L"Layout panels"},
-    {PageId::Popups, L"Popups"},
+    {PageId::Controls, L"Controls", L"\uE71D"},
+    {PageId::Panels, L"Layout panels", L"\uE8A9"},
+    {PageId::Popups, L"Popups", L"\uE8A7"},
 };
 
 const NavEntry kAppPages[] = {
-    {PageId::Settings, L"Settings"},
+    {PageId::Settings, L"Settings", L"\uE713"},
 };
 
 std::wstring Fold(std::wstring_view text) {
@@ -728,7 +730,7 @@ struct FluidType {
 
 constexpr FluidType kPageTitleType{20.0f, 22.0f};
 constexpr FluidType kCardHeadingType{15.0f, 17.0f};
-constexpr FluidType kNavRowType{12.5f, 13.5f};
+constexpr FluidType kNavRowType{13.0f, 14.0f};
 constexpr FluidType kBodyTextType{13.5f, 15.0f};
 constexpr FluidType kDialogTitleType{17.0f, 19.0f};
 constexpr FluidType kBodyLineSpacing{1.3f, 1.55f};
@@ -800,6 +802,7 @@ struct Shell {
         const wchar_t* title) {
         const std::wstring query = Fold(search->Text());
         std::vector<std::wstring> items;
+        std::vector<std::wstring> icons;
         map.clear();
         for (const NavEntry& entry : entries) {
             std::wstring label = entry.title;
@@ -807,8 +810,10 @@ struct Shell {
                 continue;
             }
             items.push_back(std::move(label));
+            icons.emplace_back(entry.glyph);
             map.push_back(entry.id);
         }
+        list->SetItemIcons(std::move(icons));
         list->SetItems(items);
         list->SetHeight(items.empty()
             ? 1.0f
@@ -856,7 +861,7 @@ void Shell::Build() {
     sample_group->SetMargin(kPaneTextMargin);
     nav->Add(sample_group);
     sample_list = ListBox::Create();
-    sample_list->SetItemHeight(32.0f);
+    sample_list->SetItemHeight(40.0f);
     sample_list->SetAccessibilityName(L"Samples pages");
     sample_list->SetOnSelectionChanged([this](std::size_t index) {
         if (updating || index >= sample_map.size()) {
@@ -874,7 +879,7 @@ void Shell::Build() {
     app_group->SetMargin(kPaneTextMargin);
     nav->Add(app_group);
     app_list = ListBox::Create();
-    app_list->SetItemHeight(32.0f);
+    app_list->SetItemHeight(40.0f);
     app_list->SetAccessibilityName(L"App pages");
     app_list->SetOnSelectionChanged([this](std::size_t index) {
         if (updating || index >= app_map.size()) {
@@ -1213,7 +1218,7 @@ int RunGallerySelfTest() {
     // Card headings step down from the title but flow the same way.
     Check(std::fabs(shell.heading_size_dip - 17.0f) < 0.05f,
           "a wide page tops the card heading at 17 DIP");
-    Check(std::fabs(shell.nav_text_size_dip - 13.5f) < 0.05f,
+    Check(std::fabs(shell.nav_text_size_dip - 14.0f) < 0.05f,
           "a wide page tops the sidebar rows at 13.5 DIP");
 
     Check(search_element->AccessibilityRole() == AccessibleRole::Edit,
@@ -1264,7 +1269,7 @@ int RunGallerySelfTest() {
           "a narrow page sets the tight line height");
     Check(std::fabs(shell.heading_size_dip - 15.0f) < 0.05f,
           "a narrow page holds the card heading at 15 DIP");
-    Check(std::fabs(shell.nav_text_size_dip - 12.5f) < 0.05f,
+    Check(std::fabs(shell.nav_text_size_dip - 13.0f) < 0.05f,
           "a narrow page holds the sidebar rows at 12.5 DIP");
     Check(shell.compact_nav->IsVisible(), "narrow layout shows the compact nav");
     Check(!shell.pane->IsVisible(), "narrow layout hides the navigation pane");

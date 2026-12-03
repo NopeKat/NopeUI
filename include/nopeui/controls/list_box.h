@@ -38,6 +38,9 @@ public:
         float offset_y) noexcept override;
 
     void SetItems(std::vector<std::wstring> items) noexcept;
+    // Optional leading glyph for every row, parallel to SetItems. A shorter or
+    // empty vector leaves the remaining rows text-only.
+    void SetItemIcons(std::vector<std::wstring> icons) noexcept;
     void SetItemCount(std::size_t count) noexcept;
     std::size_t ItemCount() const noexcept {
         return items_.size();
@@ -106,6 +109,7 @@ private:
 
     Ref<VirtualizingPanel> panel_;
     std::vector<std::wstring> items_;
+    std::vector<std::wstring> icons_;
     std::function<void(std::size_t)> selection_changed_;
     std::size_t selected_ = kNoItemIndex;
     float item_height_ = 32.0f;

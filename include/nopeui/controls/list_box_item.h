@@ -26,6 +26,16 @@ public:
     const std::wstring& Text() const noexcept {
         return text_;
     }
+    // Optional leading glyph, drawn from the Segoe Fluent Icons family the same
+    // way NavigationViewItem draws its Icon. An empty value keeps the row
+    // text-only, so existing lists are untouched.
+    void SetIcon(std::wstring glyph) noexcept;
+    const std::wstring& Icon() const noexcept {
+        return icon_;
+    }
+    // Glyph metrics live in one place so the list can reserve the icon column.
+    static float IconSize() noexcept;
+    static float IconGap() noexcept;
     // The owner pushes its row type down here on every bind, so a restyle also
     // reaches rows that were recycled rather than recreated.
     void SetTextStyle(graphics::TextStyle style) noexcept;
@@ -72,6 +82,8 @@ private:
 
     std::wstring text_;
     std::unique_ptr<graphics::TextRun> run_;
+    std::wstring icon_;
+    std::unique_ptr<graphics::TextRun> icon_run_;
     ListBox* owner_ = nullptr;
     std::size_t index_ = 0;
     float corner_radius_ = corner::kControl;

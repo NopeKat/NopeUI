@@ -38,6 +38,7 @@ void ListBox::Initialize() noexcept {
             auto* item = static_cast<ListBoxItem*>(element);
             item->SetOwner(this, index);
             item->SetTextStyle(item_text_style_);
+            item->SetIcon(index < icons_.size() ? icons_[index] : kEmptyText);
             item->SetText(index < items_.size() ? items_[index] : kEmptyText);
             item->SetSelected(index == selected_);
         });
@@ -61,8 +62,19 @@ void ListBox::SetItems(std::vector<std::wstring> items) noexcept {
     InvalidateLayout();
 }
 
-void ListBox::SetItemCount(std::size_t count) noexcept {
-    if (items_.size() == count) {
+void ListBox::SetItemIcons(std::vector<std::wstring> icons) noexcept {
+    icons_ = std::move(icons);
+    for (std::size_t index = 0; index < items_.size(); ++index) {
+        Element* container = panel_->ContainerFor(index);
+        if (container != nullptr) {
+            static_cast<ListBoxItem*>(container)->SetIcon(
+                index < icons_.size() ? icons_[index] : kEmptyText);
+        }
+    }
+    InvalidateLayout();
+}
+
+void ListBox::SetItemCount(std::size_t count) noexcept {    if (items_.size() == count) {
         return;
     }
     items_.resize(count);
