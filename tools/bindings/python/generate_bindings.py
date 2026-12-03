@@ -74,8 +74,12 @@ def setter(prop):
         return ("double value",
                 f"return nopeui_node_set_number(node, Name(L\"{name}\"), value);")
     if kind == "color":
-        # Needs a color-kind setter the ABI does not have yet.
-        return None
+        return ("uint32_t value",
+                f"return nopeui_node_set_color(node, Name(L\"{name}\"), value);")
+    if kind == "thickness":
+        return ("double left, double top, double right, double bottom",
+                f"return nopeui_node_set_thickness(node, Name(L\"{name}\"), left, top, "
+                f"right, bottom);")
     return None
 
 

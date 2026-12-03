@@ -25,6 +25,8 @@ int main() {
     NOPEUI_CHECK(props.SetText(Text(L"Save")) == NOPEUI_OK);
     NOPEUI_CHECK(props.SetWidth(120.0) == NOPEUI_OK);
     NOPEUI_CHECK(props.SetIsEnabled(true) == NOPEUI_OK);
+    NOPEUI_CHECK(props.SetForeground(0xFF112233u) == NOPEUI_OK);
+    NOPEUI_CHECK(props.SetMargin(1.0, 2.0, 3.0, 4.0) == NOPEUI_OK);
 
     nopeui_str text{};
     NOPEUI_CHECK(nopeui_node_get_str(button, Text(L"Text"), &text) == NOPEUI_OK);
@@ -44,6 +46,24 @@ int main() {
     // silently writing the wrong value kind.
     NOPEUI_CHECK(nopeui_node_set_number(button, Text(L"Foreground"), 1.0) !=
                  NOPEUI_OK);
+
+    // Color and thickness survive the round trip as their own kinds.
+    uint32_t argb = 0;
+    NOPEUI_CHECK(nopeui_node_get_color(button, Text(L"Foreground"), &argb) ==
+                 NOPEUI_OK);
+    NOPEUI_CHECK((argb & 0x00FFFFFFu) == 0x00112233u);
+
+    double left = 0.0;
+    double top = 0.0;
+    double right = 0.0;
+    double bottom = 0.0;
+    NOPEUI_CHECK(nopeui_node_get_thickness(button, Text(L"Margin"), &left, &top,
+                                           &right, &bottom) == NOPEUI_OK);
+    NOPEUI_CHECK(left == 1.0 && top == 2.0 && right == 3.0 && bottom == 4.0);
+
+    NOPEUI_CHECK(nopeui_node_get_thickness(button, Text(L"Width"), &left, &top,
+                                           &right, &bottom) ==
+                 NOPEUI_ERROR_INVALID_ARGUMENT);
 
     nopeui_node_release(button);
     nopeui_shutdown();

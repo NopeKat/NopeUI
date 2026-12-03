@@ -17,6 +17,14 @@ struct button_props {
         return nopeui_node_set_bool(node, Name(L"IsEnabled"), value ? 1 : 0);
     }
 
+    nopeui_result SetForeground(uint32_t value) const {
+        return nopeui_node_set_color(node, Name(L"Foreground"), value);
+    }
+
+    nopeui_result SetMargin(double left, double top, double right, double bottom) const {
+        return nopeui_node_set_thickness(node, Name(L"Margin"), left, top, right, bottom);
+    }
+
     nopeui_result SetWidth(double value) const {
         return nopeui_node_set_number(node, Name(L"Width"), value);
     }
@@ -70,6 +78,14 @@ struct toggle_button_props {
 
     nopeui_result SetIsEnabled(bool value) const {
         return nopeui_node_set_bool(node, Name(L"IsEnabled"), value ? 1 : 0);
+    }
+
+    nopeui_result SetForeground(uint32_t value) const {
+        return nopeui_node_set_color(node, Name(L"Foreground"), value);
+    }
+
+    nopeui_result SetMargin(double left, double top, double right, double bottom) const {
+        return nopeui_node_set_thickness(node, Name(L"Margin"), left, top, right, bottom);
     }
 
     nopeui_result SetWidth(double value) const {
@@ -127,6 +143,14 @@ struct check_box_props {
         return nopeui_node_set_bool(node, Name(L"IsEnabled"), value ? 1 : 0);
     }
 
+    nopeui_result SetForeground(uint32_t value) const {
+        return nopeui_node_set_color(node, Name(L"Foreground"), value);
+    }
+
+    nopeui_result SetMargin(double left, double top, double right, double bottom) const {
+        return nopeui_node_set_thickness(node, Name(L"Margin"), left, top, right, bottom);
+    }
+
     nopeui_result SetWidth(double value) const {
         return nopeui_node_set_number(node, Name(L"Width"), value);
     }
@@ -172,6 +196,14 @@ struct radio_button_props {
 
     nopeui_result SetIsEnabled(bool value) const {
         return nopeui_node_set_bool(node, Name(L"IsEnabled"), value ? 1 : 0);
+    }
+
+    nopeui_result SetForeground(uint32_t value) const {
+        return nopeui_node_set_color(node, Name(L"Foreground"), value);
+    }
+
+    nopeui_result SetMargin(double left, double top, double right, double bottom) const {
+        return nopeui_node_set_thickness(node, Name(L"Margin"), left, top, right, bottom);
     }
 
     nopeui_result SetWidth(double value) const {
@@ -221,6 +253,14 @@ struct label_props {
         return nopeui_node_set_bool(node, Name(L"IsEnabled"), value ? 1 : 0);
     }
 
+    nopeui_result SetForeground(uint32_t value) const {
+        return nopeui_node_set_color(node, Name(L"Foreground"), value);
+    }
+
+    nopeui_result SetMargin(double left, double top, double right, double bottom) const {
+        return nopeui_node_set_thickness(node, Name(L"Margin"), left, top, right, bottom);
+    }
+
     nopeui_result SetWidth(double value) const {
         return nopeui_node_set_number(node, Name(L"Width"), value);
     }
@@ -257,6 +297,10 @@ struct label_props {
         return nopeui_node_set_str(node, Name(L"Text"), value);
     }
 
+    nopeui_result SetColor(uint32_t value) const {
+        return nopeui_node_set_color(node, Name(L"Color"), value);
+    }
+
     nopeui_result SetFontSize(double value) const {
         return nopeui_node_set_number(node, Name(L"FontSize"), value);
     }
@@ -270,6 +314,14 @@ struct text_box_props {
 
     nopeui_result SetIsEnabled(bool value) const {
         return nopeui_node_set_bool(node, Name(L"IsEnabled"), value ? 1 : 0);
+    }
+
+    nopeui_result SetForeground(uint32_t value) const {
+        return nopeui_node_set_color(node, Name(L"Foreground"), value);
+    }
+
+    nopeui_result SetMargin(double left, double top, double right, double bottom) const {
+        return nopeui_node_set_thickness(node, Name(L"Margin"), left, top, right, bottom);
     }
 
     nopeui_result SetWidth(double value) const {
@@ -319,6 +371,14 @@ struct combo_box_props {
         return nopeui_node_set_bool(node, Name(L"IsEnabled"), value ? 1 : 0);
     }
 
+    nopeui_result SetForeground(uint32_t value) const {
+        return nopeui_node_set_color(node, Name(L"Foreground"), value);
+    }
+
+    nopeui_result SetMargin(double left, double top, double right, double bottom) const {
+        return nopeui_node_set_thickness(node, Name(L"Margin"), left, top, right, bottom);
+    }
+
     nopeui_result SetWidth(double value) const {
         return nopeui_node_set_number(node, Name(L"Width"), value);
     }
@@ -364,6 +424,14 @@ struct slider_props {
 
     nopeui_result SetIsEnabled(bool value) const {
         return nopeui_node_set_bool(node, Name(L"IsEnabled"), value ? 1 : 0);
+    }
+
+    nopeui_result SetForeground(uint32_t value) const {
+        return nopeui_node_set_color(node, Name(L"Foreground"), value);
+    }
+
+    nopeui_result SetMargin(double left, double top, double right, double bottom) const {
+        return nopeui_node_set_thickness(node, Name(L"Margin"), left, top, right, bottom);
     }
 
     nopeui_result SetWidth(double value) const {
@@ -417,6 +485,14 @@ struct progress_bar_props {
         return nopeui_node_set_bool(node, Name(L"IsEnabled"), value ? 1 : 0);
     }
 
+    nopeui_result SetForeground(uint32_t value) const {
+        return nopeui_node_set_color(node, Name(L"Foreground"), value);
+    }
+
+    nopeui_result SetMargin(double left, double top, double right, double bottom) const {
+        return nopeui_node_set_thickness(node, Name(L"Margin"), left, top, right, bottom);
+    }
+
     nopeui_result SetWidth(double value) const {
         return nopeui_node_set_number(node, Name(L"Width"), value);
     }
@@ -464,6 +540,14 @@ struct border_props {
         return nopeui_node_set_bool(node, Name(L"IsEnabled"), value ? 1 : 0);
     }
 
+    nopeui_result SetForeground(uint32_t value) const {
+        return nopeui_node_set_color(node, Name(L"Foreground"), value);
+    }
+
+    nopeui_result SetMargin(double left, double top, double right, double bottom) const {
+        return nopeui_node_set_thickness(node, Name(L"Margin"), left, top, right, bottom);
+    }
+
     nopeui_result SetWidth(double value) const {
         return nopeui_node_set_number(node, Name(L"Width"), value);
     }
@@ -500,6 +584,14 @@ struct border_props {
         return nopeui_node_set_number(node, Name(L"CornerRadius"), value);
     }
 
+    nopeui_result SetBackground(uint32_t value) const {
+        return nopeui_node_set_color(node, Name(L"Background"), value);
+    }
+
+    nopeui_result SetBorderColor(uint32_t value) const {
+        return nopeui_node_set_color(node, Name(L"BorderColor"), value);
+    }
+
     nopeui_result SetBorderVisible(bool value) const {
         return nopeui_node_set_bool(node, Name(L"BorderVisible"), value ? 1 : 0);
     }
@@ -513,6 +605,14 @@ struct canvas_props {
 
     nopeui_result SetIsEnabled(bool value) const {
         return nopeui_node_set_bool(node, Name(L"IsEnabled"), value ? 1 : 0);
+    }
+
+    nopeui_result SetForeground(uint32_t value) const {
+        return nopeui_node_set_color(node, Name(L"Foreground"), value);
+    }
+
+    nopeui_result SetMargin(double left, double top, double right, double bottom) const {
+        return nopeui_node_set_thickness(node, Name(L"Margin"), left, top, right, bottom);
     }
 
     nopeui_result SetWidth(double value) const {
@@ -552,6 +652,14 @@ struct dock_panel_props {
 
     nopeui_result SetIsEnabled(bool value) const {
         return nopeui_node_set_bool(node, Name(L"IsEnabled"), value ? 1 : 0);
+    }
+
+    nopeui_result SetForeground(uint32_t value) const {
+        return nopeui_node_set_color(node, Name(L"Foreground"), value);
+    }
+
+    nopeui_result SetMargin(double left, double top, double right, double bottom) const {
+        return nopeui_node_set_thickness(node, Name(L"Margin"), left, top, right, bottom);
     }
 
     nopeui_result SetWidth(double value) const {
@@ -595,6 +703,14 @@ struct flex_panel_props {
 
     nopeui_result SetIsEnabled(bool value) const {
         return nopeui_node_set_bool(node, Name(L"IsEnabled"), value ? 1 : 0);
+    }
+
+    nopeui_result SetForeground(uint32_t value) const {
+        return nopeui_node_set_color(node, Name(L"Foreground"), value);
+    }
+
+    nopeui_result SetMargin(double left, double top, double right, double bottom) const {
+        return nopeui_node_set_thickness(node, Name(L"Margin"), left, top, right, bottom);
     }
 
     nopeui_result SetWidth(double value) const {
@@ -646,6 +762,14 @@ struct fluid_grid_props {
 
     nopeui_result SetIsEnabled(bool value) const {
         return nopeui_node_set_bool(node, Name(L"IsEnabled"), value ? 1 : 0);
+    }
+
+    nopeui_result SetForeground(uint32_t value) const {
+        return nopeui_node_set_color(node, Name(L"Foreground"), value);
+    }
+
+    nopeui_result SetMargin(double left, double top, double right, double bottom) const {
+        return nopeui_node_set_thickness(node, Name(L"Margin"), left, top, right, bottom);
     }
 
     nopeui_result SetWidth(double value) const {
@@ -719,6 +843,14 @@ struct grid_props {
         return nopeui_node_set_bool(node, Name(L"IsEnabled"), value ? 1 : 0);
     }
 
+    nopeui_result SetForeground(uint32_t value) const {
+        return nopeui_node_set_color(node, Name(L"Foreground"), value);
+    }
+
+    nopeui_result SetMargin(double left, double top, double right, double bottom) const {
+        return nopeui_node_set_thickness(node, Name(L"Margin"), left, top, right, bottom);
+    }
+
     nopeui_result SetWidth(double value) const {
         return nopeui_node_set_number(node, Name(L"Width"), value);
     }
@@ -764,6 +896,14 @@ struct stack_panel_props {
 
     nopeui_result SetIsEnabled(bool value) const {
         return nopeui_node_set_bool(node, Name(L"IsEnabled"), value ? 1 : 0);
+    }
+
+    nopeui_result SetForeground(uint32_t value) const {
+        return nopeui_node_set_color(node, Name(L"Foreground"), value);
+    }
+
+    nopeui_result SetMargin(double left, double top, double right, double bottom) const {
+        return nopeui_node_set_thickness(node, Name(L"Margin"), left, top, right, bottom);
     }
 
     nopeui_result SetWidth(double value) const {
@@ -813,6 +953,14 @@ struct scroll_viewer_props {
         return nopeui_node_set_bool(node, Name(L"IsEnabled"), value ? 1 : 0);
     }
 
+    nopeui_result SetForeground(uint32_t value) const {
+        return nopeui_node_set_color(node, Name(L"Foreground"), value);
+    }
+
+    nopeui_result SetMargin(double left, double top, double right, double bottom) const {
+        return nopeui_node_set_thickness(node, Name(L"Margin"), left, top, right, bottom);
+    }
+
     nopeui_result SetWidth(double value) const {
         return nopeui_node_set_number(node, Name(L"Width"), value);
     }
@@ -860,6 +1008,14 @@ struct list_box_props {
         return nopeui_node_set_bool(node, Name(L"IsEnabled"), value ? 1 : 0);
     }
 
+    nopeui_result SetForeground(uint32_t value) const {
+        return nopeui_node_set_color(node, Name(L"Foreground"), value);
+    }
+
+    nopeui_result SetMargin(double left, double top, double right, double bottom) const {
+        return nopeui_node_set_thickness(node, Name(L"Margin"), left, top, right, bottom);
+    }
+
     nopeui_result SetWidth(double value) const {
         return nopeui_node_set_number(node, Name(L"Width"), value);
     }
@@ -897,6 +1053,14 @@ struct flyout_props {
 
     nopeui_result SetIsEnabled(bool value) const {
         return nopeui_node_set_bool(node, Name(L"IsEnabled"), value ? 1 : 0);
+    }
+
+    nopeui_result SetForeground(uint32_t value) const {
+        return nopeui_node_set_color(node, Name(L"Foreground"), value);
+    }
+
+    nopeui_result SetMargin(double left, double top, double right, double bottom) const {
+        return nopeui_node_set_thickness(node, Name(L"Margin"), left, top, right, bottom);
     }
 
     nopeui_result SetWidth(double value) const {
@@ -938,6 +1102,14 @@ struct menu_flyout_props {
         return nopeui_node_set_bool(node, Name(L"IsEnabled"), value ? 1 : 0);
     }
 
+    nopeui_result SetForeground(uint32_t value) const {
+        return nopeui_node_set_color(node, Name(L"Foreground"), value);
+    }
+
+    nopeui_result SetMargin(double left, double top, double right, double bottom) const {
+        return nopeui_node_set_thickness(node, Name(L"Margin"), left, top, right, bottom);
+    }
+
     nopeui_result SetWidth(double value) const {
         return nopeui_node_set_number(node, Name(L"Width"), value);
     }
@@ -977,6 +1149,14 @@ struct tooltip_props {
         return nopeui_node_set_bool(node, Name(L"IsEnabled"), value ? 1 : 0);
     }
 
+    nopeui_result SetForeground(uint32_t value) const {
+        return nopeui_node_set_color(node, Name(L"Foreground"), value);
+    }
+
+    nopeui_result SetMargin(double left, double top, double right, double bottom) const {
+        return nopeui_node_set_thickness(node, Name(L"Margin"), left, top, right, bottom);
+    }
+
     nopeui_result SetWidth(double value) const {
         return nopeui_node_set_number(node, Name(L"Width"), value);
     }
@@ -1009,52 +1189,6 @@ struct tooltip_props {
         return nopeui_node_set_number(node, Name(L"VerticalAlignment"), value);
     }
 };
-// Not expressible through the typed setters yet:
-//   border.Background (color)
-//   border.BorderColor (color)
-//   border.Foreground (color)
-//   border.Margin (thickness)
-//   button.Foreground (color)
-//   button.Margin (thickness)
-//   canvas.Foreground (color)
-//   canvas.Margin (thickness)
-//   check_box.Foreground (color)
-//   check_box.Margin (thickness)
-//   combo_box.Foreground (color)
-//   combo_box.Margin (thickness)
-//   dock_panel.Foreground (color)
-//   dock_panel.Margin (thickness)
-//   flex_panel.Foreground (color)
-//   flex_panel.Margin (thickness)
-//   fluid_grid.Foreground (color)
-//   fluid_grid.Margin (thickness)
-//   flyout.Foreground (color)
-//   flyout.Margin (thickness)
-//   grid.Foreground (color)
-//   grid.Margin (thickness)
-//   label.Color (color)
-//   label.Foreground (color)
-//   label.Margin (thickness)
-//   list_box.Foreground (color)
-//   list_box.Margin (thickness)
-//   menu_flyout.Foreground (color)
-//   menu_flyout.Margin (thickness)
-//   progress_bar.Foreground (color)
-//   progress_bar.Margin (thickness)
-//   radio_button.Foreground (color)
-//   radio_button.Margin (thickness)
-//   scroll_viewer.Foreground (color)
-//   scroll_viewer.Margin (thickness)
-//   slider.Foreground (color)
-//   slider.Margin (thickness)
-//   stack_panel.Foreground (color)
-//   stack_panel.Margin (thickness)
-//   text_box.Foreground (color)
-//   text_box.Margin (thickness)
-//   toggle_button.Foreground (color)
-//   toggle_button.Margin (thickness)
-//   tooltip.Foreground (color)
-//   tooltip.Margin (thickness)
 
 }  // namespace nopeui_bindings
 

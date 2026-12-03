@@ -137,7 +137,8 @@ typedef enum nopeui_value_kind {
   NOPEUI_VALUE_BOOLEAN = 3, /* int32, 0 or 1 */
   NOPEUI_VALUE_TEXT = 4,    /* nopeui_str */
   NOPEUI_VALUE_COLOR = 5,   /* uint32, 0xAARRGGBB */
-  NOPEUI_VALUE_OBJECT = 6   /* handle, borrowed */
+  NOPEUI_VALUE_OBJECT = 6,  /* handle, borrowed */
+  NOPEUI_VALUE_THICKNESS = 7 /* four DIP edges */
 } nopeui_value_kind;
 
 typedef struct nopeui_value {
@@ -149,6 +150,12 @@ typedef struct nopeui_value {
     nopeui_str text;
     uint32_t color;
     void* object;
+    struct {
+      double left;
+      double top;
+      double right;
+      double bottom;
+    } thickness;
   } as;
 } nopeui_value;
 
@@ -330,12 +337,27 @@ NOPEUI_API nopeui_result nopeui_node_set_number(nopeui_node node,
 NOPEUI_API nopeui_result nopeui_node_set_bool(nopeui_node node, nopeui_str name,
                                               int32_t value);
 
+/* Color is 0xAARRGGBB. The engine keeps the RGB channels; alpha is currently
+ * ignored by the theme brushes. */
+NOPEUI_API nopeui_result nopeui_node_set_color(nopeui_node node, nopeui_str name,
+                                               uint32_t argb);
+NOPEUI_API nopeui_result nopeui_node_set_thickness(nopeui_node node,
+                                                   nopeui_str name, double left,
+                                                   double top, double right,
+                                                   double bottom);
+
 NOPEUI_API nopeui_result nopeui_node_get_str(nopeui_node node, nopeui_str name,
                                              nopeui_str* value);
 NOPEUI_API nopeui_result nopeui_node_get_number(nopeui_node node,
                                                 nopeui_str name, double* value);
 NOPEUI_API nopeui_result nopeui_node_get_bool(nopeui_node node, nopeui_str name,
                                               int32_t* value);
+NOPEUI_API nopeui_result nopeui_node_get_color(nopeui_node node, nopeui_str name,
+                                               uint32_t* argb);
+NOPEUI_API nopeui_result nopeui_node_get_thickness(nopeui_node node,
+                                                   nopeui_str name, double* left,
+                                                   double* top, double* right,
+                                                   double* bottom);
 
 NOPEUI_API nopeui_result nopeui_node_focus(nopeui_node node);
 NOPEUI_API nopeui_result nopeui_node_invalidate(nopeui_node node);

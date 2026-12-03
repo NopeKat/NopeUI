@@ -383,6 +383,15 @@ bool ValueToProperty(const nopeui_value& value, nopeui::PropertyValue* out) {
         case NOPEUI_VALUE_COLOR:
             *out = nopeui::PropertyValue(value.as.color & 0x00FFFFFFu);
             return true;
+        case NOPEUI_VALUE_THICKNESS: {
+            nopeui::Thickness thickness;
+            thickness.left = static_cast<float>(value.as.thickness.left);
+            thickness.top = static_cast<float>(value.as.thickness.top);
+            thickness.right = static_cast<float>(value.as.thickness.right);
+            thickness.bottom = static_cast<float>(value.as.thickness.bottom);
+            *out = nopeui::PropertyValue(thickness);
+            return true;
+        }
         case NOPEUI_VALUE_NULL:
         case NOPEUI_VALUE_OBJECT:
             return false;
@@ -441,8 +450,17 @@ void PropertyToValue(const nopeui::PropertyValue& property, nopeui_value* out) {
             }
             return;
         }
-        case nopeui::PropertyValueType::Thickness:
+        case nopeui::PropertyValueType::Thickness: {
+            nopeui::Thickness value;
+            if (property.AsThickness(&value)) {
+                out->kind = NOPEUI_VALUE_THICKNESS;
+                out->as.thickness.left = value.left;
+                out->as.thickness.top = value.top;
+                out->as.thickness.right = value.right;
+                out->as.thickness.bottom = value.bottom;
+            }
             return;
+        }
     }
 }
 
@@ -1046,6 +1064,23 @@ nopeui_result nopeui_node_set_bool(nopeui_node node, nopeui_str name, int32_t va
     return nopeui_node_apply(node, &write, 1);
 }
 
+nopeui_result nopeui_node_set_color(nopeui_node node, nopeui_str name, uint32_t argb) {
+    nopeui_prop write{name, nopeui_value{NOPEUI_VALUE_COLOR, {}}};
+    write.value.as.color = argb;
+    return nopeui_node_apply(node, &write, 1);
+}
+
+nopeui_result nopeui_node_set_thickness(nopeui_node node, nopeui_str name,
+                                        double left, double top, double right,
+                                        double bottom) {
+    nopeui_prop write{name, nopeui_value{NOPEUI_VALUE_THICKNESS, {}}};
+    write.value.as.thickness.left = left;
+    write.value.as.thickness.top = top;
+    write.value.as.thickness.right = right;
+    write.value.as.thickness.bottom = bottom;
+    return nopeui_node_apply(node, &write, 1);
+}
+
 nopeui_result nopeui_node_get_str(nopeui_node node, nopeui_str name, nopeui_str* value) {
     if (node == nullptr || value == nullptr) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "node and output are required");
@@ -1092,6 +1127,43 @@ nopeui_result nopeui_node_get_bool(nopeui_node node, nopeui_str name, int32_t* v
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "the property is not a boolean");
     }
     *value = flag ? 1 : 0;
+    return Succeed();
+}
+
+nopeui_result nopeui_node_get_color(nopeui_node node, nopeui_str name, uint32_t* argb) {
+    if (node == nullptr || argb == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "node and output are required");
+    }
+    nopeui::PropertyValue property;
+    if (!ToElement(node)->GetProperty(Widen(name), &property)) {
+        return Fail(NOPEUI_ERROR_NOT_FOUND, "unknown property");
+    }
+    std::uint32_t color = 0;
+    if (!property.AsColor(&color)) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "the property is not a color");
+    }
+    *argb = color;
+    return Succeed();
+}
+
+nopeui_result nopeui_node_get_thickness(nopeui_node node, nopeui_str name, double* left,
+                                        double* top, double* right, double* bottom) {
+    if (node == nullptr || left == nullptr || top == nullptr || right == nullptr ||
+        bottom == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "node and outputs are required");
+    }
+    nopeui::PropertyValue property;
+    if (!ToElement(node)->GetProperty(Widen(name), &property)) {
+        return Fail(NOPEUI_ERROR_NOT_FOUND, "unknown property");
+    }
+    nopeui::Thickness thickness;
+    if (!property.AsThickness(&thickness)) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "the property is not a thickness");
+    }
+    *left = thickness.left;
+    *top = thickness.top;
+    *right = thickness.right;
+    *bottom = thickness.bottom;
     return Succeed();
 }
 

@@ -24,13 +24,21 @@ class Str(ctypes.Structure):
                 ("size", ctypes.c_size_t)]
 
 
+class Thickness(ctypes.Structure):
+    _fields_ = [("left", ctypes.c_double),
+                ("top", ctypes.c_double),
+                ("right", ctypes.c_double),
+                ("bottom", ctypes.c_double)]
+
+
 class ValuePayload(ctypes.Union):
     _fields_ = [("number", ctypes.c_double),
                 ("integer", ctypes.c_int64),
                 ("boolean", ctypes.c_int32),
                 ("text", Str),
                 ("color", ctypes.c_uint32),
-                ("object", ctypes.c_void_p)]
+                ("object", ctypes.c_void_p),
+                ("thickness", Thickness)]
 
 
 class Value(ctypes.Structure):
