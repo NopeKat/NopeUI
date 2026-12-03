@@ -17,6 +17,7 @@
 #include "nopeui/base/diagnostic.h"
 #include "nopeui/base/geometry.h"
 #include "nopeui/properties/property_value.h"
+#include "nopeui/controls/adaptive_panel.h"
 #include "nopeui/controls/border.h"
 #include "nopeui/controls/button.h"
 #include "nopeui/controls/canvas.h"
@@ -225,6 +226,51 @@ Ref<Element> SectionPanels() {
     }
     column->Add(Label::Create(L"FluidGrid: as many 180 DIP columns as fit"));
     column->Add(fluid);
+
+    // A container query: this card reads its own width, so it can sit narrow in
+    // a wide window and still switch bands.
+    auto probe = AdaptivePanel::Create();
+    probe->SetBreakpoints(320.0f, 640.0f);
+    probe->SetHeight(190.0f);
+    probe->UseSurfaceBackground(true);
+    probe->SetPadding(Thickness{12.0f, 10.0f, 12.0f, 10.0f});
+    auto probe_title = Label::Create(L"Container probe");
+    auto probe_status = Label::Create(L"width pending", NoteStyle());
+    auto probe_flow = FlexPanel::Create(8.0f);
+    probe_flow->SetWrap(true);
+    for (const wchar_t* text : {L"A", L"B", L"C"}) {
+        auto chip = Border::Create();
+        chip->SetPadding(Thickness{10.0f, 4.0f, 10.0f, 4.0f});
+        chip->SetChild(Label::Create(text));
+        probe_flow->Add(chip);
+    }
+    auto probe_stack = StackPanel::Create(8.0f);
+    probe_stack->Add(probe_title);
+    probe_stack->Add(probe_status);
+    probe_stack->Add(probe_flow);
+    probe->SetChild(probe_stack);
+    probe->SetResizeLayout([probe_status](float width) {
+        probe_status->SetText(
+            L"card " + std::to_wstring(static_cast<int>(width + 0.5f)) + L" DIP");
+    });
+    probe->SetTierLayout([probe_flow](samples::WidthTier width_tier) {
+        probe_flow->SetDirection(width_tier == samples::WidthTier::Narrow
+            ? FlexDirection::Column
+            : FlexDirection::Row);
+    });
+
+    auto probe_row = Grid::Create();
+    probe_row->SetColumns({StarLength(1.0f), StarLength(2.0f)});
+    probe_row->SetRows({AutoLength()});
+    probe_row->SetColumnSpacing(8.0f);
+    probe_row->Add(probe);
+    auto probe_note = Label::Create(
+        L"This card sits in a third of the row, so it goes narrow while the "
+        L"window stays wide. The chips stack once the card is under 320 DIP.",
+        NoteStyle());
+    probe_note->SetAttachedProperty(GridColumnProperty(), PropertyValue(1));
+    probe_row->Add(probe_note);
+    column->Add(probe_row);
 
     auto canvas = Canvas::Create();
     canvas->SetHeight(110.0f);
