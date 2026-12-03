@@ -660,6 +660,7 @@ struct Shell {
     float width_dip = 0.0f;
     float note_line_spacing = 0.0f;
     float heading_size_dip = 0.0f;
+    float nav_text_size_dip = 0.0f;
     float pane_width = 240.0f;
     bool updating = false;
     bool built = false;
@@ -913,6 +914,18 @@ void Shell::ApplyWidth(float width) {
         entry.base.size = heading_size;
         entry.label->SetTextStyle(entry.base);
     }
+
+    // The sidebar rows follow the same scale, one step below the headings. The
+    // rows keep their 32 DIP height, only the type flows.
+    graphics::TextStyle nav_style;
+    nav_style.size = nopeui::FluidValue(width, 520.0f, 1200.0f, 12.5f, 13.5f);
+    nav_text_size_dip = nav_style.size;
+    if (sample_list) {
+        sample_list->SetItemTextStyle(nav_style);
+    }
+    if (app_list) {
+        app_list->SetItemTextStyle(nav_style);
+    }
 }
 
 // Structural part: only the tier crossings need to hide the pane, swap in the
@@ -1039,6 +1052,8 @@ int RunGallerySelfTest() {
     // Card headings step down from the title but flow the same way.
     Check(std::fabs(shell.heading_size_dip - 17.0f) < 0.05f,
           "a wide page tops the card heading at 17 DIP");
+    Check(std::fabs(shell.nav_text_size_dip - 13.5f) < 0.05f,
+          "a wide page tops the sidebar rows at 13.5 DIP");
 
     Check(search_element->AccessibilityRole() == AccessibleRole::Edit,
           "search exposes the edit role");
@@ -1088,6 +1103,8 @@ int RunGallerySelfTest() {
           "a narrow page sets the tight line height");
     Check(std::fabs(shell.heading_size_dip - 15.0f) < 0.05f,
           "a narrow page holds the card heading at 15 DIP");
+    Check(std::fabs(shell.nav_text_size_dip - 12.5f) < 0.05f,
+          "a narrow page holds the sidebar rows at 12.5 DIP");
     Check(shell.compact_nav->IsVisible(), "narrow layout shows the compact nav");
     Check(!shell.pane->IsVisible(), "narrow layout hides the navigation pane");
     Check(static_cast<Element*>(shell.compact_buttons[1].Get())->AccessibilityName() ==
