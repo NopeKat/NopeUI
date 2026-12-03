@@ -274,4 +274,30 @@ void Border::CollectChildren(std::vector<Element*>& elements) noexcept {
     }
 }
 
-}  // namespace nopeui
+
+bool Border::RemoveChild(Element* child) noexcept {
+    if (child == nullptr || child_.Get() != child) {
+        return false;
+    }
+    child->SetParent(nullptr);
+    child_.Reset();
+    InvalidateLayout();
+    return true;
+}
+
+void Border::ClearChildren() noexcept {
+    if (!child_) {
+        return;
+    }
+    child_->SetParent(nullptr);
+    child_.Reset();
+    InvalidateLayout();
+}
+
+bool Border::InsertChild(std::size_t index, Ref<Element> child) noexcept {
+    if (!child || index != 0) {
+        return false;
+    }
+    SetChild(std::move(child));
+    return true;
+}}  // namespace nopeui

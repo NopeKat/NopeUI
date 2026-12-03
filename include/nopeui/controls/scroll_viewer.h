@@ -15,6 +15,10 @@ public:
     static Ref<ScrollViewer> Create() noexcept;
 
     void SetChild(Ref<Element> child) noexcept;
+    // Removal and ordered insertion keep the layout and the parent links honest.
+    bool RemoveChild(Element* child) noexcept override;
+    void ClearChildren() noexcept override;
+    bool InsertChild(std::size_t index, Ref<Element> child) noexcept override;
 
     float VerticalOffset() const noexcept {
         return offset_y_;

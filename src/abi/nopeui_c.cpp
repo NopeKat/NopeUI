@@ -700,32 +700,41 @@ nopeui_result nopeui_node_insert_child(nopeui_node parent, uint32_t index,
     if (parent == nullptr || child == nullptr) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "parent and child are required");
     }
+    // The handle is consumed only when the container accepts it, so the range
+    // is checked against the tree first.
+    Element* element = ToElement(parent);
     std::vector<Element*> children;
-    ToElement(parent)->CollectChildren(children);
+    element->CollectChildren(children);
     if (index > children.size()) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "index is out of range");
     }
-    // Containers expose appending only, so only the tail position is honoured.
-    if (index != children.size()) {
-        return Fail(NOPEUI_ERROR_NOT_SUPPORTED,
-                    "containers only insert at the end in this build");
+    if (!element->InsertChild(index, Ref<Element>(ToElement(child)))) {
+        return Fail(NOPEUI_ERROR_NOT_SUPPORTED, "the parent rejects that index");
     }
-    return nopeui_node_append_child(parent, child);
+    return Succeed();
 }
 
 nopeui_result nopeui_node_remove_child(nopeui_node parent, nopeui_node child) {
     if (parent == nullptr || child == nullptr) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "parent and child are required");
     }
-    // No container exposes removal yet; the tree is append only for now.
-    return Fail(NOPEUI_ERROR_NOT_SUPPORTED, "containers do not remove children yet");
+    Element* element = ToElement(child);
+    // Take the reference before the container drops its own, otherwise the node
+    // can reach zero and die before the caller gets a handle back.
+    element->AddRef();
+    if (!ToElement(parent)->RemoveChild(element)) {
+        element->Release();
+        return Fail(NOPEUI_ERROR_NOT_FOUND, "the child is not attached here");
+    }
+    return Succeed();
 }
 
 nopeui_result nopeui_node_clear_children(nopeui_node node) {
     if (node == nullptr) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "node must not be null");
     }
-    return Fail(NOPEUI_ERROR_NOT_SUPPORTED, "containers do not clear children yet");
+    ToElement(node)->ClearChildren();
+    return Succeed();
 }
 
 uint32_t nopeui_node_child_count(nopeui_node node) {

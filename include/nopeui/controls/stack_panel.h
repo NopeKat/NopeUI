@@ -19,6 +19,10 @@ public:
     static Ref<StackPanel> Create(float spacing = 12.0f) noexcept;
 
     void Add(Ref<Element> child) noexcept;
+    // Removal and ordered insertion keep the layout and the parent links honest.
+    bool RemoveChild(Element* child) noexcept override;
+    void ClearChildren() noexcept override;
+    bool InsertChild(std::size_t index, Ref<Element> child) noexcept override;
     void SetOrientation(Orientation orientation) noexcept;
     void SetSpacing(float spacing) noexcept;
     Orientation GetOrientation() const noexcept {

@@ -38,6 +38,10 @@ public:
     static Ref<FluidGrid> Create() noexcept;
 
     void Add(Ref<Element> child) noexcept;
+    // Removal and ordered insertion keep the layout and the parent links honest.
+    bool RemoveChild(Element* child) noexcept override;
+    void ClearChildren() noexcept override;
+    bool InsertChild(std::size_t index, Ref<Element> child) noexcept override;
     void Clear() noexcept;
 
     // Floor for a column. A column is never narrower than this unless the

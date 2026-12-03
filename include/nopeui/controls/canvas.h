@@ -17,6 +17,10 @@ public:
     static Ref<Canvas> Create() noexcept;
 
     void Add(Ref<Element> child) noexcept;
+    // Removal and ordered insertion keep the layout and the parent links honest.
+    bool RemoveChild(Element* child) noexcept override;
+    void ClearChildren() noexcept override;
+    bool InsertChild(std::size_t index, Ref<Element> child) noexcept override;
 
     std::wstring_view TypeName() const noexcept override {
         return L"Canvas";

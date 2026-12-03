@@ -16,6 +16,10 @@ public:
     static Ref<Border> Create() noexcept;
 
     void SetChild(Ref<Element> child) noexcept;
+    // Removal and ordered insertion keep the layout and the parent links honest.
+    bool RemoveChild(Element* child) noexcept override;
+    void ClearChildren() noexcept override;
+    bool InsertChild(std::size_t index, Ref<Element> child) noexcept override;
     void SetPadding(Thickness padding) noexcept;
     void SetCornerRadius(float radius) noexcept;
 

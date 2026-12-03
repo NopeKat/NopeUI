@@ -178,4 +178,40 @@ void StackPanel::CollectChildren(std::vector<Element*>& elements) noexcept {
     }
 }
 
-}  // namespace nopeui
+
+bool StackPanel::RemoveChild(Element* child) noexcept {
+    if (child == nullptr) {
+        return false;
+    }
+    for (auto it = children_.begin(); it != children_.end(); ++it) {
+        if (it->Get() == child) {
+            children_.erase(it);
+            child->SetParent(nullptr);
+            InvalidateLayout();
+            return true;
+        }
+    }
+    return false;
+}
+
+void StackPanel::ClearChildren() noexcept {
+    if (children_.empty()) {
+        return;
+    }
+    for (auto& child : children_) {
+        child->SetParent(nullptr);
+    }
+    children_.clear();
+    InvalidateLayout();
+}
+
+bool StackPanel::InsertChild(std::size_t index, Ref<Element> child) noexcept {
+    if (!child || index > children_.size()) {
+        return false;
+    }
+    child->SetParent(this);
+    children_.insert(children_.begin() + static_cast<std::ptrdiff_t>(index),
+                     std::move(child));
+    InvalidateLayout();
+    return true;
+}}  // namespace nopeui

@@ -286,4 +286,30 @@ bool ScrollViewer::ScrollAccessibilityVertical(double percent_delta) noexcept {
     SetVerticalOffset(target);
     return true;
 }
-}  // namespace nopeui
+
+bool ScrollViewer::RemoveChild(Element* child) noexcept {
+    if (child == nullptr || child_.Get() != child) {
+        return false;
+    }
+    child->SetParent(nullptr);
+    child_.Reset();
+    InvalidateLayout();
+    return true;
+}
+
+void ScrollViewer::ClearChildren() noexcept {
+    if (!child_) {
+        return;
+    }
+    child_->SetParent(nullptr);
+    child_.Reset();
+    InvalidateLayout();
+}
+
+bool ScrollViewer::InsertChild(std::size_t index, Ref<Element> child) noexcept {
+    if (!child || index != 0) {
+        return false;
+    }
+    SetChild(std::move(child));
+    return true;
+}}  // namespace nopeui

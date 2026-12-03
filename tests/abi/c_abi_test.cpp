@@ -173,9 +173,18 @@ int main() {
     NOPEUI_CHECK(nopeui_content_dialog_show(dialog) == NOPEUI_OK);
     NOPEUI_CHECK(nopeui_content_dialog_close(dialog) == NOPEUI_OK);
 
-    // The tree rejects ordering changes it cannot honour instead of lying.
-    NOPEUI_CHECK(nopeui_node_insert_child(root, 1, button) == NOPEUI_ERROR_NOT_SUPPORTED);
-    NOPEUI_CHECK(nopeui_node_remove_child(root, label) == NOPEUI_ERROR_NOT_SUPPORTED);
+    // Structure changes go through the container, and a removed node comes back
+    // to the caller with a fresh reference.
+    nopeui_node extra = nullptr;
+    NOPEUI_CHECK(nopeui_node_create(Text(L"label"), &extra) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_node_insert_child(root, 1, extra) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_node_child_count(root) == 3);
+    NOPEUI_CHECK(nopeui_node_child(root, 1) == extra);
+    NOPEUI_CHECK(nopeui_node_remove_child(root, extra) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_node_child_count(root) == 2);
+    NOPEUI_CHECK(nopeui_node_insert_child(root, 9, extra) == NOPEUI_ERROR_INVALID_ARGUMENT);
+    NOPEUI_CHECK(nopeui_node_remove_child(root, extra) == NOPEUI_ERROR_NOT_FOUND);
+    nopeui_node_release(extra);
 
     nopeui_str dump2{};
     NOPEUI_CHECK(nopeui_node_dump(nopeui_window_content(window), &dump2) == NOPEUI_OK);

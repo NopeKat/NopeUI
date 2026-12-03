@@ -440,6 +440,19 @@ public:
     // Child order for the automation tree.
     virtual void CollectChildren(std::vector<Element*>&) noexcept {}
 
+    // Containers expose their structure through these three; the base rejects
+    // them so a caller can tell a leaf from a panel without casting.
+    virtual bool RemoveChild(Element* child) noexcept {
+        static_cast<void>(child);
+        return false;
+    }
+    virtual void ClearChildren() noexcept {}
+    virtual bool InsertChild(std::size_t index, Ref<Element> child) noexcept {
+        static_cast<void>(index);
+        static_cast<void>(child);
+        return false;
+    }
+
     // Menu-like controls paint their rows as text, not elements, so they report
     // the row names here and the automation provider exposes them as menu items.
     virtual void CollectAccessibleMenuItems(std::vector<std::wstring>&) const noexcept {}
