@@ -234,7 +234,9 @@ Ref<Element> SectionPanels() {
     // FluidGrid picks its column count from the width, so this card reflows on
     // its own and needs no breakpoint code in the shell.
     auto fluid = FluidGrid::Create();
-    fluid->SetMinItemWidth(180.0f);
+    // The floor is fluid too: 170 DIP while the card is small, 220 DIP once it
+    // is wide, so the tiles get roomier without a breakpoint.
+    fluid->SetFluidMinItemWidth(600.0f, 1100.0f, 170.0f, 220.0f);
     fluid->SetColumnSpacing(8.0f);
     fluid->SetRowSpacing(8.0f);
     for (const wchar_t* text : {L"Tile 1", L"Tile 2", L"Tile 3", L"Tile 4", L"Tile 5", L"Tile 6"}) {
@@ -244,7 +246,7 @@ Ref<Element> SectionPanels() {
         tile->SetChild(Label::Create(text));
         fluid->Add(tile);
     }
-    column->Add(Label::Create(L"FluidGrid: as many 180 DIP columns as fit"));
+    column->Add(Label::Create(L"FluidGrid: columns from a 170 to 220 DIP floor"));
     // Justification is what the row does with the width the tiles leave over.
     auto justify_row = FlexPanel::Create(8.0f);
     justify_row->SetWrap(true);
