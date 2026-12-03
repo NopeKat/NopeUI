@@ -39,6 +39,16 @@ public:
         }
     }
 
+    // Called on every size change with both dimensions, before the width only
+    // handler and the band handler. Use it for a container query that needs the
+    // height as well, for example a taller card that can afford two columns.
+    void SetSizeLayout(std::function<void(float, float)> handler) {
+        size_layout_ = std::move(handler);
+        if (bounds_.width > 0.0f || bounds_.height > 0.0f) {
+            size_layout_(bounds_.width, bounds_.height);
+        }
+    }
+
     // Called on every width change, before the tier handler, so type sizes and
     // spacing can flow with the container instead of stepping at a breakpoint.
     void SetResizeLayout(std::function<void(float)> handler) {
@@ -83,14 +93,15 @@ protected:
     AdaptivePanel() noexcept = default;
 
     void OnSizeChanged(Size, Size current) noexcept override {
-        if (current.width == last_width_ && has_pending_) {
+        if (current.width == last_width_ && current.height == last_height_) {
             return;
         }
         // A resize arrives in the middle of an arrange pass, and the handlers
         // are free to reconfigure children. Running them here would leave the
-        // parent with the sizes it measured a moment ago, so the width is only
+        // parent with the sizes it measured a moment ago, so the size is only
         // recorded now and the handlers run at the start of the next pass.
         last_width_ = current.width;
+        last_height_ = current.height;
         has_pending_ = true;
         InvalidateLayout();
     }
@@ -111,7 +122,11 @@ private:
             return;
         }
         has_pending_ = false;
-        if (resize_layout_) {
+        if (size_layout_) {
+            size_layout_(last_width_, last_height_);
+        }
+        if (resize_layout_ && last_width_ != resize_width_) {
+            resize_width_ = last_width_;
             resize_layout_(last_width_);
         }
         Update(last_width_);
@@ -138,11 +153,16 @@ private:
     float breakpoint_ = 620.0f;
     float medium_breakpoint_ = 1000.0f;
     float last_width_ = -1.0f;
+    float last_height_ = -1.0f;
+    // The width that was last handed to the width only handler, so a height
+    // change does not repeat it.
+    float resize_width_ = -1.0f;
     bool has_pending_ = false;
     WidthTier tier_ = WidthTier::Wide;
     std::function<void(bool)> narrow_layout_;
     std::function<void(WidthTier)> tier_layout_;
     std::function<void(float)> resize_layout_;
+    std::function<void(float, float)> size_layout_;
 };
 
 }  // namespace nopeui

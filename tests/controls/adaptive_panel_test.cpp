@@ -5,6 +5,8 @@
 #include "../test_check.h"
 
 #include <cmath>
+#include <string>
+#include <vector>
 
 #include "nopeui/controls/adaptive_panel.h"
 #include "nopeui/controls/border.h"
@@ -97,6 +99,49 @@ int main() {
         grid2->Arrange(nopeui::Rect{0.0f, 0.0f, 1200.0f, 300.0f});
         NOPEUI_CHECK(Near(card2->Bounds().width, 900.0f));
         NOPEUI_CHECK(card2->Tier() == nopeui::WidthTier::Wide);
+    }
+
+    // The size handler sees both dimensions and runs ahead of the width only
+    // handler, so a query that needs the height can win before the restyle.
+    {
+        auto panel = nopeui::AdaptivePanel::Create();
+        std::vector<std::string> order;
+        float seen_width = 0.0f;
+        float seen_height = 0.0f;
+        panel->SetSizeLayout([&](float width, float height) {
+            order.push_back("size");
+            seen_width = width;
+            seen_height = height;
+        });
+        panel->SetResizeLayout([&](float) { order.push_back("resize"); });
+
+        const auto pass = [&panel](nopeui::Size size) {
+            const nopeui::Rect slot{0.0f, 0.0f, size.width, size.height};
+            for (int index = 0; index < 2; ++index) {
+                panel->Measure(size);
+                panel->Arrange(slot);
+            }
+        };
+
+        pass(nopeui::Size{700.0f, 200.0f});
+        NOPEUI_CHECK(order.size() == 2);
+        NOPEUI_CHECK(Near(seen_width, 700.0f));
+        NOPEUI_CHECK(Near(seen_height, 200.0f));
+        NOPEUI_CHECK(order[0] == "size");
+        NOPEUI_CHECK(order[1] == "resize");
+
+        // A height only change reaches the size handler but is not a resize as
+        // far as the width handler is concerned.
+        order.clear();
+        pass(nopeui::Size{700.0f, 320.0f});
+        NOPEUI_CHECK(order.size() == 1);
+        NOPEUI_CHECK(order[0] == "size");
+        NOPEUI_CHECK(Near(seen_height, 320.0f));
+
+        // Rearranging at the same size reports nothing.
+        order.clear();
+        pass(nopeui::Size{700.0f, 320.0f});
+        NOPEUI_CHECK(order.empty());
     }
 
     // A tier handler may restructure children. The handler runs between passes,
