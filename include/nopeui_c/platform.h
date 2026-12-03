@@ -88,6 +88,30 @@ typedef struct nopeui_frame {
 
 #define NOPEUI_FRAME_INIT { sizeof(nopeui_frame), 0, 0.0, 1.0 }
 
+/* What the engine dispatched to the tree, reported to a backend that owns the
+ * presentation. Same payload for both kinds; unused fields stay zero. */
+typedef struct nopeui_engine_event {
+  uint32_t size;
+  int32_t kind;      /* NOPEUI_ENGINE_EVENT_INPUT or _ACCESSIBILITY */
+  int32_t input;     /* nopeui_input_kind when kind is input */
+  double timestamp;  /* 0 asks the backend to stamp it */
+  double x;          /* client DIPs */
+  double y;
+  double wheel;
+  int32_t key;
+  nopeui_node element; /* the element UIA acted on, when kind is accessibility */
+  int32_t action;
+} nopeui_engine_event;
+
+#define NOPEUI_ENGINE_EVENT_INIT \
+  { sizeof(nopeui_engine_event), 0, 0, 0.0, 0.0, 0.0, 0.0, 0, NULL, 0 }
+
+#define NOPEUI_ENGINE_EVENT_INPUT 0
+#define NOPEUI_ENGINE_EVENT_ACCESSIBILITY 1
+
+typedef void (*nopeui_engine_event_fn)(void* user,
+                                       const nopeui_engine_event* event);
+
 typedef struct nopeui_platform_surface {
   uint32_t size;
   nopeui_result (*create)(void* backend, const nopeui_surface_desc* desc,
@@ -104,6 +128,12 @@ typedef struct nopeui_platform_surface {
   nopeui_result (*read_pixels)(void* backend, nopeui_surface surface,
                                uint8_t* pixels, size_t stride, uint32_t width,
                                uint32_t height);
+  /* Hands the tree and an event sink to a backend that presents the surface
+   * itself, which is how a native host window is driven. Returning
+   * NOPEUI_ERROR_NOT_SUPPORTED leaves painting to the engine. */
+  nopeui_result (*attach)(void* backend, nopeui_surface surface,
+                          nopeui_node content, nopeui_engine_event_fn sink,
+                          void* sink_user);
 } nopeui_platform_surface;
 
 /* -------------------------------------------------------------------------

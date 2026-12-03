@@ -536,26 +536,25 @@ inline nopeui_window WindowOf(Element* element) {
     return nullptr;
 }
 
-// The window reports what it dispatches; the ABI hands it to the client without
-// changing what the content tree already saw. Input and accessibility actions
-// arrive through the same observer, so each one is routed to its own callback.
-inline void WindowBridge(void* user, const nopeui::Window::Event& event) {
+// A backend that presents itself reports what the tree already saw, in the same
+// packet shape the engine hands over. Each kind goes to its own client callback.
+inline void WindowBridge(void* user, const nopeui_engine_event* event) {
     auto* window = static_cast<nopeui_window>(user);
-    if (window == nullptr) {
+    if (window == nullptr || event == nullptr) {
         return;
     }
-    if (event.kind == nopeui::Window::Event::Kind::Input) {
+    if (event->kind == NOPEUI_ENGINE_EVENT_INPUT) {
         if (window->input == nullptr) {
             return;
         }
-        window->input(window, event.input, event.x, event.y, event.key, event.wheel,
-                      window->input_user);
+        window->input(window, event->input, event->x, event->y, event->key,
+                      event->wheel, window->input_user);
         return;
     }
     if (window->accessible == nullptr) {
         return;
     }
-    window->accessible(window, ToNode(event.element), event.action,
+    window->accessible(window, event->element, event->action,
                        window->accessible_user);
 }
 
@@ -591,23 +590,20 @@ inline nopeui_result RenderWindow(nopeui_window window) {
             return Fail(created, "the backend cannot create a surface");
         }
     }
-    // A windowed backend owns the whole present path: hand it the tree once and
-    // let it lay out, paint and present on its own schedule. A hidden window is
-    // only prepared, never presented, so an offscreen test run stays cheap.
-    if (auto* host = nopeui::abi::HostWindowOf(window->surface)) {
-        if (host->Content() != window->content.Get()) {
-            host->SetContent(Ref<Element>(window->content.Get()));
+    // A backend that presents the surface itself is handed the tree once and
+    // keeps the frame: the engine does not decide when a host window repaints.
+    if (g_platform->surface->attach != nullptr) {
+        const nopeui_result attached = g_platform->surface->attach(
+            g_platform->backend, window->surface, ToNode(window->content.Get()),
+            &WindowBridge, window);
+        if (attached == NOPEUI_OK) {
+            nopeui_frame frame = NOPEUI_FRAME_INIT;
+            return g_platform->surface->present(g_platform->backend, window->surface,
+                                                nullptr, &frame);
         }
-        host->SetObserver(&WindowBridge, window);
-        if (!window->shown) {
-            return Succeed();
+        if (attached != NOPEUI_ERROR_NOT_SUPPORTED) {
+            return Fail(attached, "the backend cannot take the content tree");
         }
-        if (!host->IsVisible()) {
-            host->Show();
-        }
-        nopeui_frame frame = NOPEUI_FRAME_INIT;
-        return g_platform->surface->present(g_platform->backend, window->surface, nullptr,
-                                            &frame);
     }
     if (!headless) {
         return Fail(NOPEUI_ERROR_NOT_SUPPORTED,

@@ -53,12 +53,6 @@ nopeui_result nopeui_window_show(nopeui_window window) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "window must not be null");
     }
     window->shown = true;
-    if (auto* host = nopeui::abi::HostWindowOf(window->surface)) {
-        if (!host->IsVisible()) {
-            host->Show();
-        }
-        return Succeed();
-    }
     // The first show is what creates and presents a native surface. A headless
     // backend has no native window to show, so it paints on demand instead.
     if (g_platform != nullptr &&

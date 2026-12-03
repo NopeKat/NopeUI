@@ -87,13 +87,61 @@ nopeui_result ResizeSurface(void* /*backend*/, nopeui_surface surface, double wi
     return NOPEUI_OK;
 }
 
+// Translates what the hosted window dispatches into the packet the engine
+// handed over, so the presentation-owning backend stays on the ABI side.
+void Relay(void* user, const nopeui::Window::Event& event) {
+    auto* surface = static_cast<nopeui_surface>(user);
+    if (surface == nullptr || surface->sink == nullptr) {
+        return;
+    }
+    nopeui_engine_event packet = NOPEUI_ENGINE_EVENT_INIT;
+    if (event.kind == nopeui::Window::Event::Kind::Input) {
+        packet.kind = NOPEUI_ENGINE_EVENT_INPUT;
+        packet.input = event.input;
+        packet.x = event.x;
+        packet.y = event.y;
+        packet.key = event.key;
+        packet.wheel = event.wheel;
+    } else {
+        packet.kind = NOPEUI_ENGINE_EVENT_ACCESSIBILITY;
+        packet.element = reinterpret_cast<nopeui_node>(event.element);
+        packet.action = event.action;
+    }
+    surface->sink(surface->sink_user, &packet);
+}
+
+nopeui_result AttachSurface(void* /*backend*/, nopeui_surface surface,
+                            nopeui_node content, nopeui_engine_event_fn sink,
+                            void* sink_user) {
+    if (surface == nullptr || surface->host.Get() == nullptr) {
+        return NOPEUI_ERROR_INVALID_ARGUMENT;
+    }
+    auto& host = *surface->host.Get();
+    if (content != nullptr) {
+        auto* element = reinterpret_cast<nopeui::Element*>(content);
+        if (host.Content() != element) {
+            host.SetContent(nopeui::Ref<nopeui::Element>(element));
+        }
+    }
+    surface->sink = sink;
+    surface->sink_user = sink_user;
+    host.SetObserver(sink == nullptr ? nullptr : &Relay, sink == nullptr ? nullptr : surface);
+    return NOPEUI_OK;
+}
+
 nopeui_result PresentSurface(void* /*backend*/, nopeui_surface surface,
                              const nopeui_draw_list* /*list*/,
                              const nopeui_frame* /*frame*/) {
     if (surface == nullptr || surface->host.Get() == nullptr) {
         return NOPEUI_ERROR_INVALID_ARGUMENT;
     }
-    surface->host->RenderFrame();
+    auto& host = *surface->host.Get();
+    // A host window is the only thing still holding the frame back here; the
+    // window layer owns pacing from this point on.
+    if (!host.IsVisible()) {
+        host.Show();
+    }
+    host.RenderFrame();
     return NOPEUI_OK;
 }
 
@@ -136,7 +184,7 @@ double RefreshRate(void* /*backend*/, nopeui_surface /*surface*/) {
 
 const nopeui_platform_surface kSurface{
     sizeof(nopeui_platform_surface), CreateSurface, DestroySurface, ResizeSurface,
-    PresentSurface, ReadPixels};
+    PresentSurface, ReadPixels, AttachSurface};
 
 const nopeui_platform_loop kLoop{sizeof(nopeui_platform_loop), RunLoop, Wake,
                                  RequestFrame, RefreshRate};
