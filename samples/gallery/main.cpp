@@ -52,6 +52,8 @@
 #include "nopeui/layout/layout_types.h"
 #include "nopeui/platform/window.h"
 #include "nopeui/theme/theme.h"
+#include "platform_text.h"
+#include "win32_backend.h"
 
 #include "adaptive_page.h"
 
@@ -583,6 +585,18 @@ Ref<Element> SectionPopups(Window* window) {
     return column;
 }
 
+bool g_packet_text = false;
+
+// The win32 packet reuses the DirectWrite run, so this switch changes who
+// shapes and paints the text without changing how it looks.
+void UseTextStack(bool packet) {
+    if (packet) {
+        nopeui::abi::UsePlatformText(nopeui::abi::BuiltinWin32Platform());
+    } else {
+        nopeui::abi::ClearPlatformText();
+    }
+}
+
 Ref<Element> SectionTheme(Window* window) {
     auto row = FlexPanel::Create(8.0f);
     row->SetWrap(true);
@@ -598,6 +612,22 @@ Ref<Element> SectionTheme(Window* window) {
     row->Add(dark);
     row->Add(contrast);
     row->Add(system);
+
+    // A text stack switch: controls shape their runs once and keep them, so the
+    // specimen is rewritten to make the new stack shape something right away.
+    auto specimen = Label::Create(g_packet_text ? L"Specimen: platform text packet"
+                                                : L"Specimen: DirectWrite");
+    Ref<Label> specimen_ref = specimen;
+    auto text_toggle = ToggleSwitch::Create(L"Platform text stack");
+    text_toggle->SetChecked(g_packet_text);
+    text_toggle->SetOnCheckedChanged([specimen_ref](bool checked) {
+        g_packet_text = checked;
+        UseTextStack(checked);
+        specimen_ref->SetText(checked ? L"Specimen: platform text packet"
+                                      : L"Specimen: DirectWrite");
+    });
+    row->Add(text_toggle);
+    row->Add(specimen);
     return row;
 }
 

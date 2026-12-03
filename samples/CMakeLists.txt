@@ -2,8 +2,9 @@ add_executable(nopeui_gallery WIN32
     gallery/main.cpp
 )
 
-target_link_libraries(nopeui_gallery PRIVATE nopeui_platform nopeui_controls nopeui_theme)
-target_include_directories(nopeui_gallery PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/common)
+target_link_libraries(nopeui_gallery PRIVATE nopeui_c nopeui_platform nopeui_controls nopeui_theme)
+target_include_directories(nopeui_gallery PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/common ${CMAKE_SOURCE_DIR}/src/abi)
 
 if(BUILD_TESTING)
     add_test(
