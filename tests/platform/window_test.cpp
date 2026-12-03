@@ -17,6 +17,12 @@ void Observe(void* /*user*/, int kind, double x, double /*y*/, int32_t /*key*/,
     g_observed_x = x;
 }
 
+int g_observed_action = -1;
+
+void ObserveAction(void* /*user*/, nopeui::Element* /*element*/, int action) {
+    g_observed_action = action;
+}
+
 }  // namespace
 
 int main() {
@@ -85,6 +91,12 @@ int main() {
     window->SetInputObserver(nullptr, nullptr);
     NOPEUI_CHECK(g_observed_kind == 0);
     NOPEUI_CHECK(g_observed_x > 0.0);
+
+    // Accessibility actions reach the observer once the engine applied them.
+    window->SetAccessibilityObserver(&ObserveAction, nullptr);
+    window->OnAccessibilityAction(nullptr, 2);
+    window->SetAccessibilityObserver(nullptr, nullptr);
+    NOPEUI_CHECK(g_observed_action == 2);
 
     window->Close();
     NOPEUI_CHECK(window->Handle() == nullptr);

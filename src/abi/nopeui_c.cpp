@@ -61,6 +61,8 @@ struct nopeui_window_s {
     nopeui_surface surface = nullptr;
     nopeui_input_fn input = nullptr;
     void* input_user = nullptr;
+    nopeui_accessible_fn accessible = nullptr;
+    void* accessible_user = nullptr;
 };
 namespace {
 
@@ -505,6 +507,16 @@ void InputBridge(void* user, int kind, double x, double y, int32_t key,
     window->input(window, kind, x, y, key, wheel, window->input_user);
 }
 
+// Accessibility actions are mirrored the same way, after the engine applied
+// them, so a host never has to second-guess the content tree.
+void AccessibleBridge(void* user, Element* element, int action) {
+    auto* window = static_cast<nopeui_window>(user);
+    if (window == nullptr || window->accessible == nullptr) {
+        return;
+    }
+    window->accessible(window, ToNode(element), action, window->accessible_user);
+}
+
 nopeui_result RenderWindow(nopeui_window window) {
     if (window == nullptr || !window->content) {
         return Fail(NOPEUI_ERROR_STATE, "window has no content");
@@ -547,6 +559,7 @@ nopeui_result RenderWindow(nopeui_window window) {
             host->SetContent(Ref<Element>(window->content.Get()));
         }
         host->SetInputObserver(&InputBridge, window);
+        host->SetAccessibilityObserver(&AccessibleBridge, window);
         if (!window->shown) {
             return Succeed();
         }
@@ -832,6 +845,7 @@ nopeui_result nopeui_window_close(nopeui_window window) {
         g_platform->surface != nullptr) {
         if (auto* host = nopeui::abi::HostWindowOf(window->surface)) {
             host->SetInputObserver(nullptr, nullptr);
+            host->SetAccessibilityObserver(nullptr, nullptr);
         }
         g_platform->surface->destroy(g_platform->backend, window->surface);
         window->surface = nullptr;
@@ -900,6 +914,16 @@ nopeui_result nopeui_window_on_input(nopeui_window window, nopeui_input_fn callb
     }
     window->input = callback;
     window->input_user = user;
+    return Succeed();
+}
+
+nopeui_result nopeui_window_on_accessible(nopeui_window window,
+                                          nopeui_accessible_fn callback, void* user) {
+    if (window == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "window must not be null");
+    }
+    window->accessible = callback;
+    window->accessible_user = user;
     return Succeed();
 }
 

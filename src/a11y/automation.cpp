@@ -632,6 +632,9 @@ public:
             return UIA_E_ELEMENTNOTENABLED;
         }
         element_->InvokeAccessibility();
+        if (window_ != nullptr) {
+            window_->OnAccessibilityAction(element_, 0);
+        }
         return S_OK;
     }
 
@@ -657,6 +660,9 @@ public:
             return UIA_E_ELEMENTNOTENABLED;
         }
         element_->ToggleAccessibility();
+        if (window_ != nullptr) {
+            window_->OnAccessibilityAction(element_, 1);
+        }
         return S_OK;
     }
 
@@ -694,6 +700,9 @@ public:
             return UIA_E_ELEMENTNOTENABLED;
         }
         element_->SelectAccessibility();
+        if (window_ != nullptr) {
+            window_->OnAccessibilityAction(element_, 2);
+        }
         return S_OK;
     }
 
@@ -726,7 +735,11 @@ public:
         if (!element_->IsEnabled()) {
             return UIA_E_ELEMENTNOTENABLED;
         }
-        return element_->SetAccessibilityValue(value) ? S_OK : E_FAIL;
+        const bool applied = element_->SetAccessibilityValue(value);
+        if (applied && window_ != nullptr) {
+            window_->OnAccessibilityAction(element_, 3);
+        }
+        return applied ? S_OK : E_FAIL;
     }
 
     HRESULT STDMETHODCALLTYPE get_Value(BSTR* value) override {
@@ -764,9 +777,11 @@ public:
         if (element_->IsAccessibilityRangeReadOnly()) {
             return UIA_E_NOTSUPPORTED;
         }
-        return element_->SetAccessibilityRangeValue(value)
-            ? S_OK
-            : E_FAIL;
+        const bool applied = element_->SetAccessibilityRangeValue(value);
+        if (applied && window_ != nullptr) {
+            window_->OnAccessibilityAction(element_, 4);
+        }
+        return applied ? S_OK : E_FAIL;
     }
 
     HRESULT STDMETHODCALLTYPE get_Value(double* value) override {
@@ -841,6 +856,9 @@ public:
         element_->SetAccessibilityScrollPercent(
             horizontal_percent,
             vertical_percent);
+        if (window_ != nullptr) {
+            window_->OnAccessibilityAction(element_, 5);
+        }
         return S_OK;
     }
 

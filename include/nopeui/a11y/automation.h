@@ -18,6 +18,11 @@ public:
     virtual Element* ContentElement() const noexcept = 0;
     virtual Element* FocusedElement() const noexcept = 0;
     virtual void FocusFromAccessibility(Element* element) noexcept = 0;
+
+    // Reports an action UIA performed on the element, so a host layer can mirror
+    // it. Actions are the nopeui_accessible_action values.
+    virtual void OnAccessibilityAction(Element* /*element*/,
+                                       int /*action*/) noexcept {}
 };
 
 // Returns true when the message was an accessibility request and result holds

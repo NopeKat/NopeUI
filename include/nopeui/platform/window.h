@@ -154,6 +154,12 @@ public:
     using InputObserver = void (*)(void* user, int kind, double x, double y,
                                    int32_t key, double wheel);
     void SetInputObserver(InputObserver observer, void* user) noexcept;
+
+    // Optional tap into accessibility actions UIA performs on an element, so a
+    // host layer can mirror them. Actions follow the public action values.
+    using AccessibilityObserver = void (*)(void* user, Element* element, int action);
+    void SetAccessibilityObserver(AccessibilityObserver observer, void* user) noexcept;
+    void OnAccessibilityAction(Element* element, int action) noexcept override;
     // DPI scale for client coordinates: 1.0 at 96 DPI.
     float DpiScale() const noexcept {
         return scale_;
@@ -256,6 +262,8 @@ private:
     StyleSheet* style_sheet_ = nullptr;
     InputObserver input_observer_ = nullptr;
     void* input_observer_user_ = nullptr;
+    AccessibilityObserver accessibility_observer_ = nullptr;
+    void* accessibility_observer_user_ = nullptr;
     Element* hovered_ = nullptr;
     Element* pressed_ = nullptr;
     Element* focused_ = nullptr;

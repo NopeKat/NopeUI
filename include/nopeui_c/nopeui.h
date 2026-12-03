@@ -296,6 +296,24 @@ NOPEUI_API nopeui_result nopeui_window_on_input(nopeui_window window,
                                                 nopeui_input_fn callback,
                                                 void* user);
 
+/* Accessibility actions a platform can perform on an element. */
+typedef enum nopeui_accessible_action {
+  NOPEUI_ACCESSIBLE_INVOKE = 0,
+  NOPEUI_ACCESSIBLE_TOGGLE = 1,
+  NOPEUI_ACCESSIBLE_SELECT = 2,
+  NOPEUI_ACCESSIBLE_SET_TEXT = 3,
+  NOPEUI_ACCESSIBLE_SET_RANGE = 4,
+  NOPEUI_ACCESSIBLE_SCROLL = 5
+} nopeui_accessible_action;
+
+/* Observes those actions after the engine applied them, so a host can mirror
+ * assistive input. `element` is borrowed and valid only during the call. */
+typedef void (*nopeui_accessible_fn)(nopeui_window window, nopeui_node element,
+                                     int32_t action, void* user);
+NOPEUI_API nopeui_result nopeui_window_on_accessible(nopeui_window window,
+                                                     nopeui_accessible_fn callback,
+                                                     void* user);
+
 /* -------------------------------------------------------------------------
  * Nodes
  * ---------------------------------------------------------------------- */
