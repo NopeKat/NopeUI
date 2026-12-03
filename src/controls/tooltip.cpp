@@ -42,6 +42,17 @@ Ref<ToolTip> ToolTip::Create(std::wstring text) noexcept {
     return tip;
 }
 
+void ToolTip::SetText(std::wstring text) noexcept {
+    if (text_ == text) {
+        return;
+    }
+    text_ = std::move(text);
+    if (label_) {
+        label_->SetText(text_);
+    }
+    InvalidateLayout();
+}
+
 ToolTip::~ToolTip() = default;
 
 Size ToolTip::MeasureOverride(Size) noexcept {

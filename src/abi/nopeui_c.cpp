@@ -4,6 +4,9 @@
 #include <Windows.h>
 
 #include "nopeui_c/nopeui.h"
+#include "nopeui_c/platform.h"
+
+#include "offscreen_backend.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -26,11 +29,15 @@
 #include "nopeui/controls/canvas.h"
 #include "nopeui/controls/check_box.h"
 #include "nopeui/controls/combo_box.h"
+#include "nopeui/controls/content_dialog.h"
 #include "nopeui/controls/dock_panel.h"
 #include "nopeui/controls/flex_panel.h"
 #include "nopeui/controls/fluid_grid.h"
+#include "nopeui/controls/flyout.h"
 #include "nopeui/controls/grid.h"
 #include "nopeui/controls/label.h"
+#include "nopeui/controls/list_box.h"
+#include "nopeui/controls/context_menu.h"
 #include "nopeui/controls/progress_bar.h"
 #include "nopeui/controls/radio_button.h"
 #include "nopeui/controls/scroll_viewer.h"
@@ -38,6 +45,7 @@
 #include "nopeui/controls/stack_panel.h"
 #include "nopeui/controls/text_box.h"
 #include "nopeui/controls/toggle_button.h"
+#include "nopeui/controls/tooltip.h"
 #include "nopeui/graphics/offscreen.h"
 #include "nopeui/layout/element.h"
 #include "nopeui/theme/theme.h"
@@ -48,7 +56,7 @@ struct nopeui_window_s {
     double width = 800.0;
     double height = 600.0;
     bool shown = false;
-    std::unique_ptr<nopeui::graphics::OffscreenSurface> surface;
+    nopeui_surface surface = nullptr;
 };
 
 namespace {
@@ -68,8 +76,18 @@ thread_local std::deque<std::wstring> g_borrowed;
 std::mutex g_copies_mutex;
 std::unordered_map<const void*, std::size_t> g_copies;
 
-std::unordered_map<Element*, std::vector<Element*>> g_children;
 std::unordered_map<Element*, std::vector<nopeui::Subscription>> g_subscriptions;
+
+// A dialog needs its host window to open, and its footer buttons report back by
+// result, so both live beside the element until it is released.
+struct DialogState {
+    nopeui_window window = nullptr;
+    int buttons = 0;
+    nopeui_event_fn handlers[3] = {nullptr, nullptr, nullptr};
+    void* users[3] = {nullptr, nullptr, nullptr};
+};
+
+std::unordered_map<Element*, DialogState> g_dialogs;
 
 bool g_initialized = false;
 
@@ -188,6 +206,18 @@ Ref<Element> CreateByType(std::wstring_view type) {
     }
     if (type == L"scroll_viewer") {
         return nopeui::ScrollViewer::Create();
+    }
+    if (type == L"list_box") {
+        return nopeui::ListBox::Create();
+    }
+    if (type == L"flyout") {
+        return nopeui::Flyout::Create();
+    }
+    if (type == L"menu_flyout") {
+        return nopeui::ContextMenu::Create();
+    }
+    if (type == L"tooltip") {
+        return nopeui::ToolTip::Create(L"");
     }
     return {};
 }
@@ -318,44 +348,59 @@ void DumpNode(Element* element, int depth, std::wstring* out) {
                   static_cast<double>(bounds.width), static_cast<double>(bounds.height),
                   static_cast<double>(bounds.x), static_cast<double>(bounds.y));
     out->append(line);
-    const auto found = g_children.find(element);
-    if (found == g_children.end()) {
-        return;
-    }
-    for (Element* child : found->second) {
+    std::vector<Element*> children;
+    element->CollectChildren(children);
+    for (Element* child : children) {
         DumpNode(child, depth + 1, out);
     }
 }
 
+const nopeui_platform* g_platform = nullptr;
+
 nopeui_result RenderWindow(nopeui_window window) {
     if (window == nullptr || !window->content) {
         return Fail(NOPEUI_ERROR_STATE, "window has no content");
+    }
+    if (g_platform == nullptr || g_platform->surface == nullptr) {
+        return Fail(NOPEUI_ERROR_STATE, "no backend surface is available");
     }
     const int width = static_cast<int>(window->width);
     const int height = static_cast<int>(window->height);
     if (width <= 0 || height <= 0) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "window size must be positive");
     }
-    if (!window->surface) {
-        auto created = nopeui::graphics::OffscreenSurface::Create(width, height, 96.0f);
-        if (!created.ok()) {
-            return Fail(NOPEUI_ERROR_INTERNAL, "cannot create the offscreen surface");
+    if (window->surface == nullptr) {
+        nopeui_surface_desc desc = NOPEUI_SURFACE_DESC_INIT;
+        desc.width = window->width;
+        desc.height = window->height;
+        desc.scale = 1.0;
+        const nopeui_result created = g_platform->surface->create(
+            g_platform->backend, &desc, &window->surface);
+        if (created != NOPEUI_OK) {
+            return Fail(created, "the backend cannot create a surface");
         }
-        window->surface = std::move(created.value());
+    }
+    auto* surface = nopeui::abi::OffscreenSurfaceOf(window->surface);
+    if (surface == nullptr) {
+        return Fail(NOPEUI_ERROR_NOT_SUPPORTED,
+                    "the active backend does not share its target in process");
     }
     window->content->SetTheme(&nopeui::LightTheme());
     window->content->Measure(nopeui::Size{static_cast<float>(window->width),
                                           static_cast<float>(window->height)});
     window->content->Arrange(nopeui::Rect{0.0f, 0.0f, static_cast<float>(window->width),
                                           static_cast<float>(window->height)});
-    if (!window->surface->BeginDraw().ok()) {
+    if (!surface->BeginDraw().ok()) {
         return Fail(NOPEUI_ERROR_INTERNAL, "cannot begin the offscreen draw");
     }
-    window->content->Paint(window->surface->Target());
-    if (!window->surface->EndDraw().ok()) {
+    window->content->Paint(surface->Target());
+    if (!surface->EndDraw().ok()) {
         return Fail(NOPEUI_ERROR_INTERNAL, "cannot end the offscreen draw");
     }
-    return Succeed();
+    nopeui_frame frame = NOPEUI_FRAME_INIT;
+    frame.scale = 1.0;
+    return g_platform->surface->present(g_platform->backend, window->surface, nullptr,
+                                        &frame);
 }
 
 }  // namespace
@@ -429,14 +474,53 @@ nopeui_result nopeui_init(const nopeui_init_desc* desc) {
     if (g_initialized) {
         return Succeed();
     }
+    const nopeui_platform* requested = nullptr;
+    if (desc != nullptr) {
+        requested = ReadField<const nopeui_platform*>(
+            desc, desc->size, offsetof(nopeui_init_desc, platform), nullptr);
+    }
+    if (requested != nullptr) {
+        const nopeui_result accepted = nopeui_platform_set(requested, nullptr);
+        if (accepted != NOPEUI_OK) {
+            return accepted;
+        }
+    }
+    if (g_platform == nullptr) {
+        g_platform = nopeui::abi::BuiltinOffscreenPlatform();
+    }
     g_initialized = true;
     return Succeed();
 }
 
+nopeui_result nopeui_platform_set(const nopeui_platform* platform,
+                                  const nopeui_host* host) {
+    if (platform == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "platform must not be null");
+    }
+    if (platform->size < sizeof(nopeui_platform)) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "platform packet is too small");
+    }
+    const std::uint32_t required = NOPEUI_PLATFORM_VERSION;
+    if ((platform->version >> 16) != (required >> 16)) {
+        return Fail(NOPEUI_ERROR_NOT_SUPPORTED, "platform ABI major version differs");
+    }
+    if (platform->surface == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "a backend must offer surfaces");
+    }
+    g_platform = platform;
+    static_cast<void>(host);
+    return Succeed();
+}
+
+const nopeui_platform* nopeui_platform_current(void) {
+    return g_platform;
+}
+
 void nopeui_shutdown(void) {
     g_subscriptions.clear();
-    g_children.clear();
+    g_dialogs.clear();
     g_borrowed.clear();
+    g_platform = nullptr;
     g_initialized = false;
 }
 
@@ -520,8 +604,12 @@ nopeui_result nopeui_window_close(nopeui_window window) {
     if (window == nullptr) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "window must not be null");
     }
+    if (window->surface != nullptr && g_platform != nullptr &&
+        g_platform->surface != nullptr) {
+        g_platform->surface->destroy(g_platform->backend, window->surface);
+        window->surface = nullptr;
+    }
     window->content = Ref<Element>();
-    window->surface.reset();
     delete window;
     return Succeed();
 }
@@ -559,7 +647,11 @@ nopeui_result nopeui_window_render_png(nopeui_window window, nopeui_str path) {
     if (utf8.empty()) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "path must not be empty");
     }
-    if (!window->surface->SavePng(utf8).ok()) {
+    auto* surface = nopeui::abi::OffscreenSurfaceOf(window->surface);
+    if (surface == nullptr) {
+        return Fail(NOPEUI_ERROR_NOT_SUPPORTED, "the backend surface is not readable");
+    }
+    if (!surface->SavePng(utf8).ok()) {
         return Fail(NOPEUI_ERROR_INTERNAL, "cannot write the image");
     }
     return Succeed();
@@ -597,12 +689,9 @@ nopeui_result nopeui_node_append_child(nopeui_node parent, nopeui_node child) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "parent and child are required");
     }
     Element* parent_element = ToElement(parent);
-    Element* child_element = ToElement(child);
-    if (!AppendChild(parent_element, child_element)) {
+    if (!AppendChild(parent_element, ToElement(child))) {
         return Fail(NOPEUI_ERROR_NOT_SUPPORTED, "the parent takes no children");
     }
-    // The container now owns one reference, which came from the caller.
-    g_children[parent_element].push_back(child_element);
     return Succeed();
 }
 
@@ -611,62 +700,53 @@ nopeui_result nopeui_node_insert_child(nopeui_node parent, uint32_t index,
     if (parent == nullptr || child == nullptr) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "parent and child are required");
     }
-    auto& list = g_children[ToElement(parent)];
-    if (index > list.size()) {
+    std::vector<Element*> children;
+    ToElement(parent)->CollectChildren(children);
+    if (index > children.size()) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "index is out of range");
     }
-    if (!AppendChild(ToElement(parent), ToElement(child))) {
-        return Fail(NOPEUI_ERROR_NOT_SUPPORTED, "the parent takes no children");
+    // Containers expose appending only, so only the tail position is honoured.
+    if (index != children.size()) {
+        return Fail(NOPEUI_ERROR_NOT_SUPPORTED,
+                    "containers only insert at the end in this build");
     }
-    list.insert(list.begin() + index, ToElement(child));
-    return Succeed();
+    return nopeui_node_append_child(parent, child);
 }
 
 nopeui_result nopeui_node_remove_child(nopeui_node parent, nopeui_node child) {
     if (parent == nullptr || child == nullptr) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "parent and child are required");
     }
-    auto found = g_children.find(ToElement(parent));
-    if (found == g_children.end()) {
-        return Fail(NOPEUI_ERROR_NOT_FOUND, "the parent has no children");
-    }
-    auto& list = found->second;
-    const auto position = std::find(list.begin(), list.end(), ToElement(child));
-    if (position == list.end()) {
-        return Fail(NOPEUI_ERROR_NOT_FOUND, "the child is not attached");
-    }
-    list.erase(position);
-    return Succeed();
+    // No container exposes removal yet; the tree is append only for now.
+    return Fail(NOPEUI_ERROR_NOT_SUPPORTED, "containers do not remove children yet");
 }
 
 nopeui_result nopeui_node_clear_children(nopeui_node node) {
     if (node == nullptr) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "node must not be null");
     }
-    g_children[ToElement(node)].clear();
-    return Succeed();
+    return Fail(NOPEUI_ERROR_NOT_SUPPORTED, "containers do not clear children yet");
 }
 
 uint32_t nopeui_node_child_count(nopeui_node node) {
     if (node == nullptr) {
         return 0;
     }
-    const auto found = g_children.find(ToElement(node));
-    if (found == g_children.end()) {
-        return 0;
-    }
-    return static_cast<uint32_t>(found->second.size());
+    std::vector<Element*> children;
+    ToElement(node)->CollectChildren(children);
+    return static_cast<uint32_t>(children.size());
 }
 
 nopeui_node nopeui_node_child(nopeui_node node, uint32_t index) {
     if (node == nullptr) {
         return nullptr;
     }
-    const auto found = g_children.find(ToElement(node));
-    if (found == g_children.end() || index >= found->second.size()) {
+    std::vector<Element*> children;
+    ToElement(node)->CollectChildren(children);
+    if (index >= children.size()) {
         return nullptr;
     }
-    return ToNode(found->second[index]);
+    return ToNode(children[index]);
 }
 
 nopeui_result nopeui_node_apply(nopeui_node node, const nopeui_prop* props, uint32_t count) {
@@ -887,6 +967,422 @@ nopeui_result nopeui_text_box_set_placeholder(nopeui_text_box text_box,
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "handle is not a text box");
     }
     target->SetPlaceholder(Widen(text));
+    return Succeed();
+}
+
+nopeui_result nopeui_combo_box_create(nopeui_combo_box* combo_box) {
+    if (combo_box == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "combo box output is required");
+    }
+    Ref<Element> created = nopeui::ComboBox::Create();
+    created->AddRef();
+    *combo_box = ToNode(created.Get());
+    return Succeed();
+}
+
+nopeui_result nopeui_combo_box_add_item(nopeui_combo_box combo_box, nopeui_str text) {
+    auto* target = dynamic_cast<nopeui::ComboBox*>(ToElement(combo_box));
+    if (target == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "handle is not a combo box");
+    }
+    std::vector<std::wstring> items;
+    items.reserve(target->ItemCount() + 1);
+    for (std::size_t index = 0; index < target->ItemCount(); ++index) {
+        items.push_back(target->ItemText(index));
+    }
+    items.push_back(Widen(text));
+    target->SetItems(std::move(items));
+    return Succeed();
+}
+
+nopeui_result nopeui_combo_box_clear_items(nopeui_combo_box combo_box) {
+    auto* target = dynamic_cast<nopeui::ComboBox*>(ToElement(combo_box));
+    if (target == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "handle is not a combo box");
+    }
+    target->SetItems({});
+    return Succeed();
+}
+
+nopeui_result nopeui_combo_box_set_selected(nopeui_combo_box combo_box,
+                                            int32_t index) {
+    auto* target = dynamic_cast<nopeui::ComboBox*>(ToElement(combo_box));
+    if (target == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "handle is not a combo box");
+    }
+    if (index < 0) {
+        target->ClearSelection();
+        return Succeed();
+    }
+    if (static_cast<std::size_t>(index) >= target->ItemCount()) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "index is out of range");
+    }
+    target->SetSelectedIndex(static_cast<std::size_t>(index));
+    return Succeed();
+}
+
+nopeui_result nopeui_combo_box_selected(nopeui_combo_box combo_box, int32_t* index) {
+    if (index == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "index output is required");
+    }
+    auto* target = dynamic_cast<nopeui::ComboBox*>(ToElement(combo_box));
+    if (target == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "handle is not a combo box");
+    }
+    const std::size_t selected = target->SelectedIndex();
+    *index = selected == nopeui::ComboBox::kNoSelection
+                 ? -1
+                 : static_cast<int32_t>(selected);
+    return Succeed();
+}
+
+nopeui_result nopeui_list_box_create(nopeui_list_box* list_box) {
+    if (list_box == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "list box output is required");
+    }
+    Ref<Element> created = nopeui::ListBox::Create();
+    created->AddRef();
+    *list_box = ToNode(created.Get());
+    return Succeed();
+}
+
+nopeui_result nopeui_list_box_add_item(nopeui_list_box list_box, nopeui_str text) {
+    auto* target = dynamic_cast<nopeui::ListBox*>(ToElement(list_box));
+    if (target == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "handle is not a list box");
+    }
+    std::vector<std::wstring> items;
+    items.reserve(target->ItemCount() + 1);
+    for (std::size_t index = 0; index < target->ItemCount(); ++index) {
+        items.push_back(target->ItemText(index));
+    }
+    items.push_back(Widen(text));
+    target->SetItems(std::move(items));
+    return Succeed();
+}
+
+nopeui_result nopeui_list_box_clear_items(nopeui_list_box list_box) {
+    auto* target = dynamic_cast<nopeui::ListBox*>(ToElement(list_box));
+    if (target == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "handle is not a list box");
+    }
+    target->SetItems({});
+    return Succeed();
+}
+
+nopeui_result nopeui_list_box_set_selected(nopeui_list_box list_box, int32_t index) {
+    auto* target = dynamic_cast<nopeui::ListBox*>(ToElement(list_box));
+    if (target == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "handle is not a list box");
+    }
+    if (index < 0) {
+        target->ClearSelection();
+        return Succeed();
+    }
+    if (static_cast<std::size_t>(index) >= target->ItemCount()) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "index is out of range");
+    }
+    target->SetSelectedIndex(static_cast<std::size_t>(index));
+    return Succeed();
+}
+
+nopeui_result nopeui_content_dialog_create(nopeui_window window,
+                                           nopeui_content_dialog* dialog) {
+    if (window == nullptr || dialog == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "window and output are required");
+    }
+    if (!window->content) {
+        return Fail(NOPEUI_ERROR_STATE, "the window needs content before a dialog");
+    }
+    Ref<nopeui::ContentDialog> created = nopeui::ContentDialog::Create();
+    created->AddRef();
+    Element* raw = created.Get();
+    g_dialogs[raw] = DialogState{window, 0, {}, {}};
+    created->SetOnResult([raw](nopeui::ContentDialogResult result) {
+        const auto found = g_dialogs.find(raw);
+        if (found == g_dialogs.end()) {
+            return;
+        }
+        const int index = result == nopeui::ContentDialogResult::Primary
+                              ? 0
+                              : (result == nopeui::ContentDialogResult::Secondary ? 1 : 2);
+        nopeui_event_fn callback = found->second.handlers[index];
+        if (callback == nullptr) {
+            return;
+        }
+        nopeui_event event{};
+        event.size = sizeof(nopeui_event);
+        event.kind = NOPEUI_EVENT_CLICK;
+        event.target = ToNode(raw);
+        callback(found->second.users[index], &event);
+    });
+    *dialog = ToNode(raw);
+    return Succeed();
+}
+
+nopeui_result nopeui_content_dialog_set_title(nopeui_content_dialog dialog,
+                                              nopeui_str title) {
+    auto* target = dynamic_cast<nopeui::ContentDialog*>(ToElement(dialog));
+    if (target == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "handle is not a dialog");
+    }
+    target->SetTitle(Widen(title));
+    return Succeed();
+}
+
+nopeui_result nopeui_content_dialog_set_message(nopeui_content_dialog dialog,
+                                                nopeui_str message) {
+    auto* target = dynamic_cast<nopeui::ContentDialog*>(ToElement(dialog));
+    if (target == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "handle is not a dialog");
+    }
+    target->SetMessage(Widen(message));
+    return Succeed();
+}
+
+nopeui_result nopeui_content_dialog_add_button(nopeui_content_dialog dialog,
+                                               nopeui_str text,
+                                               nopeui_event_fn callback, void* user) {
+    auto* target = dynamic_cast<nopeui::ContentDialog*>(ToElement(dialog));
+    if (target == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "handle is not a dialog");
+    }
+    const auto found = g_dialogs.find(target);
+    if (found == g_dialogs.end()) {
+        return Fail(NOPEUI_ERROR_STATE, "the dialog was not created by this ABI");
+    }
+    DialogState& state = found->second;
+    if (state.buttons >= 3) {
+        return Fail(NOPEUI_ERROR_STATE, "a dialog takes at most three buttons");
+    }
+    const std::wstring caption = Widen(text);
+    switch (state.buttons) {
+        case 0:
+            target->SetPrimaryButtonText(caption);
+            break;
+        case 1:
+            target->SetSecondaryButtonText(caption);
+            break;
+        default:
+            target->SetCloseButtonText(caption);
+            break;
+    }
+    state.handlers[state.buttons] = callback;
+    state.users[state.buttons] = user;
+    ++state.buttons;
+    return Succeed();
+}
+
+nopeui_result nopeui_content_dialog_show(nopeui_content_dialog dialog) {
+    auto* target = dynamic_cast<nopeui::ContentDialog*>(ToElement(dialog));
+    if (target == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "handle is not a dialog");
+    }
+    const auto found = g_dialogs.find(target);
+    if (found == g_dialogs.end() || found->second.window == nullptr) {
+        return Fail(NOPEUI_ERROR_STATE, "the dialog lost its host window");
+    }
+    nopeui_window window = found->second.window;
+    if (!window->content) {
+        return Fail(NOPEUI_ERROR_STATE, "the host window has no content");
+    }
+    target->Show(*window->content.Get());
+    return Succeed();
+}
+
+nopeui_result nopeui_content_dialog_close(nopeui_content_dialog dialog) {
+    auto* target = dynamic_cast<nopeui::ContentDialog*>(ToElement(dialog));
+    if (target == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "handle is not a dialog");
+    }
+    target->Hide();
+    return Succeed();
+}
+
+nopeui_result nopeui_flyout_create(nopeui_flyout* flyout) {
+    if (flyout == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "flyout output is required");
+    }
+    Ref<Element> created = nopeui::Flyout::Create();
+    created->AddRef();
+    *flyout = ToNode(created.Get());
+    return Succeed();
+}
+
+nopeui_result nopeui_flyout_set_content(nopeui_flyout flyout, nopeui_node content) {
+    auto* target = dynamic_cast<nopeui::Flyout*>(ToElement(flyout));
+    if (target == nullptr || content == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "flyout and content are required");
+    }
+    target->SetContent(Ref<Element>(ToElement(content)));
+    return Succeed();
+}
+
+nopeui_result nopeui_flyout_show_at(nopeui_flyout flyout, nopeui_node anchor) {
+    if (flyout == nullptr || anchor == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "flyout and anchor are required");
+    }
+    Element* popup = ToElement(flyout);
+    popup->AddRef();
+    ToElement(anchor)->RequestPopup(Ref<Element>(popup), nopeui::Point{});
+    return Succeed();
+}
+
+nopeui_result nopeui_flyout_close(nopeui_flyout flyout) {
+    if (flyout == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "flyout must not be null");
+    }
+    // Dismissal belongs to the window that hosts the popup.
+    return Fail(NOPEUI_ERROR_NOT_SUPPORTED, "the window closes popups, not the ABI");
+}
+
+nopeui_result nopeui_menu_flyout_create(nopeui_menu_flyout* menu) {
+    if (menu == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "menu output is required");
+    }
+    Ref<Element> created = nopeui::ContextMenu::Create();
+    created->AddRef();
+    *menu = ToNode(created.Get());
+    return Succeed();
+}
+
+nopeui_result nopeui_menu_flyout_add_item(nopeui_menu_flyout menu, nopeui_str text,
+                                          nopeui_event_fn callback, void* user) {
+    auto* target = dynamic_cast<nopeui::ContextMenu*>(ToElement(menu));
+    if (target == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "handle is not a menu flyout");
+    }
+    Element* self = ToElement(menu);
+    target->AddItem(Widen(text), [self, callback, user]() {
+        if (callback == nullptr) {
+            return;
+        }
+        nopeui_event event{};
+        event.size = sizeof(nopeui_event);
+        event.kind = NOPEUI_EVENT_CLICK;
+        event.target = ToNode(self);
+        callback(user, &event);
+    });
+    return Succeed();
+}
+
+nopeui_result nopeui_menu_flyout_add_separator(nopeui_menu_flyout menu) {
+    auto* target = dynamic_cast<nopeui::ContextMenu*>(ToElement(menu));
+    if (target == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "handle is not a menu flyout");
+    }
+    target->AddSeparator();
+    return Succeed();
+}
+
+nopeui_result nopeui_tooltip_create(nopeui_tooltip* tooltip) {
+    if (tooltip == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "tooltip output is required");
+    }
+    Ref<Element> created = nopeui::ToolTip::Create(L"");
+    created->AddRef();
+    *tooltip = ToNode(created.Get());
+    return Succeed();
+}
+
+nopeui_result nopeui_tooltip_set_text(nopeui_tooltip tooltip, nopeui_str text) {
+    auto* target = dynamic_cast<nopeui::ToolTip*>(ToElement(tooltip));
+    if (target == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "handle is not a tooltip");
+    }
+    target->SetText(Widen(text));
+    return Succeed();
+}
+
+nopeui_result nopeui_scroll_viewer_create(nopeui_scroll_viewer* viewer) {
+    if (viewer == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "scroll viewer output is required");
+    }
+    Ref<Element> created = nopeui::ScrollViewer::Create();
+    created->AddRef();
+    *viewer = ToNode(created.Get());
+    return Succeed();
+}
+
+nopeui_result nopeui_scroll_viewer_set_content(nopeui_scroll_viewer viewer,
+                                               nopeui_node content) {
+    auto* target = dynamic_cast<nopeui::ScrollViewer*>(ToElement(viewer));
+    if (target == nullptr || content == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "viewer and content are required");
+    }
+    target->SetChild(Ref<Element>(ToElement(content)));
+    return Succeed();
+}
+
+nopeui_result nopeui_scroll_viewer_scroll_to(nopeui_scroll_viewer viewer, double x,
+                                             double y) {
+    auto* target = dynamic_cast<nopeui::ScrollViewer*>(ToElement(viewer));
+    if (target == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "handle is not a scroll viewer");
+    }
+    target->SetHorizontalOffset(static_cast<float>(x));
+    target->SetVerticalOffset(static_cast<float>(y));
+    return Succeed();
+}
+
+nopeui_result nopeui_slider_create(nopeui_slider* slider) {
+    if (slider == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "slider output is required");
+    }
+    Ref<Element> created = nopeui::Slider::Create();
+    created->AddRef();
+    *slider = ToNode(created.Get());
+    return Succeed();
+}
+
+nopeui_result nopeui_slider_set_range(nopeui_slider slider, double minimum,
+                                      double maximum) {
+    auto* target = dynamic_cast<nopeui::Slider*>(ToElement(slider));
+    if (target == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "handle is not a slider");
+    }
+    target->SetRange(minimum, maximum);
+    return Succeed();
+}
+
+nopeui_result nopeui_slider_set_value(nopeui_slider slider, double value) {
+    auto* target = dynamic_cast<nopeui::Slider*>(ToElement(slider));
+    if (target == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "handle is not a slider");
+    }
+    target->SetValue(value);
+    return Succeed();
+}
+
+nopeui_result nopeui_slider_value(nopeui_slider slider, double* value) {
+    if (value == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "value output is required");
+    }
+    auto* target = dynamic_cast<nopeui::Slider*>(ToElement(slider));
+    if (target == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "handle is not a slider");
+    }
+    *value = target->Value();
+    return Succeed();
+}
+
+nopeui_result nopeui_progress_bar_create(nopeui_progress_bar* progress_bar) {
+    if (progress_bar == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "progress bar output is required");
+    }
+    Ref<Element> created = nopeui::ProgressBar::Create();
+    created->AddRef();
+    *progress_bar = ToNode(created.Get());
+    return Succeed();
+}
+
+nopeui_result nopeui_progress_bar_set_value(nopeui_progress_bar progress_bar,
+                                            double value) {
+    auto* target = dynamic_cast<nopeui::ProgressBar*>(ToElement(progress_bar));
+    if (target == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "handle is not a progress bar");
+    }
+    target->SetValue(static_cast<float>(value));
     return Succeed();
 }
 

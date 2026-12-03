@@ -17,6 +17,12 @@ public:
 
     ~ToolTip() override;
 
+    // Replaces the single line of helper text.
+    void SetText(std::wstring text) noexcept;
+    const std::wstring& Text() const noexcept {
+        return text_;
+    }
+
     std::wstring_view TypeName() const noexcept override {
         return L"ToolTip";
     }
