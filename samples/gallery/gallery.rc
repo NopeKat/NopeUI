@@ -1,0 +1,4 @@
+// The icon of the gallery executable itself. Explorer, the taskbar and the
+// Alt+Tab switcher read it from the image, so it must be linked in rather than
+// applied at runtime.
+1 ICON "../../assets/nopeui-icon.ico"

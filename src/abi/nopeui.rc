@@ -3,6 +3,10 @@
 // without opening it.
 #include <winres.h>
 
+// The file icon shown by Explorer and the shell. Resource id 1 is the lowest
+// icon in the file, which is the one Windows picks for the generic file icon.
+1 ICON "../../assets/nopeui-icon.ico"
+
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION 0,0,0,0
  PRODUCTVERSION 0,0,0,0

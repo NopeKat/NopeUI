@@ -2,6 +2,12 @@ add_executable(nopeui_gallery WIN32
     gallery/main.cpp
 )
 
+# The executable carries its own icon so Explorer, the taskbar and the Alt+Tab
+# switcher show the product mark without the app touching the window at run time.
+if(MSVC)
+    target_sources(nopeui_gallery PRIVATE gallery/gallery.rc)
+endif()
+
 target_link_libraries(nopeui_gallery PRIVATE nopeui_c nopeui_platform nopeui_controls nopeui_theme)
 target_include_directories(nopeui_gallery PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/common ${CMAKE_SOURCE_DIR}/src/abi)
