@@ -51,12 +51,23 @@ void ListBoxItem::SetText(std::wstring text) noexcept {
     text_ = std::move(text);
     run_.reset();
     if (!text_.empty()) {
-        auto created = graphics::TextRun::Create(text_, graphics::TextStyle{});
+        auto created = graphics::TextRun::Create(text_, text_style_);
         if (created.ok()) {
             run_ = std::move(created.value());
         }
     }
     InvalidateLayout();
+}
+
+void ListBoxItem::SetTextStyle(graphics::TextStyle style) noexcept {
+    if (text_style_ == style) {
+        return;
+    }
+    text_style_ = std::move(style);
+    // Rebuild the run so the row paints at the new size at once, without
+    // waiting for the next bind.
+    std::wstring text = text_;
+    SetText(std::move(text));
 }
 
 void ListBoxItem::SetOwner(ListBox* owner, std::size_t index) noexcept {

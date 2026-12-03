@@ -37,6 +37,7 @@ void ListBox::Initialize() noexcept {
         [this](Element* element, std::size_t index) {
             auto* item = static_cast<ListBoxItem*>(element);
             item->SetOwner(this, index);
+            item->SetTextStyle(item_text_style_);
             item->SetText(index < items_.size() ? items_[index] : kEmptyText);
             item->SetSelected(index == selected_);
         });
@@ -101,6 +102,20 @@ void ListBox::SetItemHeight(float height) noexcept {
 
 float ListBox::ItemHeight() const noexcept {
     return item_height_;
+}
+
+void ListBox::SetItemTextStyle(graphics::TextStyle style) noexcept {
+    if (item_text_style_ == style) {
+        return;
+    }
+    item_text_style_ = std::move(style);
+    for (std::size_t index = 0; index < items_.size(); ++index) {
+        Element* container = panel_->ContainerFor(index);
+        if (container != nullptr) {
+            static_cast<ListBoxItem*>(container)->SetTextStyle(item_text_style_);
+        }
+    }
+    InvalidateLayout();
 }
 
 void ListBox::SetExternalScroll(bool external) noexcept {

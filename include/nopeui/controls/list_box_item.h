@@ -26,6 +26,9 @@ public:
     const std::wstring& Text() const noexcept {
         return text_;
     }
+    // The owner pushes its row type down here on every bind, so a restyle also
+    // reaches rows that were recycled rather than recreated.
+    void SetTextStyle(graphics::TextStyle style) noexcept;
 
     void SetOwner(ListBox* owner, std::size_t index) noexcept;
     void SetSelected(bool selected) noexcept;
@@ -76,6 +79,7 @@ private:
     // focus visual for keyboard navigation, so the press path suppresses it.
     bool pointer_focus_ = false;
     bool selected_ = false;
+    graphics::TextStyle text_style_{};
     bool hovered_ = false;
     bool pressed_ = false;
 };

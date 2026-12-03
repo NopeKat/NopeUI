@@ -10,6 +10,7 @@
 #include "nopeui/base/ref.h"
 #include "nopeui/controls/virtual_scroll_host.h"
 #include "nopeui/controls/virtualizing_panel.h"
+#include "nopeui/graphics/text.h"
 #include "nopeui/layout/element.h"
 
 namespace nopeui {
@@ -46,6 +47,13 @@ public:
 
     void SetItemHeight(float height) noexcept;
     float ItemHeight() const noexcept;
+
+    // Type for every row, including rows the panel realizes later. Rows keep
+    // their fixed height, so this changes the text size only.
+    void SetItemTextStyle(graphics::TextStyle style) noexcept;
+    const graphics::TextStyle& ItemTextStyle() const noexcept {
+        return item_text_style_;
+    }
 
     void SetSelectedIndex(std::size_t index) noexcept;
     std::size_t SelectedIndex() const noexcept {
@@ -101,6 +109,7 @@ private:
     std::function<void(std::size_t)> selection_changed_;
     std::size_t selected_ = kNoItemIndex;
     float item_height_ = 32.0f;
+    graphics::TextStyle item_text_style_{};
     Size external_viewport_{};
     bool external_scroll_ = false;
 };
