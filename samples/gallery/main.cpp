@@ -223,7 +223,7 @@ Ref<Element> SectionBasics() {
     return column;
 }
 
-Ref<Element> SectionPanels() {    auto column = StackPanel::Create(10.0f);
+Ref<Element> SectionPanels(std::vector<Ref<ComboBox>>* combos) {    auto column = StackPanel::Create(10.0f);
 
     auto grid = Grid::Create();
     grid->SetColumns({AutoLength(), StarLength(1.0f), StarLength(1.0f)});
@@ -286,6 +286,9 @@ Ref<Element> SectionPanels() {    auto column = StackPanel::Create(10.0f);
     });
     justify_row->Add(Label::Create(L"Justify"));
     justify_row->Add(justify);
+    if (combos != nullptr) {
+        combos->push_back(justify);
+    }
     column->Add(justify_row);
     column->Add(fluid);
 
@@ -667,11 +670,28 @@ std::size_t PageIndex(PageId id) {
     return static_cast<std::size_t>(id);
 }
 
+// Every fluid type step on the page keeps its two ends here: the page title,
+// the card heading, the sidebar rows, the dropdown captions and the body line
+// height all read from this table instead of repeating numbers per apply pass.
+struct FluidType {
+    float start = 0.0f;
+    float end = 0.0f;
+
+    float At(float width) const {
+        return nopeui::FluidValue(width, 520.0f, 1200.0f, start, end);
+    }
+};
+
+constexpr FluidType kPageTitleType{20.0f, 22.0f};
+constexpr FluidType kCardHeadingType{15.0f, 17.0f};
+constexpr FluidType kNavRowType{12.5f, 13.5f};
+constexpr FluidType kBodyLineSpacing{1.3f, 1.55f};
+
 // The page title flows with the content width instead of stepping at the
 // breakpoints: 20 DIP at the narrow end, 22 DIP at the wide end, linear between.
 graphics::TextStyle TitleStyle(float content_width) {
     graphics::TextStyle style = PageTitleStyle();
-    style.size = nopeui::FluidValue(content_width, 520.0f, 1200.0f, 20.0f, 22.0f);
+    style.size = kPageTitleType.At(content_width);
     style.wrap = content_width < 1000.0f;
     return style;
 }
@@ -692,6 +712,7 @@ struct Shell {
     Ref<TextBox> search;
     Ref<Label> sample_group;
     Ref<Label> app_group;
+    std::vector<Ref<ComboBox>> combos;
     Ref<ListBox> sample_list;
     Ref<ListBox> app_list;
     Ref<StackPanel> pages[kPageCount];
@@ -855,7 +876,7 @@ Ref<StackPanel> Shell::BuildPage(PageId id) {
             stack->Add(Card(L"Controls", SectionBasics()));
             break;
         case PageId::Panels:
-            stack->Add(Card(L"Layout panels", SectionPanels()));
+            stack->Add(Card(L"Layout panels", SectionPanels(&combos)));
             break;
         case PageId::Popups:
             stack->Add(Card(L"Popups and accessibility", SectionPopups(window)));
@@ -943,7 +964,7 @@ void Shell::ApplyWidth(float width) {
 
     // Body copy keeps its size but its line height is fluid, so paragraphs get
     // airier as the page widens instead of staying at one fixed rhythm.
-    const float line_spacing = nopeui::FluidValue(width, 520.0f, 1200.0f, 1.3f, 1.55f);
+    const float line_spacing = kBodyLineSpacing.At(width);
     note_line_spacing = line_spacing;
     for (NoteEntry& entry : NoteEntries()) {
         entry.base.line_spacing = line_spacing;
@@ -951,7 +972,7 @@ void Shell::ApplyWidth(float width) {
     }
 
     // Card headings follow the page title down one step of the type scale.
-    const float heading_size = nopeui::FluidValue(content_width, 520.0f, 1200.0f, 15.0f, 17.0f);
+    const float heading_size = kCardHeadingType.At(content_width);
     heading_size_dip = heading_size;
     for (HeadingEntry& entry : HeadingEntries()) {
         entry.base.size = heading_size;
@@ -961,13 +982,20 @@ void Shell::ApplyWidth(float width) {
     // The sidebar rows follow the same scale, one step below the headings. The
     // rows keep their 32 DIP height, only the type flows.
     graphics::TextStyle nav_style;
-    nav_style.size = nopeui::FluidValue(width, 520.0f, 1200.0f, 12.5f, 13.5f);
+    nav_style.size = kNavRowType.At(width);
     nav_text_size_dip = nav_style.size;
     if (sample_list) {
         sample_list->SetItemTextStyle(nav_style);
     }
     if (app_list) {
         app_list->SetItemTextStyle(nav_style);
+    }
+    // Dropdowns follow the same step, so the closed value and the open list
+    // share one size.
+    for (const Ref<ComboBox>& combo : combos) {
+        if (combo) {
+            combo->SetTextStyle(nav_style);
+        }
     }
     // The compact strip shows only in the narrow band, but it follows the same
     // curve so the labels never jump when the pane folds away.
