@@ -305,6 +305,29 @@ if(NOPEUI_PYTHON_EXECUTABLE)
                 --check)
     set_tests_properties(nopeui_c.bindings_in_sync PROPERTIES TIMEOUT 120)
 
+    # The same schema feeds the C# and Rust wrappers, and each committed file
+    # must match what the DLL reflects today.
+    add_test(NAME nopeui_c.bindings_cs_sync
+        COMMAND ${NOPEUI_PYTHON_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tools/bindings/python/generate_bindings.py
+                $<TARGET_FILE:nopeui_c_dll>
+                ${CMAKE_SOURCE_DIR}/tools/bindings/csharp/NopeUI.g.cs
+                --lang=cs --check)
+    set_tests_properties(nopeui_c.bindings_cs_sync PROPERTIES TIMEOUT 120)
+
+    add_test(NAME nopeui_c.bindings_rust_sync
+        COMMAND ${NOPEUI_PYTHON_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tools/bindings/python/generate_bindings.py
+                $<TARGET_FILE:nopeui_c_dll>
+                ${CMAKE_SOURCE_DIR}/tools/bindings/rust/src/lib.rs
+                --lang=rust --check)
+    set_tests_properties(nopeui_c.bindings_rust_sync PROPERTIES TIMEOUT 120)
+
+    add_test(NAME nopeui_c.bindings_overrides
+        COMMAND ${NOPEUI_PYTHON_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tools/bindings/python/overrides_test.py)
+    set_tests_properties(nopeui_c.bindings_overrides PROPERTIES TIMEOUT 120)
+
     # Every declared export must exist in the DLL: the header is the contract.
     add_test(NAME nopeui_c.exports
         COMMAND ${NOPEUI_PYTHON_EXECUTABLE}
