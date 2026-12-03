@@ -101,6 +101,43 @@ int main() {
         NOPEUI_CHECK(card2->Tier() == nopeui::WidthTier::Wide);
     }
 
+    // A short panel drops one band, so the band can be read from both axes.
+    {
+        auto panel = nopeui::AdaptivePanel::Create();
+        panel->SetBreakpoints(300.0f, 600.0f);
+        NOPEUI_CHECK(panel->HeightBreakpoint() == 0.0f);
+        NOPEUI_CHECK(panel->SizeTier(700.0f, 100.0f) == nopeui::WidthTier::Wide);
+        panel->SetHeightBreakpoint(200.0f);
+        NOPEUI_CHECK(Near(panel->HeightBreakpoint(), 200.0f));
+        NOPEUI_CHECK(panel->SizeTier(700.0f, 300.0f) == nopeui::WidthTier::Wide);
+        NOPEUI_CHECK(panel->SizeTier(700.0f, 150.0f) == nopeui::WidthTier::Medium);
+        NOPEUI_CHECK(panel->SizeTier(500.0f, 150.0f) == nopeui::WidthTier::Narrow);
+        NOPEUI_CHECK(panel->SizeTier(200.0f, 150.0f) == nopeui::WidthTier::Narrow);
+
+        // The band handler follows a height change, not just a width change.
+        int tier_calls = 0;
+        panel->SetTierLayout([&](nopeui::WidthTier) { ++tier_calls; });
+        const auto pass = [&panel](nopeui::Size size) {
+            const nopeui::Rect slot{0.0f, 0.0f, size.width, size.height};
+            for (int index = 0; index < 2; ++index) {
+                panel->Measure(size);
+                panel->Arrange(slot);
+            }
+        };
+        pass(nopeui::Size{700.0f, 300.0f});
+        NOPEUI_CHECK(panel->Tier() == nopeui::WidthTier::Wide);
+        pass(nopeui::Size{700.0f, 150.0f});
+        NOPEUI_CHECK(panel->Tier() == nopeui::WidthTier::Medium);
+        NOPEUI_CHECK(tier_calls == 1);
+        pass(nopeui::Size{700.0f, 320.0f});
+        NOPEUI_CHECK(panel->Tier() == nopeui::WidthTier::Wide);
+
+        // Zero turns the height rule back off.
+        panel->SetHeightBreakpoint(0.0f);
+        NOPEUI_CHECK(panel->Tier() == nopeui::WidthTier::Wide);
+        NOPEUI_CHECK(panel->SizeTier(700.0f, 10.0f) == nopeui::WidthTier::Wide);
+    }
+
     // The size handler sees both dimensions and runs ahead of the width only
     // handler, so a query that needs the height can win before the restyle.
     {

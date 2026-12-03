@@ -27,7 +27,7 @@ public:
     void SetNarrowLayout(std::function<void(bool)> handler) {
         narrow_layout_ = std::move(handler);
         if (bounds_.width > 0.0f) {
-            Update(bounds_.width);
+            Update(bounds_.width, bounds_.height);
         }
     }
 
@@ -35,7 +35,7 @@ public:
     void SetTierLayout(std::function<void(WidthTier)> handler) {
         tier_layout_ = std::move(handler);
         if (bounds_.width > 0.0f) {
-            Update(bounds_.width);
+            Update(bounds_.width, bounds_.height);
         }
     }
 
@@ -62,6 +62,37 @@ public:
         SetBreakpoints(width, medium_breakpoint_);
     }
 
+    // A panel shorter than this cannot afford its width band, so it drops one
+    // band: wide becomes medium, medium becomes narrow. Zero turns it off.
+    void SetHeightBreakpoint(float height) noexcept {
+        const float value = height > 1.0f ? height : 0.0f;
+        if (value == height_breakpoint_) {
+            return;
+        }
+        height_breakpoint_ = value;
+        if (bounds_.width > 0.0f) {
+            Update(bounds_.width, bounds_.height);
+        }
+    }
+
+    float HeightBreakpoint() const noexcept {
+        return height_breakpoint_;
+    }
+
+    // The band for a size, in one call, so a two axis rule can be checked
+    // without going through the panel's own size.
+    WidthTier SizeTier(float width, float height) const noexcept {
+        WidthTier tier = BandFor(width);
+        if (height_breakpoint_ > 0.0f && height < height_breakpoint_) {
+            if (tier == WidthTier::Wide) {
+                tier = WidthTier::Medium;
+            } else if (tier == WidthTier::Medium) {
+                tier = WidthTier::Narrow;
+            }
+        }
+        return tier;
+    }
+
     void SetBreakpoints(float narrow_below, float medium_below) noexcept {
         if (narrow_below <= 1.0f || medium_below <= narrow_below) {
             return;
@@ -72,7 +103,7 @@ public:
         breakpoint_ = narrow_below;
         medium_breakpoint_ = medium_below;
         if (bounds_.width > 0.0f) {
-            Update(bounds_.width);
+            Update(bounds_.width, bounds_.height);
         }
     }
 
@@ -129,13 +160,18 @@ private:
             resize_width_ = last_width_;
             resize_layout_(last_width_);
         }
-        Update(last_width_);
+        Update(last_width_, last_height_);
     }
 
-    void Update(float width) noexcept {
-        const WidthTier tier = width < breakpoint_
-            ? WidthTier::Narrow
-            : (width < medium_breakpoint_ ? WidthTier::Medium : WidthTier::Wide);
+    WidthTier BandFor(float width) const noexcept {
+        if (width < breakpoint_) {
+            return WidthTier::Narrow;
+        }
+        return width < medium_breakpoint_ ? WidthTier::Medium : WidthTier::Wide;
+    }
+
+    void Update(float width, float height) noexcept {
+        const WidthTier tier = SizeTier(width, height);
         if (tier == tier_) {
             return;
         }
@@ -152,6 +188,7 @@ private:
 
     float breakpoint_ = 620.0f;
     float medium_breakpoint_ = 1000.0f;
+    float height_breakpoint_ = 0.0f;
     float last_width_ = -1.0f;
     float last_height_ = -1.0f;
     // The width that was last handed to the width only handler, so a height
