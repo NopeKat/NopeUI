@@ -335,6 +335,15 @@ if(NOPEUI_PYTHON_EXECUTABLE)
                 $<TARGET_FILE:nopeui_c_dll>
                 ${CMAKE_SOURCE_DIR}/include/nopeui_c)
     set_tests_properties(nopeui_c.exports PROPERTIES TIMEOUT 120)
+
+    # The other casing is a copy of the same binary; a broken copy step would
+    # ship a stale or missing file, so it is checked the same way.
+    add_test(NAME nopeui_c.exports_alt_casing
+        COMMAND ${NOPEUI_PYTHON_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tools/scripts/check_exports.py
+                $<TARGET_FILE_DIR:nopeui_c_dll>/NopeUI/NopeUI.dll
+                ${CMAKE_SOURCE_DIR}/include/nopeui_c)
+    set_tests_properties(nopeui_c.exports_alt_casing PROPERTIES TIMEOUT 120)
 endif()
 
 # Script driven checks live in tools/scripts next to the code they guard.

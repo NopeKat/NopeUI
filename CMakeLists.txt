@@ -199,11 +199,42 @@ target_compile_features(nopeui_c PUBLIC cxx_std_20)
 # The shipped artifact is a DLL: a binding in any language loads it by name and
 # calls the flat exports. Every symbol is exported, and the import library comes
 # along for C and C++ consumers.
+# The export table is the published contract, so it is built from the headers
+# instead of from every symbol the linker happens to see. An undeclared helper
+# stays private, and a declaration that never gets exported fails the check.
+if(MSVC)
+    file(GLOB NOPEUI_C_HEADERS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/include/nopeui_c/*.h")
+    set(NOPEUI_EXPORT_NAMES "")
+    foreach(header IN LISTS NOPEUI_C_HEADERS)
+        file(STRINGS "${header}" api_lines REGEX "NOPEUI_API")
+        foreach(line IN LISTS api_lines)
+            if(line MATCHES "nopeui_[A-Za-z0-9_]+[ \t]*\\(")
+                string(REGEX REPLACE ".*(nopeui_[A-Za-z0-9_]+)[ \t]*\\(.*" "\\1"
+                    name "${line}")
+                list(APPEND NOPEUI_EXPORT_NAMES "${name}")
+            endif()
+        endforeach()
+    endforeach()
+    list(REMOVE_DUPLICATES NOPEUI_EXPORT_NAMES)
+    list(SORT NOPEUI_EXPORT_NAMES)
+    set(NOPEUI_DEF_TEXT "EXPORTS\n")
+    foreach(name IN LISTS NOPEUI_EXPORT_NAMES)
+        string(APPEND NOPEUI_DEF_TEXT "    ${name}\n")
+    endforeach()
+    file(WRITE "${CMAKE_BINARY_DIR}/nopeui.def" "${NOPEUI_DEF_TEXT}")
+endif()
+
 add_library(nopeui_c_dll SHARED
     src/abi/nopeui_c.cpp
     src/abi/offscreen_backend.cpp
     src/abi/win32_backend.cpp
 )
+if(MSVC)
+    target_sources(nopeui_c_dll PRIVATE
+        "${CMAKE_BINARY_DIR}/nopeui.def"
+        src/abi/nopeui.rc
+    )
+endif()
 target_compile_definitions(nopeui_c_dll PRIVATE NOPEUI_C_BUILD_DLL)
 # Consumers name the DLL after their own casing convention: some projects use
 # lower case file names, others use the product name as written. Windows loads
@@ -211,7 +242,9 @@ target_compile_definitions(nopeui_c_dll PRIVATE NOPEUI_C_BUILD_DLL)
 set(NOPEUI_DLL_NAME "nopeui" CACHE STRING "Base name of the shipped shared library")
 set_target_properties(nopeui_c_dll PROPERTIES
     OUTPUT_NAME ${NOPEUI_DLL_NAME}
-    WINDOWS_EXPORT_ALL_SYMBOLS TRUE
+    # Exports come from the generated module definition file, not from every
+    # symbol the linker sees.
+    WINDOWS_EXPORT_ALL_SYMBOLS FALSE
     # The import library must not land next to the static one, or the linker
     # picks the wrong nopeui_c.lib and every consumer suddenly needs the DLL.
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/dist

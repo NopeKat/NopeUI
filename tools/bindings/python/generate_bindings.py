@@ -7,6 +7,7 @@ Options:
     --lang=cpp|cs|rust   Target language, default cpp.
     --check              Compare with <output> instead of writing it.
     --overrides=<file>   JSON with {"hide": [...], "deprecated": {...}}.
+    --library=<name>     Base name the C# wrapper imports, default nopeui.
 
 The schema comes from the running library, so a wrapper cannot drift from the
 property tables the engine actually uses.
@@ -68,7 +69,7 @@ namespace NopeUI
 
     internal static class Native
     {
-        private const string Library = "nopeui";
+        private const string Library = "{library}";
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int nopeui_node_set_str(IntPtr node, NopeUIStr name, NopeUIStr value);
@@ -200,8 +201,8 @@ def emit_cpp(schema_text, overrides):
     return "".join(parts)
 
 
-def emit_cs(schema_text, overrides):
-    parts = [CS_HEADER]
+def emit_cs(schema_text, overrides, library="nopeui"):
+    parts = [CS_HEADER.replace("{library}", library)]
     for type_name, properties in selected_types(json.loads(schema_text), overrides):
         lines = [f"    public struct {type_name.capitalize()}Props", "    {",
                  "        public IntPtr Node;"]
@@ -311,12 +312,12 @@ def emit_rust(schema_text, overrides):
     return "".join(parts)
 
 
-def emit(schema_text, overrides=None, lang="cpp"):
+def emit(schema_text, overrides=None, lang="cpp", library="nopeui"):
     overrides = overrides or {}
     if lang == "cpp":
         return emit_cpp(schema_text, overrides)
     if lang == "cs":
-        return emit_cs(schema_text, overrides)
+        return emit_cs(schema_text, overrides, library)
     if lang == "rust":
         return emit_rust(schema_text, overrides)
     raise ValueError(f"unknown language: {lang}")
@@ -329,9 +330,12 @@ def main(argv):
     lang = "cpp"
     check = False
     overrides = {}
+    library = "nopeui"
     for flag in argv[3:]:
         if flag.startswith("--lang="):
             lang = flag.split("=", 1)[1]
+        elif flag.startswith("--library="):
+            library = flag.split("=", 1)[1]
         elif flag == "--check":
             check = True
         elif flag.startswith("--overrides="):
@@ -341,7 +345,7 @@ def main(argv):
             print(f"unknown option: {flag}")
             return 2
 
-    text = emit(read_schema(argv[1]), overrides, lang)
+    text = emit(read_schema(argv[1]), overrides, lang, library)
     if check:
         with open(argv[2], "r", encoding="utf-8") as handle:
             existing = handle.read()
