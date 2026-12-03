@@ -245,6 +245,28 @@ Ref<Element> SectionPanels() {
         fluid->Add(tile);
     }
     column->Add(Label::Create(L"FluidGrid: as many 180 DIP columns as fit"));
+    // Justification is what the row does with the width the tiles leave over.
+    auto justify_row = FlexPanel::Create(8.0f);
+    justify_row->SetWrap(true);
+    auto justify = ComboBox::Create();
+    justify->SetItems({L"Stretch", L"Start", L"Center", L"End", L"SpaceBetween"});
+    justify->SetSelectedIndex(0);
+    Ref<FluidGrid> fluid_ref = fluid;
+    justify->SetOnSelectionChanged([fluid_ref](std::size_t index) {
+        static const FluidJustify kModes[] = {
+            FluidJustify::Stretch,
+            FluidJustify::Start,
+            FluidJustify::Center,
+            FluidJustify::End,
+            FluidJustify::SpaceBetween,
+        };
+        if (index < std::size(kModes)) {
+            fluid_ref->SetJustify(kModes[index]);
+        }
+    });
+    justify_row->Add(Label::Create(L"Justify"));
+    justify_row->Add(justify);
+    column->Add(justify_row);
     column->Add(fluid);
 
     // A container query: this card reads its own width, so it can sit narrow in
