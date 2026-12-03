@@ -177,6 +177,18 @@ target_link_libraries(nopeui_markup
 )
 target_compile_features(nopeui_markup PUBLIC cxx_std_20)
 
+# The C ABI lives on top of everything: it is the only surface other languages
+# link against, so it depends on the public libraries and adds nothing below.
+add_library(nopeui_c STATIC
+    src/abi/nopeui_c.cpp
+)
+
+target_link_libraries(nopeui_c
+    PUBLIC nopeui_base
+    PRIVATE nopeui_controls nopeui_layout nopeui_graphics nopeui_theme
+)
+target_compile_features(nopeui_c PUBLIC cxx_std_20)
+
 include(CTest)
 
 if(BUILD_TESTING)

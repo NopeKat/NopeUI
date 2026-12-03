@@ -266,6 +266,12 @@ target_link_libraries(nopeui_a11y_list_view_client_test
 nopeui_add_test(nopeui_a11y.list_view_client_test nopeui_a11y_list_view_client_test)
 set_tests_properties(nopeui_a11y.list_view_client_test PROPERTIES TIMEOUT 120)
 
+# The C ABI is exercised through its own header only, so the test catches any
+# drift between the published contract and the implementation.
+add_executable(nopeui_c_abi_test abi/c_abi_test.cpp)
+target_link_libraries(nopeui_c_abi_test PRIVATE nopeui_c)
+nopeui_add_test(nopeui_c.c_abi_test nopeui_c_abi_test)
+
 # Script driven checks live in tools/scripts next to the code they guard.
 find_program(NOPEUI_PWSH_EXECUTABLE pwsh)
 if(NOPEUI_PWSH_EXECUTABLE)

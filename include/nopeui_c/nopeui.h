@@ -148,8 +148,9 @@ typedef struct nopeui_value {
   } as;
 } nopeui_value;
 
-/* One property write. `name` is the property name exactly as it appears in the
- * C++ property table, for example "width", "font.size", "justify". */
+/* One property write. `name` is a property name from the C++ property table,
+ * spelled exactly as there: "Width", "Height", "Margin", "Text", "FontSize",
+ * "IsChecked". Names are matched case sensitively. */
 typedef struct nopeui_prop {
   nopeui_str name;
   nopeui_value value;
@@ -251,6 +252,12 @@ NOPEUI_API nopeui_result nopeui_window_set_title(nopeui_window window,
                                                  nopeui_str title);
 NOPEUI_API nopeui_result nopeui_window_invalidate(nopeui_window window);
 NOPEUI_API nopeui_result nopeui_window_close(nopeui_window window);
+
+/* Lays the content out and writes one frame to a PNG file. The offscreen
+ * backend has no screen, so this is how its output is inspected; a windowed
+ * backend may implement it as a screenshot. */
+NOPEUI_API nopeui_result nopeui_window_render_png(nopeui_window window,
+                                                  nopeui_str path);
 
 /* Runs the message loop until the last window closes or `nopeui_quit`. */
 NOPEUI_API nopeui_result nopeui_window_run(nopeui_window window);
