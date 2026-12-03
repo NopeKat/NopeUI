@@ -280,6 +280,15 @@ NOPEUI_API nopeui_result nopeui_window_on_close(nopeui_window window,
                                                 nopeui_event_fn callback,
                                                 void* user);
 
+/* Observes the input a hosted window dispatches. `kind` uses the
+ * `nopeui_input_kind` values from `nopeui_c/platform.h`, coordinates are client
+ * DIPs, and an offscreen window never reports because nothing drives it. */
+typedef void (*nopeui_input_fn)(nopeui_window window, int32_t kind, double x,
+                                double y, int32_t key, double wheel, void* user);
+NOPEUI_API nopeui_result nopeui_window_on_input(nopeui_window window,
+                                                nopeui_input_fn callback,
+                                                void* user);
+
 /* -------------------------------------------------------------------------
  * Nodes
  * ---------------------------------------------------------------------- */

@@ -42,7 +42,21 @@
 
 namespace nopeui {
 
+void Window::SetInputObserver(InputObserver observer, void* user) noexcept {
+    input_observer_ = observer;
+    input_observer_user_ = user;
+}
+
+void Window::ReportInput(int kind, Point point, int32_t key, double wheel) noexcept {
+    if (input_observer_ == nullptr) {
+        return;
+    }
+    input_observer_(input_observer_user_, kind, static_cast<double>(point.x),
+                    static_cast<double>(point.y), key, wheel);
+}
+
 void Window::OnMouseMove(Point point) noexcept {
+    ReportInput(0, point, 0, 0.0);
     pointer_ = point;
     if (!root_ || graphics_ == nullptr) {
         return;
@@ -96,6 +110,7 @@ void Window::OnMouseMove(Point point) noexcept {
 }
 
 void Window::OnMouseDown(Point point) noexcept {
+    ReportInput(1, point, 0, 0.0);
     pointer_ = point;
     if (!root_) {
         return;
@@ -121,6 +136,7 @@ void Window::OnMouseDown(Point point) noexcept {
 }
 
 void Window::OnMouseUp(Point point) noexcept {
+    ReportInput(2, point, 0, 0.0);
     Element* pressed = pressed_;
     pressed_ = nullptr;
     if (pressed != nullptr) {
@@ -161,6 +177,7 @@ void Window::OnRightMouseDown(Point point) noexcept {
 }
 
 void Window::OnMouseLeave() noexcept {
+    ReportInput(3, pointer_, 0, 0.0);
     tracking_mouse_ = false;
     if (popup_is_tooltip_) {
         ClosePopup();
@@ -217,6 +234,7 @@ void Window::CancelPointerPress() noexcept {
 }
 
 void Window::OnMouseWheel(Point point, int delta) noexcept {
+    ReportInput(4, point, 0, static_cast<double>(delta));
     if (!root_ || delta == 0) {
         return;
     }
@@ -280,6 +298,7 @@ std::wstring Window::ToolTipFor(const Element* element) const {
 }
 
 bool Window::OnKeyDown(unsigned int key) noexcept {
+    ReportInput(5, pointer_, static_cast<int32_t>(key), 0.0);
     if (key == VK_ESCAPE && root_ && root_->HasPopup()) {
         ClosePopup();
         return true;
@@ -295,6 +314,7 @@ bool Window::OnKeyDown(unsigned int key) noexcept {
 }
 
 bool Window::OnKeyUp(unsigned int key) noexcept {
+    ReportInput(6, pointer_, static_cast<int32_t>(key), 0.0);
     Element* node = focused_;
     while (node != nullptr) {
         if (node->OnKeyUp(key)) {

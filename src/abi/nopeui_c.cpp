@@ -59,6 +59,8 @@ struct nopeui_window_s {
     double height = 600.0;
     bool shown = false;
     nopeui_surface surface = nullptr;
+    nopeui_input_fn input = nullptr;
+    void* input_user = nullptr;
 };
 namespace {
 
@@ -89,6 +91,13 @@ struct DialogState {
 };
 
 std::unordered_map<Element*, DialogState> g_dialogs;
+
+// Every open window, so an anchor can be traced back to the window that owns
+// its popup layer.
+std::vector<nopeui_window> g_windows;
+
+// The window a shown popup belongs to; dismissal goes through that window.
+std::unordered_map<Element*, nopeui_window> g_popups;
 
 bool g_initialized = false;
 
@@ -454,6 +463,30 @@ void DumpNode(Element* element, int depth, std::wstring* out) {
 
 const nopeui_platform* g_platform = nullptr;
 
+// Walks up from an element to the root a window owns, which is how a flyout
+// finds the window whose popup layer will dismiss it.
+nopeui_window WindowOf(Element* element) {
+    for (Element* cursor = element; cursor != nullptr; cursor = cursor->Parent()) {
+        for (nopeui_window candidate : g_windows) {
+            if (candidate->content.Get() == cursor) {
+                return candidate;
+            }
+        }
+    }
+    return nullptr;
+}
+
+// The window reports what it dispatches; the ABI hands it to the client without
+// changing what the content tree already saw.
+void InputBridge(void* user, int kind, double x, double y, int32_t key,
+                 double wheel) {
+    auto* window = static_cast<nopeui_window>(user);
+    if (window == nullptr || window->input == nullptr) {
+        return;
+    }
+    window->input(window, kind, x, y, key, wheel, window->input_user);
+}
+
 nopeui_result RenderWindow(nopeui_window window) {
     if (window == nullptr || !window->content) {
         return Fail(NOPEUI_ERROR_STATE, "window has no content");
@@ -466,11 +499,12 @@ nopeui_result RenderWindow(nopeui_window window) {
     if (width <= 0 || height <= 0) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "window size must be positive");
     }
-    // A windowed backend creates its native surface only once the caller asks
-    // for it to be visible: building one behind the caller's back costs a
-    // device and can wait on the compositor.
-    if (!window->shown && g_platform->name != nullptr &&
-        std::string_view(g_platform->name) != "offscreen") {
+    // A windowed backend builds its native surface only when the window is
+    // shown: creating a device behind the caller's back can wait on the
+    // compositor, and a hidden window has nothing to paint anyway.
+    const bool windowed = g_platform->name != nullptr &&
+                          std::string_view(g_platform->name) != "offscreen";
+    if (windowed && !window->shown) {
         return Fail(NOPEUI_ERROR_NOT_SUPPORTED,
                     "a windowed backend paints only after the window is shown");
     }
@@ -494,6 +528,7 @@ nopeui_result RenderWindow(nopeui_window window) {
         if (host->Content() != window->content.Get()) {
             host->SetContent(Ref<Element>(window->content.Get()));
         }
+        host->SetInputObserver(&InputBridge, window);
         if (!window->shown) {
             return Succeed();
         }
@@ -503,6 +538,10 @@ nopeui_result RenderWindow(nopeui_window window) {
         nopeui_frame frame = NOPEUI_FRAME_INIT;
         return g_platform->surface->present(g_platform->backend, window->surface, nullptr,
                                             &frame);
+    }
+    if (windowed) {
+        return Fail(NOPEUI_ERROR_NOT_SUPPORTED,
+                    "a windowed backend that is not built in paints on its own");
     }
     auto* surface = nopeui::abi::OffscreenSurfaceOf(window->surface);
     if (surface == nullptr) {
@@ -706,6 +745,7 @@ nopeui_result nopeui_window_create(const nopeui_window_desc* desc, nopeui_window
         ReadField<double>(desc, desc->size, offsetof(nopeui_window_desc, height), 600.0);
     created->width = width > 0.0 ? width : 800.0;
     created->height = height > 0.0 ? height : 600.0;
+    g_windows.push_back(created);
     *window = created;
     return Succeed();
 }
@@ -772,10 +812,18 @@ nopeui_result nopeui_window_close(nopeui_window window) {
     }
     if (window->surface != nullptr && g_platform != nullptr &&
         g_platform->surface != nullptr) {
+        if (auto* host = nopeui::abi::HostWindowOf(window->surface)) {
+            host->SetInputObserver(nullptr, nullptr);
+        }
         g_platform->surface->destroy(g_platform->backend, window->surface);
         window->surface = nullptr;
     }
     window->content = Ref<Element>();
+    for (auto it = g_popups.begin(); it != g_popups.end();) {
+        it = it->second == window ? g_popups.erase(it) : std::next(it);
+    }
+    g_windows.erase(std::remove(g_windows.begin(), g_windows.end(), window),
+                    g_windows.end());
     delete window;
     return Succeed();
 }
@@ -824,6 +872,16 @@ nopeui_result nopeui_window_on_close(nopeui_window window, nopeui_event_fn callb
     // never raised. It is kept for API symmetry with the windowed backend.
     static_cast<void>(callback);
     static_cast<void>(user);
+    return Succeed();
+}
+
+nopeui_result nopeui_window_on_input(nopeui_window window, nopeui_input_fn callback,
+                                     void* user) {
+    if (window == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "window must not be null");
+    }
+    window->input = callback;
+    window->input_user = user;
     return Succeed();
 }
 
@@ -1425,6 +1483,7 @@ nopeui_result nopeui_flyout_show_at(nopeui_flyout flyout, nopeui_node anchor) {
     }
     Element* popup = ToElement(flyout);
     popup->AddRef();
+    g_popups[popup] = WindowOf(ToElement(anchor));
     ToElement(anchor)->RequestPopup(Ref<Element>(popup), nopeui::Point{});
     return Succeed();
 }
@@ -1433,8 +1492,23 @@ nopeui_result nopeui_flyout_close(nopeui_flyout flyout) {
     if (flyout == nullptr) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "flyout must not be null");
     }
-    // Dismissal belongs to the window that hosts the popup.
-    return Fail(NOPEUI_ERROR_NOT_SUPPORTED, "the window closes popups, not the ABI");
+    Element* popup = ToElement(flyout);
+    const auto entry = g_popups.find(popup);
+    if (entry == g_popups.end()) {
+        return Fail(NOPEUI_ERROR_NOT_FOUND, "the flyout was never shown");
+    }
+    nopeui_window owner = entry->second;
+    g_popups.erase(entry);
+    if (owner == nullptr) {
+        return Fail(NOPEUI_ERROR_NOT_SUPPORTED,
+                    "the anchor does not belong to a window");
+    }
+    // An offscreen window has no popup layer, so nothing was ever on screen and
+    // forgetting the record is the whole dismissal.
+    if (nopeui::abi::HostWindowOf(owner->surface) == nullptr) {
+        return Succeed();
+    }
+    return nopeui_window_close_popup(owner);
 }
 
 nopeui_result nopeui_menu_flyout_create(nopeui_menu_flyout* menu) {

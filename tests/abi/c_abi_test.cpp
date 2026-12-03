@@ -13,6 +13,9 @@ namespace {
 int32_t g_clicks = 0;
 uint32_t g_last_event_size = 0;
 
+void OnInput(nopeui_window /*window*/, int32_t /*kind*/, double /*x*/, double /*y*/,
+             int32_t /*key*/, double /*wheel*/, void* /*user*/) {}
+
 int32_t OnClick(void* user, const nopeui_event* event) {
     if (user != nullptr) {
         *static_cast<int32_t*>(user) += 1;
@@ -162,6 +165,13 @@ int main() {
 
     nopeui_flyout flyout = nullptr;
     NOPEUI_CHECK(nopeui_flyout_create(&flyout) == NOPEUI_OK);
+    // Dismissal is routed to the window the anchor lives in, and an offscreen
+    // window never put the popup on screen, so closing it is just bookkeeping.
+    NOPEUI_CHECK(nopeui_flyout_close(flyout) == NOPEUI_ERROR_NOT_FOUND);
+    NOPEUI_CHECK(nopeui_flyout_show_at(flyout, button) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_flyout_close(flyout) == NOPEUI_OK);
+    // A second close has nothing left to dismiss.
+    NOPEUI_CHECK(nopeui_flyout_close(flyout) == NOPEUI_ERROR_NOT_FOUND);
 
     // A dialog binds to its host window at creation time.
     nopeui_content_dialog dialog = nullptr;
@@ -246,11 +256,14 @@ int main() {
     nopeui_node headless_label = nullptr;
     NOPEUI_CHECK(nopeui_node_create(Text(L"label"), &headless_label) == NOPEUI_OK);
     NOPEUI_CHECK(nopeui_window_set_content(headless, headless_label) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_window_on_input(headless, OnInput, nullptr) == NOPEUI_OK);
+    // Nothing is shown, so no native surface exists yet and no pixels come back.
     NOPEUI_CHECK(nopeui_window_render_png(headless, Text(L"unused.png")) ==
                  NOPEUI_ERROR_NOT_SUPPORTED);
     NOPEUI_CHECK(nopeui_window_native(headless) == nullptr);
+    // An offscreen window has no popup layer; a windowed one only after showing.
+    NOPEUI_CHECK(nopeui_window_close_popup(headless) == NOPEUI_ERROR_NOT_SUPPORTED);
     NOPEUI_CHECK(nopeui_window_close(headless) == NOPEUI_OK);
-
     nopeui_shutdown();
     return 0;
 }

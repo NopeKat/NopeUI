@@ -6,6 +6,19 @@
 
 #include "nopeui/platform/window.h"
 
+namespace {
+
+int g_observed_kind = -1;
+double g_observed_x = 0.0;
+
+void Observe(void* /*user*/, int kind, double x, double /*y*/, int32_t /*key*/,
+             double /*wheel*/) {
+    g_observed_kind = kind;
+    g_observed_x = x;
+}
+
+}  // namespace
+
 int main() {
     auto result = nopeui::Window::Create(320, 200, u"NopeUI Window Test");
     if (!result.ok()) {
@@ -55,6 +68,23 @@ int main() {
     window->SetCommitThrottle(false);
     window->RenderFrame(nopeui::Rect{0.0f, 0.0f, 200.0f, 4.0f});
     NOPEUI_CHECK(window->CommitCount() > commits_before);
+
+    // The input observer mirrors what the window dispatches; posting keeps the
+    // handler out of this call, and a bounded pump keeps the test headless.
+    window->SetInputObserver(&Observe, nullptr);
+    ::PostMessageW(window->Handle(), WM_MOUSEMOVE, 0, MAKELPARAM(40, 30));
+    MSG message{};
+    for (int pump = 0;
+         pump < 64 && ::PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE); ++pump) {
+        ::TranslateMessage(&message);
+        ::DispatchMessageW(&message);
+        if (g_observed_kind >= 0) {
+            break;
+        }
+    }
+    window->SetInputObserver(nullptr, nullptr);
+    NOPEUI_CHECK(g_observed_kind == 0);
+    NOPEUI_CHECK(g_observed_x > 0.0);
 
     window->Close();
     NOPEUI_CHECK(window->Handle() == nullptr);

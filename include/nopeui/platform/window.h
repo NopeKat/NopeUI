@@ -147,6 +147,13 @@ public:
     const Theme& GetTheme() const noexcept;
 
     HWND Handle() const noexcept;
+
+    // Optional tap into the input the window dispatches, for a host layer that
+    // wants to mirror it elsewhere (the C ABI does). Kinds follow the public
+    // input enum; coordinates are client DIPs.
+    using InputObserver = void (*)(void* user, int kind, double x, double y,
+                                   int32_t key, double wheel);
+    void SetInputObserver(InputObserver observer, void* user) noexcept;
     // DPI scale for client coordinates: 1.0 at 96 DPI.
     float DpiScale() const noexcept {
         return scale_;
@@ -194,6 +201,7 @@ private:
     // one the element holding the pointer through a drag keeps asking for.
     void ApplyCursor() noexcept;
     void OnMouseWheel(Point point, int delta) noexcept;
+    void ReportInput(int kind, Point point, int32_t key, double wheel) noexcept;
     void OnToolTipTimer() noexcept;
     void UpdateToolTipTimer() noexcept;
     std::wstring ToolTipFor(const Element* element) const;
@@ -246,6 +254,8 @@ private:
     int hot_caption_ = -1;
     int pressed_caption_ = -1;
     StyleSheet* style_sheet_ = nullptr;
+    InputObserver input_observer_ = nullptr;
+    void* input_observer_user_ = nullptr;
     Element* hovered_ = nullptr;
     Element* pressed_ = nullptr;
     Element* focused_ = nullptr;
