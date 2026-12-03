@@ -15,6 +15,14 @@ const nopeui_platform* FakePlatform() noexcept;
 
 // Presents the fake has forwarded since the last reset.
 int FakePresentCount() noexcept;
+
+// Runs the fake's text stack shaped and painted since the last reset. A run of
+// zero shapes means the engine kept its own text despite the package.
+int FakeTextShapeCount() noexcept;
+int FakeTextDrawCount() noexcept;
+// Whether the last text draw received the engine's render target.
+bool FakeTextDrawSawTarget() noexcept;
+
 void FakeReset() noexcept;
 
 }  // namespace nopeui::test

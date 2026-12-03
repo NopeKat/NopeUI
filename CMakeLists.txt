@@ -196,6 +196,7 @@ set(NOPEUI_ABI_SOURCES
     src/abi/nopeui_c_node.cpp
     src/abi/nopeui_c_controls.cpp
     src/abi/nopeui_c_popup.cpp
+    src/abi/platform_text.cpp
     src/abi/offscreen_backend.cpp
     src/abi/win32_backend.cpp
 )

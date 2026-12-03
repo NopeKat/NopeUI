@@ -1,6 +1,7 @@
 // process, strings, schema and node plumbing that every other file leans on.
 
 #include "nopeui_c_internal.h"
+#include "platform_text.h"
 
 using namespace nopeui_c_detail;
 
@@ -127,6 +128,8 @@ nopeui_result nopeui_platform_set(const nopeui_platform* platform,
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "a backend must offer surfaces");
     }
     g_platform = platform;
+    // A package that brings its own text stack now also paints through it.
+    nopeui::abi::UsePlatformText(platform);
     static_cast<void>(host);
     return Succeed();
 }
@@ -147,6 +150,7 @@ const nopeui_platform* nopeui_platform_builtin(nopeui_str name) {
 }
 
 void nopeui_shutdown(void) {
+    nopeui::abi::ClearPlatformText();
     g_subscriptions.clear();
     g_dialogs.clear();
     g_borrowed.clear();

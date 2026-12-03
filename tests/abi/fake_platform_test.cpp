@@ -71,6 +71,12 @@ int main() {
     ::DeleteFileW(path.c_str());
     NOPEUI_CHECK(nopeui::test::FakePresentCount() == 1);
 
+    // The package brought its own text stack, and the engine shaped and painted
+    // through it instead of the built-in DirectWrite run.
+    NOPEUI_CHECK(nopeui::test::FakeTextShapeCount() > 0);
+    NOPEUI_CHECK(nopeui::test::FakeTextDrawCount() > 0);
+    NOPEUI_CHECK(nopeui::test::FakeTextDrawSawTarget());
+
     // The loop is the fake's own: it returns instead of pumping messages.
     NOPEUI_CHECK(nopeui_window_run(window) == NOPEUI_OK);
 

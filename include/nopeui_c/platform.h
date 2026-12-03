@@ -248,6 +248,14 @@ typedef struct nopeui_platform_text {
    * fallback chain. Fills `family` with a borrowed string. */
   nopeui_result (*fallback)(void* backend, const nopeui_font_desc* font,
                             uint32_t codepoint, nopeui_str* family);
+  /* Paints a shaped run. `target` is the frame's render target, owned by the
+   * engine and valid only for the call; on Windows it is an ID2D1RenderTarget*
+   * the backend may query for Direct2D. `x` and `y` are the top-left corner of
+   * the run in DIPs, `color` is 0xAARRGGBB. Appended after ABI 0.1, so check
+   * `size` before calling: a backend built against an older header leaves it
+   * unread and the engine falls back to its own run. */
+  nopeui_result (*draw)(void* backend, nopeui_text_run run, void* target,
+                        double x, double y, uint32_t color);
 } nopeui_platform_text;
 
 /* -------------------------------------------------------------------------
