@@ -2,6 +2,11 @@ cmake_minimum_required(VERSION 3.28)
 
 project(NopeUI VERSION 0.0.0.0 LANGUAGES CXX)
 
+# The shipped DLL must not need the VC++ redistributable, so every target links
+# the static CRT. Mixing runtimes across the static libraries and the DLL would
+# give each module its own heap.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -201,7 +206,7 @@ add_library(nopeui_c_dll SHARED
 )
 target_compile_definitions(nopeui_c_dll PRIVATE NOPEUI_C_BUILD_DLL)
 set_target_properties(nopeui_c_dll PROPERTIES
-    OUTPUT_NAME nopeui_c
+    OUTPUT_NAME nopeui
     WINDOWS_EXPORT_ALL_SYMBOLS TRUE
     # The import library must not land next to the static one, or the linker
     # picks the wrong nopeui_c.lib and every consumer suddenly needs the DLL.

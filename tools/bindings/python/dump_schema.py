@@ -1,7 +1,7 @@
 """Dump the property schema the C ABI reflects, as JSON.
 
 Usage:
-    python dump_schema.py <path to nopeui_c.dll> [output.json]
+    python dump_schema.py <path to nopeui.dll> [output.json]
 
 A binding generator reads this instead of hard-coding control and property
 names: every entry comes from the same property tables the runtime uses, so it

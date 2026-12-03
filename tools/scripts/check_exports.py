@@ -1,7 +1,7 @@
 """Check that every symbol the public headers declare exists in the DLL.
 
 Usage:
-    python check_exports.py <path to nopeui_c.dll> <include/nopeui_c directory>
+    python check_exports.py <path to nopeui.dll> <include/nopeui_c directory>
 
 The headers are the contract a binding author reads, so a declaration without an
 export is a broken promise even when nothing links it in tests yet.

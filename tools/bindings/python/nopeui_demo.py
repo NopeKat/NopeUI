@@ -1,7 +1,7 @@
 """Drive the nopeui C ABI from Python through ctypes.
 
 Usage:
-    python nopeui_demo.py <path to nopeui_c.dll>
+    python nopeui_demo.py <path to nopeui.dll>
 
 The point of the demo is to prove the contract: the same header other languages
 bind against is enough to build a window, put controls in it, set properties,
@@ -123,7 +123,7 @@ def expect(result, message):
 
 def main():
     if len(sys.argv) < 2:
-        print("usage: nopeui_demo.py <nopeui_c.dll>")
+        print("usage: nopeui_demo.py <nopeui.dll>")
         return 2
     library = ctypes.CDLL(os.path.abspath(sys.argv[1]))
     bind(library)
