@@ -66,6 +66,19 @@ void ToggleButton::SetTextStyle(graphics::TextStyle style) noexcept {
     InvalidateLayout();
 }
 
+void ToggleButton::SetText(std::wstring text) noexcept {
+    if (text_ == text) {
+        return;
+    }
+    text_ = std::move(text);
+    run_.reset();
+    auto created = graphics::TextRun::Create(text_, text_style_);
+    if (created.ok()) {
+        run_ = std::move(created.value());
+    }
+    InvalidateLayout();
+}
+
 void ToggleButton::SetChecked(bool checked) noexcept {
     if (checked_ == checked) {
         return;
@@ -269,6 +282,14 @@ bool ToggleButton::GetControlProperty(std::wstring_view name, PropertyValue* val
 bool ToggleButton::SetControlProperty(
     std::wstring_view name,
     const PropertyValue& value) noexcept {
+    if (name == L"Text") {
+        std::wstring text;
+        if (!value.AsString(&text)) {
+            return false;
+        }
+        SetText(std::move(text));
+        return true;
+    }
     if (name == L"IsChecked") {
         bool checked = false;
         if (!value.AsBool(&checked)) {

@@ -49,6 +49,12 @@ public:
         return text_style_;
     }
 
+    // Replaces the caption of a button that is already in the tree.
+    void SetText(std::wstring text) noexcept;
+    const std::wstring& Text() const noexcept {
+        return text_;
+    }
+
 protected:
     Size MeasureOverride(Size available) noexcept override;
     void PaintContent(ID2D1RenderTarget* target) noexcept override;

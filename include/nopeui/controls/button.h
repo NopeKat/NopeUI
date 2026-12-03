@@ -44,6 +44,13 @@ public:
         return text_style_;
     }
 
+    // Replaces the caption and rebuilds the run, so callers can retitle a
+    // button that is already in the tree.
+    void SetText(std::wstring text) noexcept;
+    const std::wstring& Text() const noexcept {
+        return text_;
+    }
+
     // An enabled button reads as clickable, so it asks for the hand pointer.
     CursorType Cursor() const noexcept override;
 

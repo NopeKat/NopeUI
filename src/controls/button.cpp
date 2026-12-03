@@ -106,6 +106,23 @@ void Button::SetTextStyle(graphics::TextStyle style) noexcept {
     InvalidateLayout();
 }
 
+void Button::SetText(std::wstring text) noexcept {
+    if (text_ == text) {
+        return;
+    }
+    text_ = std::move(text);
+    run_.reset();
+    auto created = graphics::TextRun::Create(text_, text_style_, 8192.0f);
+    if (created.ok()) {
+        run_ = std::move(created.value());
+    }
+    if (auto* presenter = dynamic_cast<ContentPresenter*>(template_root_.Get())) {
+        presenter->SetTextStyle(text_style_);
+        presenter->SetText(text_);
+    }
+    InvalidateLayout();
+}
+
 Size Button::MeasureOverride(Size available) noexcept {
     if (template_root_) {
         template_root_->Measure(available);
@@ -412,6 +429,14 @@ bool Button::SetControlProperty(
         graphics::TextStyle style = text_style_;
         style.bold = bold;
         SetTextStyle(std::move(style));
+        return true;
+    }
+    if (name == L"Text") {
+        std::wstring text;
+        if (!value.AsString(&text)) {
+            return false;
+        }
+        SetText(std::move(text));
         return true;
     }
     return false;

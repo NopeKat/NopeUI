@@ -139,6 +139,14 @@ bool Label::GetControlProperty(std::wstring_view name, PropertyValue* value) con
 bool Label::SetControlProperty(
     std::wstring_view name,
     const PropertyValue& value) noexcept {
+    if (name == L"Text") {
+        std::wstring text;
+        if (!value.AsString(&text)) {
+            return false;
+        }
+        SetText(std::move(text));
+        return true;
+    }
     if (name == L"FontSize") {
         float size = 0.0f;
         if (!value.AsFloat(&size) || size <= 0.0f) {
