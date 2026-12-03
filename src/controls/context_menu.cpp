@@ -94,6 +94,14 @@ void ContextMenu::AddCheckedItem(
     AddRow(std::move(text), checked, std::move(handler), false);
 }
 
+void ContextMenu::AddToggleItem(
+    std::wstring text,
+    bool checked,
+    std::function<void(bool)> handler) noexcept {
+    AddRow(std::move(text), checked, std::function<void()>(), false);
+    items_.back().toggle = std::move(handler);
+}
+
 void ContextMenu::AddSeparator() noexcept {
     AddRow(std::wstring(), false, std::function<void()>(), true);
 }
@@ -287,16 +295,38 @@ void ContextMenu::Activate(int index) noexcept {
     if (index < 0 || static_cast<std::size_t>(index) >= items_.size()) {
         return;
     }
-    if (items_[static_cast<std::size_t>(index)].separator) {
+    Item& item = items_[static_cast<std::size_t>(index)];
+    if (item.separator) {
         return;
     }
-    auto handler = items_[static_cast<std::size_t>(index)].handler;
+    auto toggle = item.toggle;
+    auto handler = item.handler;
+    bool next = item.checked;
+    if (toggle) {
+        next = !item.checked;
+        item.checked = next;
+    }
     // Close first so a command that opens another popup is not dismissed by
     // the pending close of this menu.
     RequestClosePopup();
+    if (toggle) {
+        toggle(next);
+        return;
+    }
     if (handler) {
         handler();
     }
+}
+
+void ContextMenu::ShowAt(Element& anchor) noexcept {
+    ShowAt(anchor, Point{});
+}
+
+void ContextMenu::ShowAt(Element& anchor, Point offset) noexcept {
+    const Rect bounds = anchor.Bounds();
+    AddRef();
+    Ref<Element> self(this);
+    anchor.RequestPopup(std::move(self), Point{bounds.x + offset.x, bounds.Bottom() + offset.y});
 }
 
 bool ContextMenu::IsFocusable() const noexcept {

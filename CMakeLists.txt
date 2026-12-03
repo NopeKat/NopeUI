@@ -138,7 +138,6 @@ add_library(nopeui_controls STATIC
     src/controls/list_view.cpp
     src/controls/list_view_header.cpp
     src/controls/menu_bar.cpp
-    src/controls/menu_flyout.cpp
     src/controls/progress_bar.cpp
     src/controls/radio_button.cpp
     src/controls/scroll_viewer.cpp

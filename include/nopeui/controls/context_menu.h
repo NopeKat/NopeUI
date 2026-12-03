@@ -22,7 +22,15 @@ public:
     void AddItem(std::wstring text, std::function<void()> handler) noexcept;
     // A row with a check mark in the gutter, for a menu that mirrors a state.
     void AddCheckedItem(std::wstring text, bool checked, std::function<void()> handler) noexcept;
+    // A row whose check mark flips on activation. The handler sees the state
+    // after the flip, and reopening the menu keeps the new state.
+    void AddToggleItem(std::wstring text, bool checked,
+                       std::function<void(bool)> handler) noexcept;
     void AddSeparator() noexcept;
+
+    // Opens below the anchor, or at an offset from its bottom left corner.
+    void ShowAt(Element& anchor) noexcept;
+    void ShowAt(Element& anchor, Point offset) noexcept;
 
     // Type for every row; a ComboBox forwards its caption style so the open
     // list matches the closed one. Rows keep their 30 DIP height.
@@ -59,6 +67,7 @@ private:
         std::wstring text;
         std::unique_ptr<graphics::TextRun> run;
         std::function<void()> handler;
+        std::function<void(bool)> toggle;
         bool checked = false;
         bool separator = false;
     };

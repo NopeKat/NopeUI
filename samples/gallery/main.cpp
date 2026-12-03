@@ -35,7 +35,7 @@
 #include "nopeui/controls/info_bar.h"
 #include "nopeui/controls/label.h"
 #include "nopeui/controls/list_box.h"
-#include "nopeui/controls/menu_flyout.h"
+
 #include "nopeui/controls/progress_bar.h"
 #include "nopeui/controls/radio_button.h"
 #include "nopeui/controls/scroll_viewer.h"
@@ -474,7 +474,7 @@ Ref<Element> SectionNewControls(
     }
 
     auto menu_button = Button::Create(L"Open menu");
-    auto menu = MenuFlyout::Create();
+    auto menu = ContextMenu::Create();
     menu->AddItem(L"Rename", [] {});
     menu->AddItem(L"Duplicate", [] {});
     menu->AddSeparator();
@@ -482,7 +482,7 @@ Ref<Element> SectionNewControls(
         choice_ref->SetText(checked ? L"Word wrap on" : L"Word wrap off");
     });
     menu->AddToggleItem(L"Show grid", false, [](bool) {});
-    Ref<MenuFlyout> menu_ref = menu;
+    Ref<ContextMenu> menu_ref = menu;
     menu_button->SetOnClick([menu_ref, menu_button] {
         menu_ref->ShowAt(*menu_button);
     });
