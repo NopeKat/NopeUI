@@ -214,6 +214,16 @@ int main() {
     NOPEUI_CHECK(nopeui_window_close_popup(window) == NOPEUI_ERROR_NOT_SUPPORTED);
     NOPEUI_CHECK(nopeui_window_native(window) == nullptr);
 
+    // The schema is what a binding generator reads instead of guessing names.
+    nopeui_str schema{};
+    NOPEUI_CHECK(nopeui_schema_json(&schema) == NOPEUI_OK);
+    const std::wstring schema_text(reinterpret_cast<const wchar_t*>(schema.data),
+                                   schema.size);
+    NOPEUI_CHECK(schema_text.find(L"\"name\":\"button\"") != std::wstring::npos);
+    NOPEUI_CHECK(schema_text.find(L"\"name\":\"Width\"") != std::wstring::npos);
+    NOPEUI_CHECK(schema_text.find(L"\"affects_measure\"") != std::wstring::npos);
+    nopeui_str_free(&schema);
+
     NOPEUI_CHECK(nopeui_window_close(window) == NOPEUI_OK);
 
     // A windowed backend is reachable by name and does not pretend to be

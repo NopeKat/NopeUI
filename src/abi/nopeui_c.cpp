@@ -223,6 +223,102 @@ Ref<Element> CreateByType(std::wstring_view type) {
     return {};
 }
 
+const std::wstring_view kKnownTypes[] = {
+    L"button",        L"toggle_button", L"check_box",  L"radio_button",
+    L"label",         L"text_box",      L"combo_box",  L"slider",
+    L"progress_bar",  L"border",        L"canvas",     L"dock_panel",
+    L"flex_panel",    L"fluid_grid",    L"grid",       L"stack_panel",
+    L"scroll_viewer", L"list_box",      L"flyout",     L"menu_flyout",
+    L"tooltip"};
+
+const wchar_t* PropertyTypeName(nopeui::PropertyValueType type) {
+    switch (type) {
+        case nopeui::PropertyValueType::Bool:
+            return L"bool";
+        case nopeui::PropertyValueType::Int:
+            return L"int";
+        case nopeui::PropertyValueType::Float:
+            return L"float";
+        case nopeui::PropertyValueType::Double:
+            return L"double";
+        case nopeui::PropertyValueType::Color:
+            return L"color";
+        case nopeui::PropertyValueType::String:
+            return L"string";
+        case nopeui::PropertyValueType::Thickness:
+            return L"thickness";
+    }
+    return L"unknown";
+}
+
+// Property names and type names are ASCII identifiers, so quoting them is all
+// the escaping the schema needs.
+void AppendQuoted(std::wstring& out, const wchar_t* text) {
+    out += L'"';
+    for (const wchar_t* cursor = text; cursor != nullptr && *cursor != L'\0'; ++cursor) {
+        if (*cursor == L'"' || *cursor == L'\\') {
+            out += L'\\';
+        }
+        out += *cursor;
+    }
+    out += L'"';
+}
+
+// Reflects the property tables into one document a binding generator can read.
+std::wstring SchemaJson() {
+    std::wstring out = L"{\"types\":[";
+    bool first_type = true;
+    for (const std::wstring_view name : kKnownTypes) {
+        Ref<Element> sample = CreateByType(name);
+        if (!sample) {
+            continue;
+        }
+        if (!first_type) {
+            out += L',';
+        }
+        first_type = false;
+        out += L"{\"name\":";
+        AppendQuoted(out, std::wstring(name).c_str());
+        out += L",\"properties\":[";
+        bool first_prop = true;
+        for (const nopeui::PropertyMetadata* meta : sample->Properties()) {
+            if (meta == nullptr || meta->name == nullptr) {
+                continue;
+            }
+            if (!first_prop) {
+                out += L',';
+            }
+            first_prop = false;
+            out += L"{\"name\":";
+            AppendQuoted(out, meta->name);
+            out += L",\"type\":";
+            AppendQuoted(out, PropertyTypeName(meta->type));
+            out += L",\"flags\":[";
+            const auto bits = static_cast<std::uint32_t>(meta->flags);
+            bool first_flag = true;
+            const std::pair<std::uint32_t, const wchar_t*> kFlagNames[] = {
+                {1u << 0, L"affects_measure"},
+                {1u << 1, L"affects_arrange"},
+                {1u << 2, L"affects_render"},
+                {1u << 3, L"inherits"}};
+            for (const auto& [bit, label] : kFlagNames) {
+                if ((bits & bit) == 0) {
+                    continue;
+                }
+                if (!first_flag) {
+                    out += L',';
+                }
+                first_flag = false;
+                AppendQuoted(out, label);
+            }
+            out += L"]}";
+        }
+        out += L"]}";
+    }
+    out += L"]}";
+    return out;
+}
+
 // Containers own their children through different entry points, so appending
 // asks each kind in turn. Everything else reports NOT_SUPPORTED.
 bool AppendChild(Element* parent, Element* child) {
@@ -493,6 +589,26 @@ void nopeui_str_free(nopeui_str* value) {
     delete[] data;
     value->data = nullptr;
     value->size = 0;
+}
+
+nopeui_result nopeui_schema_json(nopeui_str* json) {
+    if (json == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "output must not be null");
+    }
+    *json = nopeui_str{};
+    const std::wstring text = SchemaJson();
+    auto* buffer = new (std::nothrow) nopeui_char16[text.size()];
+    if (buffer == nullptr) {
+        return Fail(NOPEUI_ERROR_OUT_OF_MEMORY, "cannot allocate the schema");
+    }
+    std::memcpy(buffer, text.data(), text.size() * sizeof(nopeui_char16));
+    {
+        const std::lock_guard<std::mutex> lock(g_copies_mutex);
+        g_copies.emplace(buffer, text.size());
+    }
+    json->data = buffer;
+    json->size = text.size();
+    return Succeed();
 }
 
 nopeui_result nopeui_init(const nopeui_init_desc* desc) {

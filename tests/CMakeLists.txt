@@ -281,6 +281,14 @@ if(NOPEUI_PYTHON_EXECUTABLE)
                 ${CMAKE_SOURCE_DIR}/tools/bindings/python/nopeui_demo.py
                 $<TARGET_FILE:nopeui_c_dll>)
     set_tests_properties(nopeui_c.python_binding PROPERTIES TIMEOUT 120)
+
+    # The reflected schema is what a binding generator consumes, so it is
+    # checked from a real caller and not only from C++.
+    add_test(NAME nopeui_c.schema_dump
+        COMMAND ${NOPEUI_PYTHON_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tools/bindings/python/dump_schema.py
+                $<TARGET_FILE:nopeui_c_dll>)
+    set_tests_properties(nopeui_c.schema_dump PROPERTIES TIMEOUT 120)
 endif()
 
 # Script driven checks live in tools/scripts next to the code they guard.

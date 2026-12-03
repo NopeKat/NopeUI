@@ -102,6 +102,10 @@ NOPEUI_API nopeui_str nopeui_str_from_utf16(const nopeui_char16* text);
 NOPEUI_API nopeui_result nopeui_str_copy(nopeui_str source, nopeui_str* copy);
 NOPEUI_API void nopeui_str_free(nopeui_str* value);
 
+/* Every node type with its property table as one JSON document, for binding
+ * generators. Release the result with `nopeui_str_free`. */
+NOPEUI_API nopeui_result nopeui_schema_json(nopeui_str* json);
+
 /* -------------------------------------------------------------------------
  * Handles
  * ---------------------------------------------------------------------- */
