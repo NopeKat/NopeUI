@@ -45,34 +45,49 @@ inline bool operator!=(const TextStyle& left, const TextStyle& right) noexcept {
     return !(left == right);
 }
 
-// One laid-out run of text with its format cached. Measure() is valid after
-// Create. max_width bounds wrapping, alignment and trimming; it does not clip
-// drawing.
+// One laid-out run of text. Measure() is valid after creation. max_width bounds
+// wrapping, alignment and trimming; it does not clip drawing.
+//
+// The interface stays small on purpose: a platform backend that owns its own
+// text stack implements it, while the built-in DirectWrite run remains the
+// default behind TextRun::Create.
 class TextRun {
 public:
+    virtual ~TextRun();
+
+    virtual Size Measure() const noexcept = 0;
+
+    // Horizontal caret position for a character index, in layout coordinates.
+    virtual float CaretX(std::size_t index) const noexcept = 0;
+
+    // Nearest character boundary to a layout-space x coordinate.
+    virtual std::size_t IndexFromX(float x) const noexcept = 0;
+
+    virtual void Draw(ID2D1RenderTarget* target, Point origin, std::uint32_t color) const noexcept = 0;
+
     static Result<std::unique_ptr<TextRun>> Create(
         std::wstring_view text,
         const TextStyle& style,
         float max_width = 8192.0f) noexcept;
-
-    ~TextRun();
-
-    Size Measure() const noexcept;
-
-    // Horizontal caret position for a character index, in layout coordinates.
-    float CaretX(std::size_t index) const noexcept;
-
-    // Nearest character boundary to a layout-space x coordinate.
-    std::size_t IndexFromX(float x) const noexcept;
-
-    void Draw(ID2D1RenderTarget* target, Point origin, std::uint32_t color) const noexcept;
-
-private:
-    TextRun() noexcept;
-
-    struct Impl;
-    std::unique_ptr<Impl> impl_;
 };
+
+// Provides shaped runs for TextRun::Create. The built-in provider is
+// DirectWrite; a backend installs its own before it creates any text.
+class TextShaper {
+public:
+    virtual ~TextShaper();
+
+    virtual Result<std::unique_ptr<TextRun>> Create(
+        std::wstring_view text,
+        const TextStyle& style,
+        float max_width) noexcept = 0;
+};
+
+// Installs the shaping provider used by later calls to TextRun::Create.
+// Passing nullptr restores the built-in DirectWrite provider.
+void SetTextShaper(TextShaper* shaper) noexcept;
+
+TextShaper* CurrentTextShaper() noexcept;
 
 }  // namespace nopeui::graphics
 

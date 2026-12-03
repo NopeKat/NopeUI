@@ -298,5 +298,45 @@ int main() {
         DeleteFileA(path.c_str());
     }
 
+    // A shaper can take over shaping, and clearing it falls back to DirectWrite.
+    {
+        struct StubRun final : nopeui::graphics::TextRun {
+            nopeui::Size Measure() const noexcept override { return {7.0f, 9.0f}; }
+            float CaretX(std::size_t) const noexcept override { return 0.0f; }
+            std::size_t IndexFromX(float) const noexcept override { return 0; }
+            void Draw(ID2D1RenderTarget*, nopeui::Point, std::uint32_t) const noexcept override {}
+        };
+        struct StubShaper final : nopeui::graphics::TextShaper {
+            int calls = 0;
+            nopeui::Result<std::unique_ptr<nopeui::graphics::TextRun>> Create(
+                std::wstring_view, const nopeui::graphics::TextStyle&, float) noexcept override {
+                ++calls;
+                return nopeui::Result<std::unique_ptr<nopeui::graphics::TextRun>>::Ok(
+                    std::make_unique<StubRun>());
+            }
+        };
+
+        StubShaper shaper;
+        nopeui::graphics::SetTextShaper(&shaper);
+        NOPEUI_CHECK(nopeui::graphics::CurrentTextShaper() == &shaper);
+
+        nopeui::graphics::TextStyle style;
+        auto shaped = nopeui::graphics::TextRun::Create(L"hi", style, 100.0f);
+        NOPEUI_CHECK(shaped.ok());
+        NOPEUI_CHECK(shaper.calls == 1);
+        NOPEUI_CHECK(shaped.value()->Measure().width == 7.0f);
+
+        // Argument checks run before the shaper, so a bad request never reaches it.
+        nopeui::graphics::TextStyle empty;
+        NOPEUI_CHECK(!nopeui::graphics::TextRun::Create(L"", empty, 100.0f).ok());
+        NOPEUI_CHECK(shaper.calls == 1);
+
+        nopeui::graphics::SetTextShaper(nullptr);
+        NOPEUI_CHECK(nopeui::graphics::CurrentTextShaper() == nullptr);
+        auto builtin = nopeui::graphics::TextRun::Create(L"hi", style, 100.0f);
+        NOPEUI_CHECK(builtin.ok());
+        NOPEUI_CHECK(builtin.value()->Measure().width > 0.0f);
+    }
+
     return 0;
 }
