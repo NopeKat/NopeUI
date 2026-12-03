@@ -3,7 +3,7 @@
 #include <cstdio>
 #include <string>
 
-#include "nopeui/base/diagnostic.h"
+#include "nopeui/base/diagnostic_log.h"
 
 namespace nopeui {
 

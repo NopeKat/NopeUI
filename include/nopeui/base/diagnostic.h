@@ -5,17 +5,17 @@
 #include <string>
 #include <string_view>
 
+#include "nopeui/base/diagnostic_archive.h"
+#include "nopeui/base/diagnostic_crash.h"
+#include "nopeui/base/diagnostic_environment.h"
+#include "nopeui/base/diagnostic_log.h"
 #include "nopeui/base/result.h"
 
-namespace nopeui {
+// Diagnostics is layered: a caller that only writes lines includes
+// <nopeui/base/diagnostic_log.h>, one that only dumps includes the crash
+// header, and this umbrella adds the session that ties them together.
 
-enum class LogLevel {
-    Trace = 0,
-    Info = 1,
-    Warning = 2,
-    Error = 3,
-    Fatal = 4,
-};
+namespace nopeui {
 
 struct DiagnosticOptions {
     // UTF-8 directory for the log and the dumps. Empty picks
@@ -45,24 +45,8 @@ Result<void> StartDiagnostics(DiagnosticOptions options = {}) noexcept;
 // Writes a stop line, closes the log, and removes the crash filter.
 void StopDiagnostics() noexcept;
 
-// Appends one line with a local timestamp. Silent when diagnostics are not
-// started; the text still goes to the debugger through OutputDebugString.
-void LogMessage(LogLevel level, std::string_view message) noexcept;
-
 // The active directory in UTF-8, empty when diagnostics are not started.
 std::string DiagnosticsDirectory() noexcept;
-
-// Writes a minidump by hand, for a report the user chooses to export, and
-// records it in the log. Returns the UTF-8 path of the dump.
-Result<std::string> WriteDump(std::string_view reason) noexcept;
-
-// Multi-line snapshot: version, OS build, architecture, DPI, monitors,
-// session, memory, handle counts, and the command line.
-std::string EnvironmentSummary() noexcept;
-
-// Zips diagnostics.log with its rotated files, every dump in the directory,
-// and a freshly written environment.txt. Returns the UTF-8 path of the archive.
-Result<std::string> ExportDiagnostics(std::string_view note = {}) noexcept;
 
 }  // namespace nopeui
 

@@ -12,7 +12,7 @@
 #include <windowsx.h>
 #include <wrl/client.h>
 
-#include "nopeui/base/diagnostic.h"
+#include "nopeui/base/diagnostic_log.h"
 #include "nopeui/base/strings.h"
 #include "nopeui/controls/border.h"
 #include "nopeui/controls/grid.h"

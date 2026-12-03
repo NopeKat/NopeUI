@@ -19,7 +19,7 @@
 #include <mutex>
 #include <string>
 
-#include "nopeui/base/diagnostic.h"
+#include "nopeui/base/diagnostic_log.h"
 #include "nopeui/base/strings.h"
 
 // Presentation constants and Win32 helpers shared by the DirectComposition
