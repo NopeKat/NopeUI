@@ -20,6 +20,15 @@ enum class FluidJustify {
     SpaceBetween,
 };
 
+// How an item sits in its row, which is as tall as the tallest item.
+enum class FluidAlign {
+    // Items fill the row height, so cards line up.
+    Stretch,
+    Top,
+    Center,
+    Bottom,
+};
+
 // Lays children out in as many equal columns as fit, the way
 // repeat(auto-fill, minmax(min_item, 1fr)) does on the web. The column count
 // follows the offered width, so the same tree reflows without breakpoints:
@@ -72,6 +81,10 @@ public:
     FluidJustify Justify() const noexcept {
         return justify_;
     }
+    void SetAlign(FluidAlign align) noexcept;
+    FluidAlign Align() const noexcept {
+        return align_;
+    }
 
     std::wstring_view TypeName() const noexcept override {
         return L"FluidGrid";
@@ -118,6 +131,7 @@ private:
     int max_columns_ = 0;
     int columns_ = 1;
     FluidJustify justify_ = FluidJustify::Stretch;
+    FluidAlign align_ = FluidAlign::Stretch;
 };
 
 }  // namespace nopeui

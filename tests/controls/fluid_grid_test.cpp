@@ -190,6 +190,23 @@ int main() {
         NOPEUI_CHECK(Near(grid->MinItemWidthFor(300.0f), 160.0f));
         NOPEUI_CHECK(Near(grid->MinItemWidthFor(2000.0f), 220.0f));
 
+        // The four numbers travel through one markup friendly string.
+        nopeui::PropertyValue fluid_value;
+        NOPEUI_CHECK(grid->GetProperty(L"FluidMinItemWidth", &fluid_value));
+        std::wstring fluid_text;
+        NOPEUI_CHECK(fluid_value.AsString(&fluid_text));
+        NOPEUI_CHECK(fluid_text == L"520 1200 160 220");
+        NOPEUI_CHECK(grid->SetProperty(
+            L"FluidMinItemWidth", nopeui::PropertyValue(std::wstring(L"600 1100 170 220"))));
+        NOPEUI_CHECK(Near(grid->MinItemWidthFor(600.0f), 170.0f));
+        NOPEUI_CHECK(Near(grid->MinItemWidthFor(1100.0f), 220.0f));
+        NOPEUI_CHECK(!grid->SetProperty(
+            L"FluidMinItemWidth", nopeui::PropertyValue(std::wstring(L"600 1100"))));
+        NOPEUI_CHECK(grid->SetProperty(
+            L"FluidMinItemWidth", nopeui::PropertyValue(std::wstring())));
+        NOPEUI_CHECK(!grid->HasFluidMinItemWidth());
+        NOPEUI_CHECK(Near(grid->MinItemWidthFor(1000.0f), 240.0f));
+
         // A reversed or empty range is refused, as is a non positive floor.
         grid->ClearFluidMinItemWidth();
         NOPEUI_CHECK(!grid->HasFluidMinItemWidth());
@@ -197,6 +214,55 @@ int main() {
         NOPEUI_CHECK(!grid->HasFluidMinItemWidth());
         grid->SetFluidMinItemWidth(520.0f, 1200.0f, 0.0f, 220.0f);
         NOPEUI_CHECK(!grid->HasFluidMinItemWidth());
+    }
+
+    // The vertical align decides where a short item sits inside a taller row.
+    {
+        const auto build = [] {
+            auto grid = nopeui::FluidGrid::Create();
+            grid->SetMinItemWidth(80.0f);
+            grid->SetColumnSpacing(0.0f);
+            grid->SetRowSpacing(0.0f);
+            for (const float height : {20.0f, 60.0f, 40.0f}) {
+                grid->Add(nopeui::Ref<nopeui::Element>(Box(60.0f, height)));
+            }
+            return grid;
+        };
+        const auto lay_out = [](nopeui::FluidGrid& grid) {
+            grid.Measure(nopeui::Size{500.0f, 200.0f});
+            grid.Arrange(nopeui::Rect{0.0f, 0.0f, 500.0f, 200.0f});
+        };
+
+        auto stretched = build();
+        NOPEUI_CHECK(stretched->Align() == nopeui::FluidAlign::Stretch);
+        lay_out(*stretched);
+        NOPEUI_CHECK(Near(stretched->Children()[0]->Bounds().height, 60.0f));
+
+        auto top = build();
+        top->SetAlign(nopeui::FluidAlign::Top);
+        lay_out(*top);
+        NOPEUI_CHECK(Near(top->Children()[0]->Bounds().y, 0.0f));
+        NOPEUI_CHECK(Near(top->Children()[0]->Bounds().height, 20.0f));
+        NOPEUI_CHECK(Near(top->Children()[2]->Bounds().y, 0.0f));
+
+        auto centered = build();
+        centered->SetAlign(nopeui::FluidAlign::Center);
+        lay_out(*centered);
+        NOPEUI_CHECK(Near(centered->Children()[0]->Bounds().y, 20.0f));
+        NOPEUI_CHECK(Near(centered->Children()[2]->Bounds().y, 10.0f));
+
+        auto bottom = build();
+        bottom->SetAlign(nopeui::FluidAlign::Bottom);
+        lay_out(*bottom);
+        NOPEUI_CHECK(Near(bottom->Children()[0]->Bounds().y, 40.0f));
+        NOPEUI_CHECK(Near(bottom->Children()[2]->Bounds().y, 20.0f));
+
+        // The align is also reachable from the property table.
+        NOPEUI_CHECK(bottom->SetProperty(
+            L"Align", nopeui::PropertyValue(std::wstring(L"Center"))));
+        NOPEUI_CHECK(bottom->Align() == nopeui::FluidAlign::Center);
+        NOPEUI_CHECK(!bottom->SetProperty(
+            L"Align", nopeui::PropertyValue(std::wstring(L"Middle"))));
     }
 
     return 0;

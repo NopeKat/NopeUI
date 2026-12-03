@@ -12,6 +12,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cwchar>
 #include <iterator>
 #include <string>
 #include <string_view>
@@ -65,6 +68,73 @@ bool ParseJustify(std::wstring_view text, FluidJustify* justify) noexcept {
     return false;
 }
 
+std::wstring_view AlignName(FluidAlign align) noexcept {
+    switch (align) {
+        case FluidAlign::Top:
+            return L"Top";
+        case FluidAlign::Center:
+            return L"Center";
+        case FluidAlign::Bottom:
+            return L"Bottom";
+        case FluidAlign::Stretch:
+            break;
+    }
+    return L"Stretch";
+}
+
+bool ParseAlign(std::wstring_view text, FluidAlign* align) noexcept {    if (text == L"Top") {
+        *align = FluidAlign::Top;
+        return true;
+    }
+    if (text == L"Center") {
+        *align = FluidAlign::Center;
+        return true;
+    }
+    if (text == L"Bottom") {
+        *align = FluidAlign::Bottom;
+        return true;
+    }
+    if (text == L"Stretch") {
+        *align = FluidAlign::Stretch;
+        return true;
+    }
+    return false;
+}
+
+// "start_width end_width start_value end_value", the four numbers the fluid
+// floor needs, so the whole thing fits one markup attribute.
+bool ParseFluidTuple(std::wstring_view text, float* values) noexcept {
+    std::wstring buffer(text);
+    wchar_t* cursor = buffer.data();
+    for (int index = 0; index < 4; ++index) {
+        wchar_t* end = nullptr;
+        const double parsed = std::wcstod(cursor, &end);
+        if (end == cursor) {
+            return false;
+        }
+        values[index] = static_cast<float>(parsed);
+        cursor = end;
+    }
+    return true;
+}
+
+std::wstring FormatFluidTuple(
+    float start_width,
+    float end_width,
+    float start_value,
+    float end_value) {
+    wchar_t buffer[128] = {};
+    std::swprintf(
+        buffer,
+        std::size(buffer),
+        L"%g %g %g %g",
+        static_cast<double>(start_width),
+        static_cast<double>(end_width),
+        static_cast<double>(start_value),
+        static_cast<double>(end_value));
+    return std::wstring(buffer);
+}
+
 const PropertyMetadata kFluidGridProperties[] = {
     {L"MinItemWidth", PropertyValueType::Float, PropertyFlags::AffectsMeasure,
      PropertyValue(240.0f)},
@@ -76,6 +146,10 @@ const PropertyMetadata kFluidGridProperties[] = {
      PropertyValue(0)},
     {L"Justify", PropertyValueType::String, PropertyFlags::AffectsArrange,
      PropertyValue(L"Stretch")},
+    {L"Align", PropertyValueType::String, PropertyFlags::AffectsArrange,
+     PropertyValue(L"Stretch")},
+    {L"FluidMinItemWidth", PropertyValueType::String, PropertyFlags::AffectsMeasure,
+     PropertyValue(L"")},
 };
 
 }  // namespace
@@ -163,6 +237,14 @@ float FluidGrid::MinItemWidthFor(float width) const noexcept {
         fluid_end_value_);
 }
 
+void FluidGrid::SetAlign(FluidAlign align) noexcept {
+    if (align_ == align) {
+        return;
+    }
+    align_ = align;
+    InvalidateLayout();
+}
+
 void FluidGrid::SetJustify(FluidJustify justify) noexcept {
     if (justify_ == justify) {
         return;
@@ -230,6 +312,17 @@ bool FluidGrid::GetControlProperty(
         *value = PropertyValue(std::wstring(JustifyName(justify_)));
         return true;
     }
+    if (name == L"Align") {
+        *value = PropertyValue(std::wstring(AlignName(align_)));
+        return true;
+    }
+    if (name == L"FluidMinItemWidth") {
+        *value = PropertyValue(fluid_min_
+            ? FormatFluidTuple(
+                  fluid_start_width_, fluid_end_width_, fluid_start_value_, fluid_end_value_)
+            : std::wstring());
+        return true;
+    }
     return false;
 }
 
@@ -279,6 +372,35 @@ bool FluidGrid::SetControlProperty(
         }
         SetJustify(justify);
         return true;
+    }
+    if (name == L"Align") {
+        std::wstring text;
+        if (!value.AsString(&text)) {
+            return false;
+        }
+        FluidAlign align = FluidAlign::Stretch;
+        if (!ParseAlign(text, &align)) {
+            return false;
+        }
+        SetAlign(align);
+        return true;
+    }
+    if (name == L"FluidMinItemWidth") {
+        std::wstring text;
+        if (!value.AsString(&text)) {
+            return false;
+        }
+        // An empty string clears the fluid floor and goes back to the constant.
+        if (text.empty()) {
+            ClearFluidMinItemWidth();
+            return true;
+        }
+        float numbers[4] = {};
+        if (!ParseFluidTuple(text, numbers)) {
+            return false;
+        }
+        SetFluidMinItemWidth(numbers[0], numbers[1], numbers[2], numbers[3]);
+        return HasFluidMinItemWidth();
     }
     return false;
 }
@@ -375,9 +497,22 @@ Size FluidGrid::ArrangeOverride(Size final_size) noexcept {
         }
         for (int column = 0; column < count; ++column) {
             const float width = widths[static_cast<std::size_t>(column)];
-            children_[static_cast<std::size_t>(first + column)]->ArrangeWithSize(
-                Rect{x, y, width, row_height},
-                Size{width, row_height});
+            Element* child = children_[static_cast<std::size_t>(first + column)].Get();
+            // Stretch fills the row height; the others keep the item height and
+            // sit against the row edge or its middle.
+            float height = row_height;
+            float offset = 0.0f;
+            if (align_ != FluidAlign::Stretch) {
+                height = std::min(child->DesiredSize().height, row_height);
+                if (align_ == FluidAlign::Center) {
+                    offset = (row_height - height) * 0.5f;
+                } else if (align_ == FluidAlign::Bottom) {
+                    offset = row_height - height;
+                }
+            }
+            child->ArrangeWithSize(
+                Rect{x, y + offset, width, height},
+                Size{width, height});
             x += width + gap;
         }
         y += row_height + row_spacing_;
