@@ -733,6 +733,12 @@ constexpr FluidType kBodyTextType{13.5f, 15.0f};
 constexpr FluidType kDialogTitleType{17.0f, 19.0f};
 constexpr FluidType kBodyLineSpacing{1.3f, 1.55f};
 
+// The navigation pane has no horizontal padding of its own: the lists run edge
+// to edge so their selection plate spans the pane the way NavigationView draws
+// it. Everything that is not a list carries kPaneTextMargin instead.
+constexpr Thickness kPanePadding{0.0f, 16.0f, 0.0f, 12.0f};
+constexpr Thickness kPaneTextMargin{16.0f, 0.0f, 16.0f, 0.0f};
+
 // The page title flows with the content width instead of stepping at the
 // breakpoints: 20 DIP at the narrow end, 22 DIP at the wide end, linear between.
 graphics::TextStyle TitleStyle(float content_width) {
@@ -828,20 +834,26 @@ void Shell::Build() {
     pane = Border::Create();
     pane->UseSurfaceBackground(true);
     pane->SetBorderVisible(false);
-    pane->SetPadding(Thickness{16.0f, 16.0f, 16.0f, 12.0f});
+    // Lists run edge to edge, so the plate spans the pane; the text rows carry
+    // their margin on their own.
+    pane->SetPadding(kPanePadding);
     pane->SetWidth(240.0f);
 
     nav = StackPanel::Create(8.0f);
-    nav->Add(Label::Create(L"NopeUI Gallery", HeadingStyle()));
+    auto nav_title = Label::Create(L"NopeUI Gallery", HeadingStyle());
+    nav_title->SetMargin(kPaneTextMargin);
+    nav->Add(nav_title);
 
     search = TextBox::Create();
     search->SetPlaceholder(L"Search");
     search->SetHeight(32.0f);
+    search->SetMargin(kPaneTextMargin);
     text_boxes.push_back(search);
     search->SetOnTextChanged([this] { RebuildNav(); });
     nav->Add(search);
 
     sample_group = Label::Create(L"Samples", GroupLabelStyle());
+    sample_group->SetMargin(kPaneTextMargin);
     nav->Add(sample_group);
     sample_list = ListBox::Create();
     sample_list->SetItemHeight(32.0f);
@@ -859,6 +871,7 @@ void Shell::Build() {
     nav->Add(sample_list);
 
     app_group = Label::Create(L"App", GroupLabelStyle());
+    app_group->SetMargin(kPaneTextMargin);
     nav->Add(app_group);
     app_list = ListBox::Create();
     app_list->SetItemHeight(32.0f);
@@ -999,11 +1012,7 @@ void Shell::ApplyWidth(float width) {
         pane_width = nopeui::FluidValue(width, 620.0f, 1200.0f, 200.0f, 240.0f);
         layout->SetColumns({PixelLength(pane_width), StarLength(1.0f)});
         pane->SetWidth(pane_width);
-        pane->SetPadding(Thickness{
-            16.0f,
-            16.0f,
-            16.0f,
-            12.0f});
+        pane->SetPadding(kPanePadding);
     }
 
     const float content_width = (std::max)(
