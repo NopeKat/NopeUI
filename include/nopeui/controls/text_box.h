@@ -29,6 +29,13 @@ public:
 
     void SetPlaceholder(std::wstring placeholder) noexcept;
 
+    // Type for the value, the placeholder and the composition string. The
+    // field keeps its 32 DIP height, so a larger size must still fit.
+    void SetTextStyle(graphics::TextStyle style) noexcept;
+    const graphics::TextStyle& TextStyle() const noexcept {
+        return style_;
+    }
+
     void SetOnSubmit(std::function<void()> handler) {
         submit_ = std::move(handler);
     }

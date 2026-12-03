@@ -57,6 +57,17 @@ void TextBox::SetPlaceholder(std::wstring placeholder) noexcept {
     Invalidate();
 }
 
+void TextBox::SetTextStyle(graphics::TextStyle style) noexcept {
+    if (style_ == style) {
+        return;
+    }
+    style_ = std::move(style);
+    RebuildRun();
+    RebuildPlaceholder();
+    RebuildCompositionRun();
+    InvalidateLayout();
+}
+
 void TextBox::RebuildRun() noexcept {
     run_.reset();
     if (text_.empty()) {

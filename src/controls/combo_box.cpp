@@ -32,6 +32,13 @@ constexpr float kPaddingX = 10.0f;
 constexpr float kChevronWidth = 24.0f;
 constexpr float kTextSize = 13.0f;
 
+const PropertyMetadata kComboBoxProperties[] = {
+    {L"FontSize", PropertyValueType::Float, PropertyFlags::AffectsMeasure,
+     PropertyValue(13.0f)},
+    {L"FontBold", PropertyValueType::Bool, PropertyFlags::AffectsMeasure,
+     PropertyValue(false)},
+};
+
 }  // namespace
 
 Ref<ComboBox> ComboBox::Create() noexcept {
@@ -346,6 +353,53 @@ bool ComboBox::SetAccessibilityValue(std::wstring_view value) {
             SetSelectedIndex(index);
             return true;
         }
+    }
+    return false;
+}
+
+const PropertyMetadata* ComboBox::ControlPropertyTable(std::size_t* count) const noexcept {
+    if (count != nullptr) {
+        *count = std::size(kComboBoxProperties);
+    }
+    return kComboBoxProperties;
+}
+
+bool ComboBox::GetControlProperty(
+    std::wstring_view name,
+    PropertyValue* value) const noexcept {
+    if (name == L"FontSize") {
+        *value = PropertyValue(text_style_.size);
+        return true;
+    }
+    if (name == L"FontBold") {
+        *value = PropertyValue(text_style_.bold);
+        return true;
+    }
+    return false;
+}
+
+bool ComboBox::SetControlProperty(
+    std::wstring_view name,
+    const PropertyValue& value) noexcept {
+    if (name == L"FontSize") {
+        float size = 0.0f;
+        if (!value.AsFloat(&size) || size <= 0.0f) {
+            return false;
+        }
+        graphics::TextStyle style = text_style_;
+        style.size = size;
+        SetTextStyle(std::move(style));
+        return true;
+    }
+    if (name == L"FontBold") {
+        bool bold = false;
+        if (!value.AsBool(&bold)) {
+            return false;
+        }
+        graphics::TextStyle style = text_style_;
+        style.bold = bold;
+        SetTextStyle(std::move(style));
+        return true;
     }
     return false;
 }

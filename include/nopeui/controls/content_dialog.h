@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "nopeui/base/ref.h"
+#include "nopeui/graphics/text.h"
 #include "nopeui/layout/element.h"
 
 namespace nopeui {
@@ -32,6 +33,12 @@ public:
 
     void SetTitle(std::wstring text) noexcept;
     void SetMessage(std::wstring text) noexcept;
+    // Type for the body copy. It wraps at the card width, so a larger size
+    // makes the card taller instead of clipping the last line.
+    void SetMessageTextStyle(graphics::TextStyle style) noexcept;
+    const graphics::TextStyle& MessageTextStyle() const noexcept {
+        return message_style_;
+    }
     // An empty text hides the button.
     void SetPrimaryButtonText(std::wstring text) noexcept;
     void SetSecondaryButtonText(std::wstring text) noexcept;
@@ -99,6 +106,7 @@ private:
     std::wstring close_text_ = L"Close";
     std::unique_ptr<graphics::TextRun> title_run_;
     std::unique_ptr<graphics::TextRun> message_run_;
+    graphics::TextStyle message_style_{};
     std::function<void(ContentDialogResult)> result_handler_;
 
     std::vector<ButtonLayout> buttons_;

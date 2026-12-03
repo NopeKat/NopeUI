@@ -18,6 +18,8 @@
 #include "nopeui/controls/button.h"
 #include "nopeui/controls/canvas.h"
 #include "nopeui/controls/check_box.h"
+#include "nopeui/controls/combo_box.h"
+#include "nopeui/controls/content_dialog.h"
 #include "nopeui/controls/content_presenter.h"
 #include "nopeui/controls/context_menu.h"
 #include "nopeui/controls/flyout.h"
@@ -559,6 +561,48 @@ int main() {
         large.size = 18.0f;
         button->SetTextStyle(large);
         NOPEUI_CHECK(presenter->TextStyle().size == 18.0f);
+
+        // The caption type is also reachable as properties, for markup.
+        nopeui::PropertyValue size_value;
+        float size_number = 0.0f;
+        NOPEUI_CHECK(e.GetProperty(L"FontSize", &size_value));
+        NOPEUI_CHECK(size_value.AsFloat(&size_number) && size_number == 18.0f);
+        NOPEUI_CHECK(e.SetProperty(L"FontSize", nopeui::PropertyValue(16.0f)));
+        NOPEUI_CHECK(button->TextStyle().size == 16.0f);
+        NOPEUI_CHECK(!e.SetProperty(L"FontSize", nopeui::PropertyValue(0.0f)));
+        NOPEUI_CHECK(button->TextStyle().size == 16.0f);
+        NOPEUI_CHECK(e.SetProperty(L"FontBold", nopeui::PropertyValue(true)));
+        NOPEUI_CHECK(button->TextStyle().bold);
+    }
+
+    // A drop-down exposes the same caption properties.
+    {
+        auto box = nopeui::ComboBox::Create();
+        box->SetItems({L"One", L"Two"});
+        nopeui::PropertyValue value;
+        float size_number = 0.0f;
+        NOPEUI_CHECK(box->GetProperty(L"FontSize", &value));
+        NOPEUI_CHECK(value.AsFloat(&size_number) && size_number == 13.0f);
+        NOPEUI_CHECK(box->SetProperty(L"FontSize", nopeui::PropertyValue(15.0f)));
+        NOPEUI_CHECK(box->TextStyle().size == 15.0f);
+        NOPEUI_CHECK(!box->SetProperty(L"FontSize", nopeui::PropertyValue(-2.0f)));
+        NOPEUI_CHECK(box->SetProperty(L"FontBold", nopeui::PropertyValue(true)));
+        NOPEUI_CHECK(box->TextStyle().bold);
+    }
+
+    // The dialog body takes a style and stays inside the card.
+    {
+        auto dialog = nopeui::ContentDialog::Create();
+        dialog->SetTitle(L"Title");
+        dialog->SetMessage(L"A body long enough to wrap over more than one line.");
+        nopeui::graphics::TextStyle body;
+        body.size = 18.0f;
+        body.wrap = true;
+        dialog->SetMessageTextStyle(body);
+        NOPEUI_CHECK(dialog->MessageTextStyle().size == 18.0f);
+        NOPEUI_CHECK(dialog->MessageTextStyle().wrap);
+        dialog->Measure(nopeui::Size{800.0f, 600.0f});
+        dialog->Arrange(nopeui::Rect{0.0f, 0.0f, 800.0f, 600.0f});
     }
 
     // Labels cover wrap, ellipsis, color and template-free painting.

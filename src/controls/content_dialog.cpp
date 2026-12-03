@@ -58,7 +58,9 @@ graphics::TextStyle ButtonStyle() noexcept {
 }  // namespace
 
 Ref<ContentDialog> ContentDialog::Create() noexcept {
-    return Ref<ContentDialog>(new ContentDialog());
+    Ref<ContentDialog> dialog(new ContentDialog());
+    dialog->message_style_ = MessageStyle();
+    return dialog;
 }
 
 void ContentDialog::SetTitle(std::wstring text) noexcept {
@@ -69,6 +71,15 @@ void ContentDialog::SetTitle(std::wstring text) noexcept {
 
 void ContentDialog::SetMessage(std::wstring text) noexcept {
     message_ = std::move(text);
+    RebuildRuns();
+    InvalidateLayout();
+}
+
+void ContentDialog::SetMessageTextStyle(graphics::TextStyle style) noexcept {
+    if (message_style_ == style) {
+        return;
+    }
+    message_style_ = std::move(style);
     RebuildRuns();
     InvalidateLayout();
 }
@@ -100,7 +111,7 @@ void ContentDialog::RebuildRuns() noexcept {
     if (!message_.empty()) {
         auto run = graphics::TextRun::Create(
             message_,
-            MessageStyle(),
+            message_style_,
             kCardMaxWidth - kCardPadding * 2.0f);
         if (run.ok()) {
             message_run_ = std::move(run.value());

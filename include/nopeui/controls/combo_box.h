@@ -81,6 +81,9 @@ protected:
     bool HasAccessibilityValue() const noexcept override;
     std::wstring AccessibilityValue() const override;
     bool SetAccessibilityValue(std::wstring_view value) override;
+    const PropertyMetadata* ControlPropertyTable(std::size_t* count) const noexcept override;
+    bool GetControlProperty(std::wstring_view name, PropertyValue* value) const noexcept override;
+    bool SetControlProperty(std::wstring_view name, const PropertyValue& value) noexcept override;
 
 private:
     ComboBox() noexcept = default;
