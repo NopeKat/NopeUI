@@ -231,7 +231,6 @@ Ref<Element> SectionPanels() {
     // a wide window and still switch bands.
     auto probe = AdaptivePanel::Create();
     probe->SetBreakpoints(320.0f, 640.0f);
-    probe->SetHeight(190.0f);
     probe->UseSurfaceBackground(true);
     probe->SetPadding(Thickness{12.0f, 10.0f, 12.0f, 10.0f});
     auto probe_title = Label::Create(L"Container probe");
