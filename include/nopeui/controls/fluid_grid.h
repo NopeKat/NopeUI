@@ -85,6 +85,16 @@ public:
     FluidAlign Align() const noexcept {
         return align_;
     }
+    // Where an item sits inside its column track when the row packs from the
+    // leading edge (Justify Start or Stretch). Stretch keeps the packed run, so
+    // the default layout is unchanged; Top reads as Stretch. Center and Bottom
+    // switch the row to track placement, where every item starts on its column
+    // line and the slack stays inside that column. Justify Center, End and
+    // SpaceBetween move whole rows, so they keep their own placement.
+    void SetColumnAlign(FluidAlign align) noexcept;
+    FluidAlign ColumnAlign() const noexcept {
+        return column_align_;
+    }
 
     std::wstring_view TypeName() const noexcept override {
         return L"FluidGrid";
@@ -132,6 +142,7 @@ private:
     int columns_ = 1;
     FluidJustify justify_ = FluidJustify::Stretch;
     FluidAlign align_ = FluidAlign::Stretch;
+    FluidAlign column_align_ = FluidAlign::Stretch;
 };
 
 }  // namespace nopeui

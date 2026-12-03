@@ -148,6 +148,8 @@ const PropertyMetadata kFluidGridProperties[] = {
      PropertyValue(L"Stretch")},
     {L"Align", PropertyValueType::String, PropertyFlags::AffectsArrange,
      PropertyValue(L"Stretch")},
+    {L"ColumnAlign", PropertyValueType::String, PropertyFlags::AffectsArrange,
+     PropertyValue(L"Stretch")},
     {L"FluidMinItemWidth", PropertyValueType::String, PropertyFlags::AffectsMeasure,
      PropertyValue(L"")},
 };
@@ -245,6 +247,14 @@ void FluidGrid::SetAlign(FluidAlign align) noexcept {
     InvalidateLayout();
 }
 
+void FluidGrid::SetColumnAlign(FluidAlign align) noexcept {
+    if (column_align_ == align) {
+        return;
+    }
+    column_align_ = align;
+    InvalidateLayout();
+}
+
 void FluidGrid::SetJustify(FluidJustify justify) noexcept {
     if (justify_ == justify) {
         return;
@@ -316,6 +326,10 @@ bool FluidGrid::GetControlProperty(
         *value = PropertyValue(std::wstring(AlignName(align_)));
         return true;
     }
+    if (name == L"ColumnAlign") {
+        *value = PropertyValue(std::wstring(AlignName(column_align_)));
+        return true;
+    }
     if (name == L"FluidMinItemWidth") {
         *value = PropertyValue(fluid_min_
             ? FormatFluidTuple(
@@ -383,6 +397,18 @@ bool FluidGrid::SetControlProperty(
             return false;
         }
         SetAlign(align);
+        return true;
+    }
+    if (name == L"ColumnAlign") {
+        std::wstring text;
+        if (!value.AsString(&text)) {
+            return false;
+        }
+        FluidAlign align = FluidAlign::Stretch;
+        if (!ParseAlign(text, &align)) {
+            return false;
+        }
+        SetColumnAlign(align);
         return true;
     }
     if (name == L"FluidMinItemWidth") {
@@ -495,9 +521,26 @@ Size FluidGrid::ArrangeOverride(Size final_size) noexcept {
             case FluidJustify::Stretch:
                 break;
         }
+        // Column align opts into track placement; Stretch keeps the packed run
+        // so the default layout is unchanged.
+        const bool tracked =
+            (justify_ == FluidJustify::Start || justify_ == FluidJustify::Stretch) &&
+            column_align_ != FluidAlign::Stretch && column_align_ != FluidAlign::Top;
         for (int column = 0; column < count; ++column) {
             const float width = widths[static_cast<std::size_t>(column)];
             Element* child = children_[static_cast<std::size_t>(first + column)].Get();
+            // Track mode keeps items on the column lines; the packed modes keep
+            // the running x the justify pass produced.
+            float cell_x = x;
+            if (tracked) {
+                float shift = 0.0f;
+                if (column_align_ == FluidAlign::Center) {
+                    shift = (cell - width) * 0.5f;
+                } else if (column_align_ == FluidAlign::Bottom) {
+                    shift = cell - width;
+                }
+                cell_x = bounds_.x + static_cast<float>(column) * (cell + column_spacing_) + shift;
+            }
             // Stretch fills the row height; the others keep the item height and
             // sit against the row edge or its middle.
             float height = row_height;
@@ -511,7 +554,7 @@ Size FluidGrid::ArrangeOverride(Size final_size) noexcept {
                 }
             }
             child->ArrangeWithSize(
-                Rect{x, y + offset, width, height},
+                Rect{cell_x, y + offset, width, height},
                 Size{width, height});
             x += width + gap;
         }

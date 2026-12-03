@@ -167,6 +167,41 @@ int main() {
         single->Add(nopeui::Ref<nopeui::Element>(Box(80.0f, 30.0f)));
         lay_out(*single);
         NOPEUI_CHECK(Near(single->Children()[0]->Bounds().x, 0.0f));
+
+        // Column align moves an item inside its own track but leaves the track
+        // where it is. Five tracks of 92 DIP at 0, 102 and 204 hold items of
+        // 80, 50 and 80: 6, 21 and 6 DIP of slack go on each side.
+        auto track_center = build();
+        track_center->SetJustify(nopeui::FluidJustify::Start);
+        track_center->SetColumnAlign(nopeui::FluidAlign::Center);
+        lay_out(*track_center);
+        NOPEUI_CHECK(Near(track_center->Children()[0]->Bounds().x, 6.0f));
+        NOPEUI_CHECK(Near(track_center->Children()[1]->Bounds().x, 123.0f));
+        NOPEUI_CHECK(Near(track_center->Children()[2]->Bounds().x, 210.0f));
+
+        auto track_end = build();
+        track_end->SetJustify(nopeui::FluidJustify::Start);
+        track_end->SetColumnAlign(nopeui::FluidAlign::Bottom);
+        lay_out(*track_end);
+        NOPEUI_CHECK(Near(track_end->Children()[0]->Bounds().x, 12.0f));
+        NOPEUI_CHECK(Near(track_end->Children()[1]->Bounds().x, 144.0f));
+        NOPEUI_CHECK(Near(track_end->Children()[2]->Bounds().x, 216.0f));
+
+        // The packed modes move whole rows, so the track align steps aside.
+        auto packed = build();
+        packed->SetJustify(nopeui::FluidJustify::Center);
+        packed->SetColumnAlign(nopeui::FluidAlign::Bottom);
+        lay_out(*packed);
+        NOPEUI_CHECK(Near(packed->Children()[0]->Bounds().x, 135.0f));
+        NOPEUI_CHECK(Near(packed->Children()[2]->Bounds().x, 285.0f));
+
+        // The mode travels through a markup friendly string too.
+        NOPEUI_CHECK(packed->SetProperty(
+            L"ColumnAlign", nopeui::PropertyValue(std::wstring(L"Center"))));
+        NOPEUI_CHECK(packed->ColumnAlign() == nopeui::FluidAlign::Center);
+        NOPEUI_CHECK(!packed->SetProperty(
+            L"ColumnAlign", nopeui::PropertyValue(std::wstring(L"Middle"))));
+        NOPEUI_CHECK(packed->ColumnAlign() == nopeui::FluidAlign::Center);
     }
 
 
