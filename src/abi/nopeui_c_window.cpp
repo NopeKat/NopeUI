@@ -88,9 +88,6 @@ nopeui_result nopeui_window_close(nopeui_window window) {
     }
     if (window->surface != nullptr && g_platform != nullptr &&
         g_platform->surface != nullptr) {
-        if (auto* host = nopeui::abi::HostWindowOf(window->surface)) {
-            host->SetObserver(nullptr, nullptr);
-        }
         g_platform->surface->destroy(g_platform->backend, window->surface);
         window->surface = nullptr;
     }
@@ -127,22 +124,21 @@ nopeui_result nopeui_window_close_popup(nopeui_window window) {
         DismissPopupLayer(window);
         return Succeed();
     }
-    if (auto* host = nopeui::abi::HostWindowOf(window->surface)) {
-        host->ClosePopup();
-        return Succeed();
+    if (window->surface != nullptr && SurfaceHasClosePopup() &&
+        g_platform->surface->close_popup != nullptr) {
+        return static_cast<nopeui_result>(
+            g_platform->surface->close_popup(g_platform->backend, window->surface));
     }
     return Fail(NOPEUI_ERROR_NOT_SUPPORTED,
-                "an offscreen surface has no popup layer to dismiss");
+                "the surface has no popup layer to dismiss");
 }
 
 void* nopeui_window_native(nopeui_window window) {
-    if (window == nullptr) {
+    if (window == nullptr || window->surface == nullptr ||
+        !SurfaceHasNativeHandle() || g_platform->surface->native_handle == nullptr) {
         return nullptr;
     }
-    if (auto* host = nopeui::abi::HostWindowOf(window->surface)) {
-        return host->Handle();
-    }
-    return nullptr;
+    return g_platform->surface->native_handle(g_platform->backend, window->surface);
 }
 
 void nopeui_quit(void) {}

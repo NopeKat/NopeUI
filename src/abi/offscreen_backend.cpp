@@ -109,7 +109,7 @@ double RefreshRate(void* /*backend*/, nopeui_surface /*surface*/) {
 
 const nopeui_platform_surface kSurface{
     sizeof(nopeui_platform_surface), CreateSurface, DestroySurface, ResizeSurface,
-    PresentSurface, ReadPixels, nullptr};
+    PresentSurface, ReadPixels, nullptr, nullptr, nullptr};
 
 const nopeui_platform_loop kLoop{sizeof(nopeui_platform_loop), RunLoop, Wake,
                                  RequestFrame, RefreshRate};

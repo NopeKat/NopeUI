@@ -535,6 +535,22 @@ inline bool HeadlessBackend() {
            (g_platform->capabilities & NOPEUI_CAP_HEADLESS_SURFACE) != 0;
 }
 
+// The surface packet grew after its first release, so optional entries are
+// read only when the backend says its struct covers them.
+inline bool SurfaceHasClosePopup() {
+    return g_platform != nullptr && g_platform->surface != nullptr &&
+           g_platform->surface->size >=
+               offsetof(nopeui_platform_surface, close_popup) +
+                   sizeof(g_platform->surface->close_popup);
+}
+
+inline bool SurfaceHasNativeHandle() {
+    return g_platform != nullptr && g_platform->surface != nullptr &&
+           g_platform->surface->size >=
+               offsetof(nopeui_platform_surface, native_handle) +
+                   sizeof(g_platform->surface->native_handle);
+}
+
 inline void DismissPopupLayer(nopeui_window window) {
     if (window == nullptr || !window->overlay) {
         return;

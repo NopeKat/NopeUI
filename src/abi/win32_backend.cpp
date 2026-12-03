@@ -182,9 +182,24 @@ double RefreshRate(void* /*backend*/, nopeui_surface /*surface*/) {
     return 60.0;
 }
 
+nopeui_result ClosePopup(void* /*backend*/, nopeui_surface surface) {
+    if (surface == nullptr || surface->host.Get() == nullptr) {
+        return NOPEUI_ERROR_INVALID_ARGUMENT;
+    }
+    surface->host->ClosePopup();
+    return NOPEUI_OK;
+}
+
+void* NativeHandle(void* /*backend*/, nopeui_surface surface) {
+    if (surface == nullptr || surface->host.Get() == nullptr) {
+        return nullptr;
+    }
+    return surface->host->Handle();
+}
+
 const nopeui_platform_surface kSurface{
     sizeof(nopeui_platform_surface), CreateSurface, DestroySurface, ResizeSurface,
-    PresentSurface, ReadPixels, AttachSurface};
+    PresentSurface, ReadPixels, AttachSurface, ClosePopup, NativeHandle};
 
 const nopeui_platform_loop kLoop{sizeof(nopeui_platform_loop), RunLoop, Wake,
                                  RequestFrame, RefreshRate};
@@ -201,10 +216,6 @@ namespace nopeui::abi {
 
 const nopeui_platform* BuiltinWin32Platform() noexcept {
     return &kPlatform;
-}
-
-Window* HostWindowOf(nopeui_surface surface) noexcept {
-    return surface == nullptr ? nullptr : surface->host.Get();
 }
 
 }  // namespace nopeui::abi

@@ -134,6 +134,11 @@ typedef struct nopeui_platform_surface {
   nopeui_result (*attach)(void* backend, nopeui_surface surface,
                           nopeui_node content, nopeui_engine_event_fn sink,
                           void* sink_user);
+  /* Dismisses the popup layer the surface is showing, if it has one. Optional:
+   * a headless backend leaves it null and the engine dismisses its own layer. */
+  nopeui_result (*close_popup)(void* backend, nopeui_surface surface);
+  /* Native window handle for shell integration, or null. Optional. */
+  void* (*native_handle)(void* backend, nopeui_surface surface);
 } nopeui_platform_surface;
 
 /* -------------------------------------------------------------------------

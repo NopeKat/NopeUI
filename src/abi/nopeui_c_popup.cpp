@@ -173,11 +173,8 @@ nopeui_result nopeui_flyout_close(nopeui_flyout flyout) {
         DismissPopupLayer(owner);
         return Succeed();
     }
-    // An offscreen window has no popup layer, so nothing was ever on screen and
-    // forgetting the record is the whole dismissal.
-    if (nopeui::abi::HostWindowOf(owner->surface) == nullptr) {
-        return Succeed();
-    }
+    // A hosted window owns its layer; the surface entry that dismisses it is
+    // the only thing the ABI has to know about it.
     return nopeui_window_close_popup(owner);
 }
 
