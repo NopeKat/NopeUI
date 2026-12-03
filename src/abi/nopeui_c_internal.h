@@ -10,12 +10,14 @@
 #define NOMINMAX
 #endif
 #include <Windows.h>
+#include <d2d1helper.h>
 
 #include "nopeui_c/nopeui.h"
 #include "nopeui_c/platform.h"
 
 #include "offscreen_backend.h"
 #include "win32_backend.h"
+#include "host/overlay_root.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -62,6 +64,9 @@
 
 struct nopeui_window_s {
     nopeui::Ref<nopeui::Element> content;
+    // A windowed backend hands popups to its host window; a headless one has no
+    // host, so the ABI keeps a layer of its own above the content.
+    nopeui::Ref<nopeui::OverlayRoot> overlay;
     std::wstring title;
     double width = 800.0;
     double height = 600.0;
@@ -523,12 +528,51 @@ inline void DumpNode(Element* element, int depth, std::wstring* out) {
 
 inline const nopeui_platform* g_platform = nullptr;
 
+// Whether the backend paints without a desktop window. Only then does the ABI
+// need to host the popup layer; a windowed backend gives that job to its host.
+inline bool HeadlessBackend() {
+    return g_platform != nullptr &&
+           (g_platform->capabilities & NOPEUI_CAP_HEADLESS_SURFACE) != 0;
+}
+
+inline void DismissPopupLayer(nopeui_window window) {
+    if (window == nullptr || !window->overlay) {
+        return;
+    }
+    window->overlay->ClearPopup();
+    window->overlay->NotifyPopupClosed();
+}
+
+// Gives a headless window the root that owns content and popup together, so a
+// dialog or flyout is laid out, painted into the PNG and can be dismissed.
+inline void EnsurePopupLayer(nopeui_window window) {
+    if (window == nullptr || window->overlay || !window->content || !HeadlessBackend()) {
+        return;
+    }
+    Ref<nopeui::OverlayRoot> root = nopeui::OverlayRoot::Create();
+    root->SetPrimaryContent(window->content);
+    root->SetPopupHandler(
+        [window](Ref<Element> popup, nopeui::Point anchor) {
+            if (!window->overlay) {
+                return;
+            }
+            window->overlay->SetPopup(std::move(popup), anchor);
+            Element* opened = window->overlay->Popup();
+            if (opened != nullptr) {
+                opened->OnPopupOpened();
+            }
+        },
+        [window] { DismissPopupLayer(window); });
+    window->overlay = std::move(root);
+}
+
 // Walks up from an element to the root a window owns, which is how a flyout
 // finds the window whose popup layer will dismiss it.
 inline nopeui_window WindowOf(Element* element) {
     for (Element* cursor = element; cursor != nullptr; cursor = cursor->Parent()) {
         for (nopeui_window candidate : g_windows) {
-            if (candidate->content.Get() == cursor) {
+            if (candidate->content.Get() == cursor ||
+                (candidate->overlay && candidate->overlay.Get() == cursor)) {
                 return candidate;
             }
         }
@@ -614,15 +658,25 @@ inline nopeui_result RenderWindow(nopeui_window window) {
         return Fail(NOPEUI_ERROR_NOT_SUPPORTED,
                     "the active backend does not share its target in process");
     }
-    window->content->SetTheme(&nopeui::LightTheme());
-    window->content->Measure(nopeui::Size{static_cast<float>(window->width),
-                                          static_cast<float>(window->height)});
-    window->content->Arrange(nopeui::Rect{0.0f, 0.0f, static_cast<float>(window->width),
-                                          static_cast<float>(window->height)});
+    // A window that hosts popups paints the layer root, so the PNG shows the
+    // dialog or flyout exactly where the window would.
+    Element* painted = window->overlay ? window->overlay.Get() : window->content.Get();
+    const nopeui::Theme& theme = nopeui::LightTheme();
+    painted->SetTheme(&theme);
+    painted->Measure(nopeui::Size{static_cast<float>(window->width),
+                                  static_cast<float>(window->height)});
+    painted->Arrange(nopeui::Rect{0.0f, 0.0f, static_cast<float>(window->width),
+                                  static_cast<float>(window->height)});
     if (!surface->BeginDraw().ok()) {
         return Fail(NOPEUI_ERROR_INTERNAL, "cannot begin the offscreen draw");
     }
-    window->content->Paint(surface->Target());
+    // Every frame starts from the theme background: the surface is reused, so
+    // without this a dismissed popup would leave its pixels behind.
+    surface->Target()->Clear(D2D1::ColorF(
+        static_cast<float>((theme.background >> 16) & 0xFFu) / 255.0f,
+        static_cast<float>((theme.background >> 8) & 0xFFu) / 255.0f,
+        static_cast<float>(theme.background & 0xFFu) / 255.0f, 1.0f));
+    painted->Paint(surface->Target());
     if (!surface->EndDraw().ok()) {
         return Fail(NOPEUI_ERROR_INTERNAL, "cannot end the offscreen draw");
     }

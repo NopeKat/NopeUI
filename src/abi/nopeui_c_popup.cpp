@@ -106,6 +106,7 @@ nopeui_result nopeui_content_dialog_show(nopeui_content_dialog dialog) {
     if (!window->content) {
         return Fail(NOPEUI_ERROR_STATE, "the host window has no content");
     }
+    EnsurePopupLayer(window);
     target->Show(*window->content.Get());
     return Succeed();
 }
@@ -144,7 +145,9 @@ nopeui_result nopeui_flyout_show_at(nopeui_flyout flyout, nopeui_node anchor) {
     }
     Element* popup = ToElement(flyout);
     popup->AddRef();
-    g_popups[popup] = WindowOf(ToElement(anchor));
+    nopeui_window owner = WindowOf(ToElement(anchor));
+    EnsurePopupLayer(owner);
+    g_popups[popup] = owner;
     ToElement(anchor)->RequestPopup(Ref<Element>(popup), nopeui::Point{});
     return Succeed();
 }
@@ -163,6 +166,12 @@ nopeui_result nopeui_flyout_close(nopeui_flyout flyout) {
     if (owner == nullptr) {
         return Fail(NOPEUI_ERROR_NOT_SUPPORTED,
                     "the anchor does not belong to a window");
+    }
+    // A headless window hosts the layer inside the ABI, so dismissing it is a
+    // state change here instead of a message to a host window.
+    if (owner->overlay) {
+        DismissPopupLayer(owner);
+        return Succeed();
     }
     // An offscreen window has no popup layer, so nothing was ever on screen and
     // forgetting the record is the whole dismissal.

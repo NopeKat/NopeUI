@@ -219,9 +219,9 @@ int main() {
     NOPEUI_CHECK(nopeui_platform_set(&broken, nullptr) == NOPEUI_ERROR_INVALID_ARGUMENT);
     NOPEUI_CHECK(nopeui_platform_set(nullptr, nullptr) == NOPEUI_ERROR_INVALID_ARGUMENT);
 
-    // The popup layer belongs to a window surface, so an offscreen window has
-    // none to dismiss and reports no native handle.
-    NOPEUI_CHECK(nopeui_window_close_popup(window) == NOPEUI_ERROR_NOT_SUPPORTED);
+    // A headless window hosts its popup layer in the ABI, so dismissing is a
+    // no-op that succeeds instead of a call into a window that is not there.
+    NOPEUI_CHECK(nopeui_window_close_popup(window) == NOPEUI_OK);
     NOPEUI_CHECK(nopeui_window_native(window) == nullptr);
 
     // The schema is what a binding generator reads instead of guessing names.

@@ -5,6 +5,8 @@
 // renderer, so windows, painting and pixels can be checked on a build machine.
 #include <Windows.h>
 
+#include <fstream>
+#include <iterator>
 #include <string>
 
 #include "../test_check.h"
@@ -23,6 +25,12 @@ std::wstring TempPath(const wchar_t* name) {
         return name;
     }
     return std::wstring(directory) + name;
+}
+
+std::string ReadAll(const std::wstring& path) {
+    std::ifstream file(path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(file),
+                       std::istreambuf_iterator<char>());
 }
 
 }  // namespace
@@ -78,6 +86,66 @@ int main() {
     NOPEUI_CHECK(::GetFileAttributesW(second_path.c_str()) != INVALID_FILE_ATTRIBUTES);
     ::DeleteFileW(second_path.c_str());
     NOPEUI_CHECK(nopeui::test::FakePresentCount() == 2);
+
+    // The layer above the content belongs to the ABI when the backend is
+    // headless, so a dialog is painted into the PNG and dismissed here.
+    const std::wstring base_path = TempPath(L"nopeui_fake_base.png");
+    const std::wstring dialog_path = TempPath(L"nopeui_fake_dialog.png");
+    const std::wstring closed_path = TempPath(L"nopeui_fake_closed.png");
+    const std::wstring flyout_path = TempPath(L"nopeui_fake_flyout.png");
+    NOPEUI_CHECK(nopeui_window_render_png(window, Text(base_path.c_str())) == NOPEUI_OK);
+    const std::string base = ReadAll(base_path);
+    NOPEUI_CHECK(!base.empty());
+
+    nopeui_content_dialog dialog = nullptr;
+    NOPEUI_CHECK(nopeui_content_dialog_create(window, &dialog) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_content_dialog_set_title(dialog, Text(L"Offline")) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_content_dialog_set_message(dialog, Text(L"No desktop.")) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_content_dialog_add_button(dialog, Text(L"OK"), nullptr, nullptr) ==
+                 NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_content_dialog_show(dialog) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_window_render_png(window, Text(dialog_path.c_str())) == NOPEUI_OK);
+    const std::string with_dialog = ReadAll(dialog_path);
+    NOPEUI_CHECK(with_dialog != base);
+
+    NOPEUI_CHECK(nopeui_content_dialog_close(dialog) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_window_render_png(window, Text(closed_path.c_str())) == NOPEUI_OK);
+    NOPEUI_CHECK(ReadAll(closed_path) == base);
+
+    // An anchored flyout follows the same path: its anchor owns the layer, and
+    // closing it returns the frame to the content alone.
+    nopeui_flyout flyout = nullptr;
+    NOPEUI_CHECK(nopeui_flyout_create(&flyout) == NOPEUI_OK);
+    nopeui_node flyout_body = nullptr;
+    NOPEUI_CHECK(nopeui_node_create(Text(L"stack_panel"), &flyout_body) == NOPEUI_OK);
+    nopeui_node flyout_text = nullptr;
+    NOPEUI_CHECK(nopeui_node_create(Text(L"label"), &flyout_text) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_node_set_str(flyout_text, Text(L"Text"), Text(L"In a flyout")) ==
+                 NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_node_append_child(flyout_body, flyout_text) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_flyout_set_content(flyout, flyout_body) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_flyout_show_at(flyout, label) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_window_render_png(window, Text(flyout_path.c_str())) == NOPEUI_OK);
+    NOPEUI_CHECK(ReadAll(flyout_path) != base);
+    NOPEUI_CHECK(nopeui_flyout_close(flyout) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_window_render_png(window, Text(closed_path.c_str())) == NOPEUI_OK);
+    NOPEUI_CHECK(ReadAll(closed_path) == base);
+
+    // Menus and tooltips are built through the same layer, so creating them
+    // without a desktop must still register their items.
+    nopeui_menu_flyout menu = nullptr;
+    NOPEUI_CHECK(nopeui_menu_flyout_create(&menu) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_menu_flyout_add_item(menu, Text(L"Copy"), nullptr, nullptr) ==
+                 NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_menu_flyout_add_separator(menu) == NOPEUI_OK);
+    nopeui_tooltip tooltip = nullptr;
+    NOPEUI_CHECK(nopeui_tooltip_create(&tooltip) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_tooltip_set_text(tooltip, Text(L"Hint")) == NOPEUI_OK);
+
+    for (const std::wstring& scratch :
+         {base_path, dialog_path, closed_path, flyout_path}) {
+        ::DeleteFileW(scratch.c_str());
+    }
 
     NOPEUI_CHECK(nopeui_window_close(second) == NOPEUI_OK);
     NOPEUI_CHECK(nopeui_window_close(window) == NOPEUI_OK);

@@ -200,9 +200,15 @@ set(NOPEUI_ABI_SOURCES
     src/abi/win32_backend.cpp
 )
 
+# A headless window has no host window to own its popup layer, so the ABI hosts
+# one itself and needs the private overlay root header to do it.
+set(NOPEUI_ABI_INCLUDE_DIRS ${CMAKE_CURRENT_SOURCE_DIR}/src/platform)
+
 add_library(nopeui_c STATIC
     ${NOPEUI_ABI_SOURCES}
 )
+
+target_include_directories(nopeui_c PRIVATE ${NOPEUI_ABI_INCLUDE_DIRS})
 
 target_link_libraries(nopeui_c
     PUBLIC nopeui_base
@@ -241,6 +247,7 @@ endif()
 add_library(nopeui_c_dll SHARED
     ${NOPEUI_ABI_SOURCES}
 )
+target_include_directories(nopeui_c_dll PRIVATE ${NOPEUI_ABI_INCLUDE_DIRS})
 if(MSVC)
     target_sources(nopeui_c_dll PRIVATE
         "${CMAKE_BINARY_DIR}/nopeui.def"

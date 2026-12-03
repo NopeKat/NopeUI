@@ -37,6 +37,8 @@ nopeui_result nopeui_window_set_content(nopeui_window window, nopeui_node conten
     if (content != nullptr) {
         next = Ref<Element>(ToElement(content));
     }
+    // The layer root holds the old content, so it cannot survive a new tree.
+    window->overlay.Reset();
     window->content = next;
     return Succeed();
 }
@@ -92,6 +94,8 @@ nopeui_result nopeui_window_close(nopeui_window window) {
         g_platform->surface->destroy(g_platform->backend, window->surface);
         window->surface = nullptr;
     }
+    DismissPopupLayer(window);
+    window->overlay.Reset();
     window->content = Ref<Element>();
     for (auto it = g_popups.begin(); it != g_popups.end();) {
         it = it->second == window ? g_popups.erase(it) : std::next(it);
@@ -116,6 +120,12 @@ nopeui_result nopeui_window_run(nopeui_window window) {
 nopeui_result nopeui_window_close_popup(nopeui_window window) {
     if (window == nullptr) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "window must not be null");
+    }
+    // A headless window hosts the layer inside the ABI, so it can always
+    // dismiss: with no popup open the call is a no-op.
+    if (HeadlessBackend()) {
+        DismissPopupLayer(window);
+        return Succeed();
     }
     if (auto* host = nopeui::abi::HostWindowOf(window->surface)) {
         host->ClosePopup();
