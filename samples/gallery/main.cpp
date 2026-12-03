@@ -223,8 +223,7 @@ Ref<Element> SectionBasics() {
     return column;
 }
 
-Ref<Element> SectionPanels() {
-    auto column = StackPanel::Create(10.0f);
+Ref<Element> SectionPanels() {    auto column = StackPanel::Create(10.0f);
 
     auto grid = Grid::Create();
     grid->SetColumns({AutoLength(), StarLength(1.0f), StarLength(1.0f)});
@@ -290,6 +289,26 @@ Ref<Element> SectionPanels() {
     column->Add(justify_row);
     column->Add(fluid);
 
+    // Column align keeps the tracks but centers each item inside its own, which
+    // only shows once the items are narrower than the columns.
+    auto tracks = FluidGrid::Create();
+    tracks->SetMinItemWidth(120.0f);
+    tracks->SetMaxColumns(3);
+    tracks->SetJustify(FluidJustify::Start);
+    tracks->SetColumnAlign(FluidAlign::Center);
+    tracks->SetColumnSpacing(8.0f);
+    tracks->SetRowSpacing(0.0f);
+    for (const wchar_t* text : {L"Short", L"A wider label", L"Mid"}) {
+        auto chip = Border::Create();
+        chip->UseSurfaceBackground(true);
+        chip->SetPadding(Thickness{10.0f, 4.0f, 10.0f, 4.0f});
+        chip->SetChild(Label::Create(text));
+        tracks->Add(chip);
+    }
+    column->Add(Label::Create(
+        L"FluidGrid: column align keeps the tracks and centers each item"));
+    column->Add(tracks);
+
     // A container query: this card reads its own width, so it can sit narrow in
     // a wide window and still switch bands.
     auto probe = AdaptivePanel::Create();
@@ -336,6 +355,30 @@ Ref<Element> SectionPanels() {
     probe_note->SetAttachedProperty(GridColumnProperty(), PropertyValue(1));
     probe_row->Add(probe_note);
     column->Add(probe_row);
+
+    // The same query on the short axis: this strip is wide enough to be Wide in
+    // a wide window, but 96 DIP of height sits under the 150 DIP floor and
+    // drops it one band. Nothing here asks about the window.
+    auto strip = AdaptivePanel::Create();
+    strip->SetBreakpoints(320.0f, 640.0f);
+    strip->SetHeightBreakpoint(150.0f);
+    strip->SetHeight(96.0f);
+    strip->UseSurfaceBackground(true);
+    strip->SetPadding(Thickness{12.0f, 8.0f, 12.0f, 8.0f});
+    auto strip_status = Note(L"strip pending");
+    strip->SetChild(strip_status);
+    strip->SetSizeLayout([strip, strip_status](float width, float height) {
+        const samples::WidthTier band = strip->SizeTier(width, height);
+        const wchar_t* name = band == samples::WidthTier::Wide
+            ? L"Wide"
+            : (band == samples::WidthTier::Medium ? L"Medium" : L"Narrow");
+        strip_status->SetText(
+            std::to_wstring(static_cast<int>(width + 0.5f)) + L" x " +
+            std::to_wstring(static_cast<int>(height + 0.5f)) + L" DIP: " + name);
+    });
+    column->Add(Label::Create(
+        L"AdaptivePanel: a 96 DIP strip drops a band under a 150 DIP height floor"));
+    column->Add(strip);
 
     auto canvas = Canvas::Create();
     canvas->SetHeight(110.0f);
@@ -925,6 +968,13 @@ void Shell::ApplyWidth(float width) {
     }
     if (app_list) {
         app_list->SetItemTextStyle(nav_style);
+    }
+    // The compact strip shows only in the narrow band, but it follows the same
+    // curve so the labels never jump when the pane folds away.
+    for (std::size_t index = 0; index < kPageCount; ++index) {
+        if (compact_buttons[index]) {
+            compact_buttons[index]->SetTextStyle(nav_style);
+        }
     }
 }
 
