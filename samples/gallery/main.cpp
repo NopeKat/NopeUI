@@ -700,6 +700,7 @@ constexpr FluidType kPageTitleType{20.0f, 22.0f};
 constexpr FluidType kCardHeadingType{15.0f, 17.0f};
 constexpr FluidType kNavRowType{12.5f, 13.5f};
 constexpr FluidType kBodyTextType{13.5f, 15.0f};
+constexpr FluidType kDialogTitleType{17.0f, 19.0f};
 constexpr FluidType kBodyLineSpacing{1.3f, 1.55f};
 
 // The page title flows with the content width instead of stepping at the
@@ -1030,9 +1031,14 @@ void Shell::ApplyWidth(float width) {
     graphics::TextStyle dialog_style;
     dialog_style.size = kBodyTextType.At(width);
     dialog_style.wrap = true;
+    graphics::TextStyle dialog_title;
+    dialog_title.size = kDialogTitleType.At(width);
+    dialog_title.bold = true;
     for (const Ref<ContentDialog>& dialog : dialogs) {
         if (dialog) {
             dialog->SetMessageTextStyle(dialog_style);
+            dialog->SetTitleTextStyle(dialog_title);
+            dialog->SetButtonTextStyle(nav_style);
         }
     }
     // The compact strip shows only in the narrow band, but it follows the same
