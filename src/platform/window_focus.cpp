@@ -64,17 +64,15 @@ void Window::OnCaretBlinkTimer() noexcept {
     focused_->OnCaretBlink();
 }
 
-void Window::SetAccessibilityObserver(AccessibilityObserver observer,
-                                      void* user) noexcept {
-    accessibility_observer_ = observer;
-    accessibility_observer_user_ = user;
-}
-
 void Window::OnAccessibilityAction(Element* element, int action) noexcept {
-    if (accessibility_observer_ == nullptr) {
+    if (observer_ == nullptr) {
         return;
     }
-    accessibility_observer_(accessibility_observer_user_, element, action);
+    Event event;
+    event.kind = Event::Kind::Accessibility;
+    event.element = element;
+    event.action = action;
+    observer_(observer_user_, event);
 }
 
 void Window::FocusFromAccessibility(Element* element) noexcept {

@@ -537,24 +537,26 @@ inline nopeui_window WindowOf(Element* element) {
 }
 
 // The window reports what it dispatches; the ABI hands it to the client without
-// changing what the content tree already saw.
-inline void InputBridge(void* user, int kind, double x, double y, int32_t key,
-                 double wheel) {
+// changing what the content tree already saw. Input and accessibility actions
+// arrive through the same observer, so each one is routed to its own callback.
+inline void WindowBridge(void* user, const nopeui::Window::Event& event) {
     auto* window = static_cast<nopeui_window>(user);
-    if (window == nullptr || window->input == nullptr) {
+    if (window == nullptr) {
         return;
     }
-    window->input(window, kind, x, y, key, wheel, window->input_user);
-}
-
-// Accessibility actions are mirrored the same way, after the engine applied
-// them, so a host never has to second-guess the content tree.
-inline void AccessibleBridge(void* user, Element* element, int action) {
-    auto* window = static_cast<nopeui_window>(user);
-    if (window == nullptr || window->accessible == nullptr) {
+    if (event.kind == nopeui::Window::Event::Kind::Input) {
+        if (window->input == nullptr) {
+            return;
+        }
+        window->input(window, event.input, event.x, event.y, event.key, event.wheel,
+                      window->input_user);
         return;
     }
-    window->accessible(window, ToNode(element), action, window->accessible_user);
+    if (window->accessible == nullptr) {
+        return;
+    }
+    window->accessible(window, ToNode(event.element), event.action,
+                       window->accessible_user);
 }
 
 inline nopeui_result RenderWindow(nopeui_window window) {
@@ -598,8 +600,7 @@ inline nopeui_result RenderWindow(nopeui_window window) {
         if (host->Content() != window->content.Get()) {
             host->SetContent(Ref<Element>(window->content.Get()));
         }
-        host->SetInputObserver(&InputBridge, window);
-        host->SetAccessibilityObserver(&AccessibleBridge, window);
+        host->SetObserver(&WindowBridge, window);
         if (!window->shown) {
             return Succeed();
         }

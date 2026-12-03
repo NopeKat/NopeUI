@@ -148,17 +148,26 @@ public:
 
     HWND Handle() const noexcept;
 
-    // Optional tap into the input the window dispatches, for a host layer that
-    // wants to mirror it elsewhere (the C ABI does). Kinds follow the public
-    // input enum; coordinates are client DIPs.
-    using InputObserver = void (*)(void* user, int kind, double x, double y,
-                                   int32_t key, double wheel);
-    void SetInputObserver(InputObserver observer, void* user) noexcept;
+    // Optional tap into everything the window dispatches to its content, for a
+    // host layer that wants to mirror it elsewhere (the C ABI does). One
+    // registration covers both the input the window hands down and the
+    // accessibility actions UIA performed on it.
+    struct Event {
+        enum class Kind { Input, Accessibility };
 
-    // Optional tap into accessibility actions UIA performs on an element, so a
-    // host layer can mirror them. Actions follow the public action values.
-    using AccessibilityObserver = void (*)(void* user, Element* element, int action);
-    void SetAccessibilityObserver(AccessibilityObserver observer, void* user) noexcept;
+        Kind kind = Kind::Input;
+        // Input: kinds follow the public input enum; coordinates are client DIPs.
+        int input = 0;
+        double x = 0.0;
+        double y = 0.0;
+        int32_t key = 0;
+        double wheel = 0.0;
+        // Accessibility: the element UIA acted on and the public action value.
+        Element* element = nullptr;
+        int action = 0;
+    };
+    using Observer = void (*)(void* user, const Event& event);
+    void SetObserver(Observer observer, void* user) noexcept;
     void OnAccessibilityAction(Element* element, int action) noexcept override;
     // DPI scale for client coordinates: 1.0 at 96 DPI.
     float DpiScale() const noexcept {
@@ -260,10 +269,8 @@ private:
     int hot_caption_ = -1;
     int pressed_caption_ = -1;
     StyleSheet* style_sheet_ = nullptr;
-    InputObserver input_observer_ = nullptr;
-    void* input_observer_user_ = nullptr;
-    AccessibilityObserver accessibility_observer_ = nullptr;
-    void* accessibility_observer_user_ = nullptr;
+    Observer observer_ = nullptr;
+    void* observer_user_ = nullptr;
     Element* hovered_ = nullptr;
     Element* pressed_ = nullptr;
     Element* focused_ = nullptr;

@@ -42,17 +42,23 @@
 
 namespace nopeui {
 
-void Window::SetInputObserver(InputObserver observer, void* user) noexcept {
-    input_observer_ = observer;
-    input_observer_user_ = user;
+void Window::SetObserver(Observer observer, void* user) noexcept {
+    observer_ = observer;
+    observer_user_ = user;
 }
 
 void Window::ReportInput(int kind, Point point, int32_t key, double wheel) noexcept {
-    if (input_observer_ == nullptr) {
+    if (observer_ == nullptr) {
         return;
     }
-    input_observer_(input_observer_user_, kind, static_cast<double>(point.x),
-                    static_cast<double>(point.y), key, wheel);
+    Event event;
+    event.kind = Event::Kind::Input;
+    event.input = kind;
+    event.x = static_cast<double>(point.x);
+    event.y = static_cast<double>(point.y);
+    event.key = key;
+    event.wheel = wheel;
+    observer_(observer_user_, event);
 }
 
 void Window::OnMouseMove(Point point) noexcept {

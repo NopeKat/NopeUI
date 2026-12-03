@@ -10,17 +10,15 @@ namespace {
 
 int g_observed_kind = -1;
 double g_observed_x = 0.0;
-
-void Observe(void* /*user*/, int kind, double x, double /*y*/, int32_t /*key*/,
-             double /*wheel*/) {
-    g_observed_kind = kind;
-    g_observed_x = x;
-}
-
 int g_observed_action = -1;
 
-void ObserveAction(void* /*user*/, nopeui::Element* /*element*/, int action) {
-    g_observed_action = action;
+void Observe(void* /*user*/, const nopeui::Window::Event& event) {
+    if (event.kind == nopeui::Window::Event::Kind::Input) {
+        g_observed_kind = event.input;
+        g_observed_x = event.x;
+        return;
+    }
+    g_observed_action = event.action;
 }
 
 }  // namespace
@@ -77,7 +75,7 @@ int main() {
 
     // The input observer mirrors what the window dispatches; posting keeps the
     // handler out of this call, and a bounded pump keeps the test headless.
-    window->SetInputObserver(&Observe, nullptr);
+    window->SetObserver(&Observe, nullptr);
     ::PostMessageW(window->Handle(), WM_MOUSEMOVE, 0, MAKELPARAM(40, 30));
     MSG message{};
     for (int pump = 0;
@@ -88,14 +86,12 @@ int main() {
             break;
         }
     }
-    window->SetInputObserver(nullptr, nullptr);
     NOPEUI_CHECK(g_observed_kind == 0);
     NOPEUI_CHECK(g_observed_x > 0.0);
 
-    // Accessibility actions reach the observer once the engine applied them.
-    window->SetAccessibilityObserver(&ObserveAction, nullptr);
+    // Accessibility actions reach the same observer once the engine applied them.
     window->OnAccessibilityAction(nullptr, 2);
-    window->SetAccessibilityObserver(nullptr, nullptr);
+    window->SetObserver(nullptr, nullptr);
     NOPEUI_CHECK(g_observed_action == 2);
 
     window->Close();

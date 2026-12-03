@@ -92,8 +92,7 @@ nopeui_result nopeui_window_close(nopeui_window window) {
     if (window->surface != nullptr && g_platform != nullptr &&
         g_platform->surface != nullptr) {
         if (auto* host = nopeui::abi::HostWindowOf(window->surface)) {
-            host->SetInputObserver(nullptr, nullptr);
-            host->SetAccessibilityObserver(nullptr, nullptr);
+            host->SetObserver(nullptr, nullptr);
         }
         g_platform->surface->destroy(g_platform->backend, window->surface);
         window->surface = nullptr;
