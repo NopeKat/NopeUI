@@ -17,6 +17,7 @@
 #include <string_view>
 
 #include "nopeui/base/geometry.h"
+#include "nopeui/layout/fluid.h"
 
 namespace nopeui {
 
@@ -133,6 +134,35 @@ void FluidGrid::SetMaxColumns(int columns) noexcept {
     InvalidateLayout();
 }
 
+void FluidGrid::SetFluidMinItemWidth(
+    float start_width,
+    float end_width,
+    float start_value,
+    float end_value) noexcept {
+    // A reversed range would divide by zero, so an empty range is refused.
+    if (end_width <= start_width || start_value <= 0.0f || end_value <= 0.0f) {
+        return;
+    }
+    fluid_start_width_ = start_width;
+    fluid_end_width_ = end_width;
+    fluid_start_value_ = start_value;
+    fluid_end_value_ = end_value;
+    fluid_min_ = true;
+    InvalidateLayout();
+}
+
+float FluidGrid::MinItemWidthFor(float width) const noexcept {
+    if (!fluid_min_) {
+        return min_item_width_;
+    }
+    return FluidValue(
+        width,
+        fluid_start_width_,
+        fluid_end_width_,
+        fluid_start_value_,
+        fluid_end_value_);
+}
+
 void FluidGrid::SetJustify(FluidJustify justify) noexcept {
     if (justify_ == justify) {
         return;
@@ -146,7 +176,7 @@ int FluidGrid::ColumnsFor(float width) const noexcept {    if (width >= kUnbound
     }
     // Every extra column costs a cell plus one gap, so the count is the number
     // of cells plus gaps that fit in the width.
-    const float step = min_item_width_ + column_spacing_;
+    const float step = MinItemWidthFor(width) + column_spacing_;
     int columns = static_cast<int>(std::floor((width + column_spacing_) / step));
     columns = std::max(1, columns);
     if (max_columns_ > 0) {

@@ -37,6 +37,24 @@ public:
     float MinItemWidth() const noexcept {
         return min_item_width_;
     }
+    // A floor that grows with the grid's own width, the way a container query
+    // would: small cards pack many columns on a small pane, and the cards get
+    // roomier once the grid itself is wide. Below start_width the floor stays at
+    // start_value, above end_width it stays at end_value.
+    void SetFluidMinItemWidth(
+        float start_width,
+        float end_width,
+        float start_value,
+        float end_value) noexcept;
+    void ClearFluidMinItemWidth() noexcept {
+        fluid_min_ = false;
+        InvalidateLayout();
+    }
+    bool HasFluidMinItemWidth() const noexcept {
+        return fluid_min_;
+    }
+    // The floor in force at a given grid width.
+    float MinItemWidthFor(float width) const noexcept;
     void SetColumnSpacing(float spacing) noexcept;
     float ColumnSpacing() const noexcept {
         return column_spacing_;
@@ -90,6 +108,11 @@ private:
     std::vector<Ref<Element>> children_;
     std::vector<float> row_heights_;
     float min_item_width_ = 240.0f;
+    bool fluid_min_ = false;
+    float fluid_start_width_ = 0.0f;
+    float fluid_end_width_ = 0.0f;
+    float fluid_start_value_ = 0.0f;
+    float fluid_end_value_ = 0.0f;
     float column_spacing_ = 12.0f;
     float row_spacing_ = 12.0f;
     int max_columns_ = 0;

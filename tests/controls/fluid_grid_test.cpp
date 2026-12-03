@@ -170,5 +170,34 @@ int main() {
     }
 
 
+    // A fluid floor lets the cards grow with the grid instead of always packing
+    // the smallest cell: 160 DIP at 520, 220 DIP at 1200, linear in between.
+    {
+        auto grid = nopeui::FluidGrid::Create();
+        grid->SetColumnSpacing(12.0f);
+        NOPEUI_CHECK(!grid->HasFluidMinItemWidth());
+        NOPEUI_CHECK(Near(grid->MinItemWidthFor(1000.0f), 240.0f));
+        grid->SetFluidMinItemWidth(520.0f, 1200.0f, 160.0f, 220.0f);
+        NOPEUI_CHECK(grid->HasFluidMinItemWidth());
+        NOPEUI_CHECK(Near(grid->MinItemWidthFor(520.0f), 160.0f));
+        NOPEUI_CHECK(Near(grid->MinItemWidthFor(1200.0f), 220.0f));
+        NOPEUI_CHECK(Near(grid->MinItemWidthFor(860.0f), 190.0f));
+        // Columns: 532 / 172, 872 / 202 and 1212 / 232.
+        NOPEUI_CHECK(grid->ColumnsFor(520.0f) == 3);
+        NOPEUI_CHECK(grid->ColumnsFor(860.0f) == 4);
+        NOPEUI_CHECK(grid->ColumnsFor(1200.0f) == 5);
+        // The ends hold past the range instead of drifting.
+        NOPEUI_CHECK(Near(grid->MinItemWidthFor(300.0f), 160.0f));
+        NOPEUI_CHECK(Near(grid->MinItemWidthFor(2000.0f), 220.0f));
+
+        // A reversed or empty range is refused, as is a non positive floor.
+        grid->ClearFluidMinItemWidth();
+        NOPEUI_CHECK(!grid->HasFluidMinItemWidth());
+        grid->SetFluidMinItemWidth(1200.0f, 520.0f, 160.0f, 220.0f);
+        NOPEUI_CHECK(!grid->HasFluidMinItemWidth());
+        grid->SetFluidMinItemWidth(520.0f, 1200.0f, 0.0f, 220.0f);
+        NOPEUI_CHECK(!grid->HasFluidMinItemWidth());
+    }
+
     return 0;
 }
