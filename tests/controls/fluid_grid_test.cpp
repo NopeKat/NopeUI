@@ -4,6 +4,7 @@
 #include "../test_check.h"
 
 #include <cmath>
+#include <string>
 
 #include "nopeui/controls/border.h"
 #include "nopeui/controls/fluid_grid.h"
@@ -98,7 +99,76 @@ int main() {
         NOPEUI_CHECK(grid->MaxColumns() == 3);
         NOPEUI_CHECK(!grid->SetProperty(L"MaxColumns", nopeui::PropertyValue(L"two")));
         NOPEUI_CHECK(!grid->SetProperty(L"Missing", nopeui::PropertyValue(1)));
+        NOPEUI_CHECK(grid->SetProperty(L"Justify", nopeui::PropertyValue(std::wstring(L"Center"))));
+        NOPEUI_CHECK(grid->Justify() == nopeui::FluidJustify::Center);
+        NOPEUI_CHECK(!grid->SetProperty(L"Justify", nopeui::PropertyValue(std::wstring(L"Middle"))));
+        NOPEUI_CHECK(grid->Justify() == nopeui::FluidJustify::Center);
     }
+
+    // Justification decides what happens to the width the items do not use.
+    // Three items of 80, 50 and 80 in a 500 DIP row with a 10 DIP gap leave 270
+    // DIP over: the row is the full width in every mode, only the placement
+    // changes.
+    {
+        const auto build = [] {
+            auto grid = nopeui::FluidGrid::Create();
+            grid->SetMinItemWidth(80.0f);
+            grid->SetColumnSpacing(10.0f);
+            grid->SetRowSpacing(0.0f);
+            for (const float width : {80.0f, 50.0f, 80.0f}) {
+                grid->Add(nopeui::Ref<nopeui::Element>(Box(width, 30.0f)));
+            }
+            return grid;
+        };
+        const auto lay_out = [](nopeui::FluidGrid& grid) {
+            grid.Measure(nopeui::Size{500.0f, 200.0f});
+            grid.Arrange(nopeui::Rect{0.0f, 0.0f, 500.0f, 200.0f});
+        };
+
+        // Stretch is the default: every item fills its cell of 92 DIP.
+        auto stretched = build();
+        NOPEUI_CHECK(stretched->Justify() == nopeui::FluidJustify::Stretch);
+        lay_out(*stretched);
+        NOPEUI_CHECK(Near(stretched->Children()[0]->Bounds().width, 92.0f));
+        NOPEUI_CHECK(Near(stretched->Children()[1]->Bounds().x, 102.0f));
+
+        auto started = build();
+        started->SetJustify(nopeui::FluidJustify::Start);
+        lay_out(*started);
+        NOPEUI_CHECK(Near(started->Children()[0]->Bounds().width, 80.0f));
+        NOPEUI_CHECK(Near(started->Children()[0]->Bounds().x, 0.0f));
+        NOPEUI_CHECK(Near(started->Children()[1]->Bounds().x, 90.0f));
+        NOPEUI_CHECK(Near(started->Children()[2]->Bounds().x, 150.0f));
+
+        auto centered = build();
+        centered->SetJustify(nopeui::FluidJustify::Center);
+        lay_out(*centered);
+        NOPEUI_CHECK(Near(centered->Children()[0]->Bounds().x, 135.0f));
+        NOPEUI_CHECK(Near(centered->Children()[2]->Bounds().x, 285.0f));
+
+        auto ended = build();
+        ended->SetJustify(nopeui::FluidJustify::End);
+        lay_out(*ended);
+        NOPEUI_CHECK(Near(ended->Children()[0]->Bounds().x, 270.0f));
+        NOPEUI_CHECK(Near(ended->Children()[2]->Bounds().x + 80.0f, 500.0f));
+
+        // Space between turns the slack into gap: 10 + 270 / 2 = 145.
+        auto spaced = build();
+        spaced->SetJustify(nopeui::FluidJustify::SpaceBetween);
+        lay_out(*spaced);
+        NOPEUI_CHECK(Near(spaced->Children()[0]->Bounds().x, 0.0f));
+        NOPEUI_CHECK(Near(spaced->Children()[1]->Bounds().x, 225.0f));
+        NOPEUI_CHECK(Near(spaced->Children()[2]->Bounds().x, 420.0f));
+        NOPEUI_CHECK(Near(spaced->Children()[2]->Bounds().x + 80.0f, 500.0f));
+
+        // A single item has no gap to grow, so it stays at the leading edge.
+        auto single = nopeui::FluidGrid::Create();
+        single->SetJustify(nopeui::FluidJustify::SpaceBetween);
+        single->Add(nopeui::Ref<nopeui::Element>(Box(80.0f, 30.0f)));
+        lay_out(*single);
+        NOPEUI_CHECK(Near(single->Children()[0]->Bounds().x, 0.0f));
+    }
+
 
     return 0;
 }

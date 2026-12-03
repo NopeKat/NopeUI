@@ -13,6 +13,8 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <string>
+#include <string_view>
 
 #include "nopeui/base/geometry.h"
 
@@ -21,6 +23,46 @@ namespace nopeui {
 namespace {
 
 constexpr float kUnbounded = 1.0e5f;
+
+std::wstring_view JustifyName(FluidJustify justify) noexcept {
+    switch (justify) {
+        case FluidJustify::Start:
+            return L"Start";
+        case FluidJustify::Center:
+            return L"Center";
+        case FluidJustify::End:
+            return L"End";
+        case FluidJustify::SpaceBetween:
+            return L"SpaceBetween";
+        case FluidJustify::Stretch:
+            break;
+    }
+    return L"Stretch";
+}
+
+bool ParseJustify(std::wstring_view text, FluidJustify* justify) noexcept {
+    if (text == L"Start") {
+        *justify = FluidJustify::Start;
+        return true;
+    }
+    if (text == L"Center") {
+        *justify = FluidJustify::Center;
+        return true;
+    }
+    if (text == L"End") {
+        *justify = FluidJustify::End;
+        return true;
+    }
+    if (text == L"SpaceBetween") {
+        *justify = FluidJustify::SpaceBetween;
+        return true;
+    }
+    if (text == L"Stretch") {
+        *justify = FluidJustify::Stretch;
+        return true;
+    }
+    return false;
+}
 
 const PropertyMetadata kFluidGridProperties[] = {
     {L"MinItemWidth", PropertyValueType::Float, PropertyFlags::AffectsMeasure,
@@ -31,6 +73,8 @@ const PropertyMetadata kFluidGridProperties[] = {
      PropertyValue(12.0f)},
     {L"MaxColumns", PropertyValueType::Int, PropertyFlags::AffectsMeasure,
      PropertyValue(0)},
+    {L"Justify", PropertyValueType::String, PropertyFlags::AffectsArrange,
+     PropertyValue(L"Stretch")},
 };
 
 }  // namespace
@@ -89,8 +133,15 @@ void FluidGrid::SetMaxColumns(int columns) noexcept {
     InvalidateLayout();
 }
 
-int FluidGrid::ColumnsFor(float width) const noexcept {
-    if (width >= kUnbounded || width <= 0.0f) {
+void FluidGrid::SetJustify(FluidJustify justify) noexcept {
+    if (justify_ == justify) {
+        return;
+    }
+    justify_ = justify;
+    InvalidateLayout();
+}
+
+int FluidGrid::ColumnsFor(float width) const noexcept {    if (width >= kUnbounded || width <= 0.0f) {
         return 1;
     }
     // Every extra column costs a cell plus one gap, so the count is the number
@@ -145,6 +196,10 @@ bool FluidGrid::GetControlProperty(
         *value = PropertyValue(max_columns_);
         return true;
     }
+    if (name == L"Justify") {
+        *value = PropertyValue(std::wstring(JustifyName(justify_)));
+        return true;
+    }
     return false;
 }
 
@@ -181,6 +236,18 @@ bool FluidGrid::SetControlProperty(
             return false;
         }
         SetMaxColumns(columns);
+        return true;
+    }
+    if (name == L"Justify") {
+        std::wstring text;
+        if (!value.AsString(&text)) {
+            return false;
+        }
+        FluidJustify justify = FluidJustify::Stretch;
+        if (!ParseJustify(text, &justify)) {
+            return false;
+        }
+        SetJustify(justify);
         return true;
     }
     return false;
@@ -235,19 +302,53 @@ Size FluidGrid::ArrangeOverride(Size final_size) noexcept {
     float y = bounds_.y;
     for (int row = 0; row < rows; ++row) {
         const float row_height = row_heights_[static_cast<std::size_t>(row)];
-        for (int column = 0; column < columns_; ++column) {
-            const std::size_t index =
-                static_cast<std::size_t>(row) * static_cast<std::size_t>(columns_) +
-                static_cast<std::size_t>(column);
-            if (index >= children_.size()) {
+        const int first = row * columns_;
+        const int count = std::min(
+            columns_, static_cast<int>(children_.size()) - first);
+        // Cells win over a child's own width when the row stretches, so cards
+        // share the column evenly; the other modes keep each item's width and
+        // spend the slack between or beside them.
+        std::vector<float> widths(static_cast<std::size_t>(count), cell);
+        float used = 0.0f;
+        for (int column = 0; column < count; ++column) {
+            const float desired =
+                children_[static_cast<std::size_t>(first + column)]->DesiredSize().width;
+            float width = justify_ == FluidJustify::Stretch
+                ? cell
+                : std::min(desired, cell);
+            widths[static_cast<std::size_t>(column)] = width;
+            used += width;
+        }
+        const float gaps =
+            column_spacing_ * static_cast<float>(count > 1 ? count - 1 : 0);
+        float free = final_size.width - used - gaps;
+        if (free < 0.0f) {
+            free = 0.0f;
+        }
+        float x = bounds_.x;
+        float gap = column_spacing_;
+        switch (justify_) {
+            case FluidJustify::Center:
+                x += free * 0.5f;
                 break;
-            }
-            const float x = bounds_.x + static_cast<float>(column) * (cell + column_spacing_);
-            // Cells win over a child's own width and height, so cards share the
-            // column evenly and rows line up on their tallest child.
-            children_[index]->ArrangeWithSize(
-                Rect{x, y, cell, row_height},
-                Size{cell, row_height});
+            case FluidJustify::End:
+                x += free;
+                break;
+            case FluidJustify::SpaceBetween:
+                if (count > 1) {
+                    gap += free / static_cast<float>(count - 1);
+                }
+                break;
+            case FluidJustify::Start:
+            case FluidJustify::Stretch:
+                break;
+        }
+        for (int column = 0; column < count; ++column) {
+            const float width = widths[static_cast<std::size_t>(column)];
+            children_[static_cast<std::size_t>(first + column)]->ArrangeWithSize(
+                Rect{x, y, width, row_height},
+                Size{width, row_height});
+            x += width + gap;
         }
         y += row_height + row_spacing_;
     }

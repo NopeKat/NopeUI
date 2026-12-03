@@ -8,6 +8,18 @@
 
 namespace nopeui {
 
+// How a row spends the width the columns leave over.
+enum class FluidJustify {
+    // Cells fill their column; the row edges line up with the grid.
+    Stretch,
+    // Items keep their own width and pack from the leading edge.
+    Start,
+    Center,
+    End,
+    // Items keep their own width and the slack becomes extra gap.
+    SpaceBetween,
+};
+
 // Lays children out in as many equal columns as fit, the way
 // repeat(auto-fill, minmax(min_item, 1fr)) does on the web. The column count
 // follows the offered width, so the same tree reflows without breakpoints:
@@ -37,6 +49,10 @@ public:
     void SetMaxColumns(int columns) noexcept;
     int MaxColumns() const noexcept {
         return max_columns_;
+    }
+    void SetJustify(FluidJustify justify) noexcept;
+    FluidJustify Justify() const noexcept {
+        return justify_;
     }
 
     std::wstring_view TypeName() const noexcept override {
@@ -78,6 +94,7 @@ private:
     float row_spacing_ = 12.0f;
     int max_columns_ = 0;
     int columns_ = 1;
+    FluidJustify justify_ = FluidJustify::Stretch;
 };
 
 }  // namespace nopeui
