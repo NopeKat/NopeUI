@@ -7,6 +7,7 @@
 #include "nopeui_c/platform.h"
 
 #include "offscreen_backend.h"
+#include "win32_backend.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -47,6 +48,7 @@
 #include "nopeui/controls/toggle_button.h"
 #include "nopeui/controls/tooltip.h"
 #include "nopeui/graphics/offscreen.h"
+#include "nopeui/platform/window.h"
 #include "nopeui/layout/element.h"
 #include "nopeui/theme/theme.h"
 
@@ -58,7 +60,6 @@ struct nopeui_window_s {
     bool shown = false;
     nopeui_surface surface = nullptr;
 };
-
 namespace {
 
 using nopeui::Element;
@@ -369,16 +370,43 @@ nopeui_result RenderWindow(nopeui_window window) {
     if (width <= 0 || height <= 0) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "window size must be positive");
     }
+    // A windowed backend creates its native surface only once the caller asks
+    // for it to be visible: building one behind the caller's back costs a
+    // device and can wait on the compositor.
+    if (!window->shown && g_platform->name != nullptr &&
+        std::string_view(g_platform->name) != "offscreen") {
+        return Fail(NOPEUI_ERROR_NOT_SUPPORTED,
+                    "a windowed backend paints only after the window is shown");
+    }
     if (window->surface == nullptr) {
         nopeui_surface_desc desc = NOPEUI_SURFACE_DESC_INIT;
         desc.width = window->width;
         desc.height = window->height;
         desc.scale = 1.0;
+        desc.title.data = reinterpret_cast<const nopeui_char16*>(window->title.c_str());
+        desc.title.size = window->title.size();
         const nopeui_result created = g_platform->surface->create(
             g_platform->backend, &desc, &window->surface);
         if (created != NOPEUI_OK) {
             return Fail(created, "the backend cannot create a surface");
         }
+    }
+    // A windowed backend owns the whole present path: hand it the tree once and
+    // let it lay out, paint and present on its own schedule. A hidden window is
+    // only prepared, never presented, so an offscreen test run stays cheap.
+    if (auto* host = nopeui::abi::HostWindowOf(window->surface)) {
+        if (host->Content() != window->content.Get()) {
+            host->SetContent(Ref<Element>(window->content.Get()));
+        }
+        if (!window->shown) {
+            return Succeed();
+        }
+        if (!host->IsVisible()) {
+            host->Show();
+        }
+        nopeui_frame frame = NOPEUI_FRAME_INIT;
+        return g_platform->surface->present(g_platform->backend, window->surface, nullptr,
+                                            &frame);
     }
     auto* surface = nopeui::abi::OffscreenSurfaceOf(window->surface);
     if (surface == nullptr) {
@@ -516,6 +544,17 @@ const nopeui_platform* nopeui_platform_current(void) {
     return g_platform;
 }
 
+const nopeui_platform* nopeui_platform_builtin(nopeui_str name) {
+    const std::wstring key = Widen(name);
+    if (key == L"offscreen") {
+        return nopeui::abi::BuiltinOffscreenPlatform();
+    }
+    if (key == L"win32") {
+        return nopeui::abi::BuiltinWin32Platform();
+    }
+    return nullptr;
+}
+
 void nopeui_shutdown(void) {
     g_subscriptions.clear();
     g_dialogs.clear();
@@ -579,6 +618,17 @@ nopeui_result nopeui_window_show(nopeui_window window) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "window must not be null");
     }
     window->shown = true;
+    if (auto* host = nopeui::abi::HostWindowOf(window->surface)) {
+        if (!host->IsVisible()) {
+            host->Show();
+        }
+        return Succeed();
+    }
+    // The first show is what creates and presents a native surface.
+    if (g_platform != nullptr && g_platform->name != nullptr &&
+        std::string_view(g_platform->name) != "offscreen") {
+        return RenderWindow(window);
+    }
     return Succeed();
 }
 
@@ -618,7 +668,33 @@ nopeui_result nopeui_window_run(nopeui_window window) {
     if (window == nullptr) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "window must not be null");
     }
+    if (g_platform != nullptr && g_platform->loop != nullptr &&
+        g_platform->loop->run != nullptr) {
+        return g_platform->loop->run(g_platform->backend);
+    }
     return RenderWindow(window);
+}
+
+nopeui_result nopeui_window_close_popup(nopeui_window window) {
+    if (window == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "window must not be null");
+    }
+    if (auto* host = nopeui::abi::HostWindowOf(window->surface)) {
+        host->ClosePopup();
+        return Succeed();
+    }
+    return Fail(NOPEUI_ERROR_NOT_SUPPORTED,
+                "an offscreen surface has no popup layer to dismiss");
+}
+
+void* nopeui_window_native(nopeui_window window) {
+    if (window == nullptr) {
+        return nullptr;
+    }
+    if (auto* host = nopeui::abi::HostWindowOf(window->surface)) {
+        return host->Handle();
+    }
+    return nullptr;
 }
 
 void nopeui_quit(void) {}

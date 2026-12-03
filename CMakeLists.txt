@@ -182,11 +182,12 @@ target_compile_features(nopeui_markup PUBLIC cxx_std_20)
 add_library(nopeui_c STATIC
     src/abi/nopeui_c.cpp
     src/abi/offscreen_backend.cpp
+    src/abi/win32_backend.cpp
 )
 
 target_link_libraries(nopeui_c
     PUBLIC nopeui_base
-    PRIVATE nopeui_controls nopeui_layout nopeui_graphics nopeui_theme
+    PRIVATE nopeui_platform nopeui_controls nopeui_layout nopeui_graphics nopeui_theme
 )
 target_compile_features(nopeui_c PUBLIC cxx_std_20)
 
@@ -196,6 +197,7 @@ target_compile_features(nopeui_c PUBLIC cxx_std_20)
 add_library(nopeui_c_dll SHARED
     src/abi/nopeui_c.cpp
     src/abi/offscreen_backend.cpp
+    src/abi/win32_backend.cpp
 )
 target_compile_definitions(nopeui_c_dll PRIVATE NOPEUI_C_BUILD_DLL)
 set_target_properties(nopeui_c_dll PROPERTIES
@@ -208,7 +210,7 @@ set_target_properties(nopeui_c_dll PROPERTIES
     ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/dist
 )
 target_link_libraries(nopeui_c_dll
-    PRIVATE nopeui_controls nopeui_layout nopeui_graphics nopeui_theme
+    PRIVATE nopeui_platform nopeui_controls nopeui_layout nopeui_graphics nopeui_theme
 )
 target_compile_features(nopeui_c_dll PRIVATE cxx_std_20)
 

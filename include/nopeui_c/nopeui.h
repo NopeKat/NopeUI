@@ -263,6 +263,15 @@ NOPEUI_API nopeui_result nopeui_window_render_png(nopeui_window window,
 NOPEUI_API nopeui_result nopeui_window_run(nopeui_window window);
 NOPEUI_API void nopeui_quit(void);
 
+/* Dismisses the anchored popup layer a window may be showing. Popups belong to
+ * the window, not to the flyout, because only a hosted surface can take input
+ * and decide that a click landed outside. */
+NOPEUI_API nopeui_result nopeui_window_close_popup(nopeui_window window);
+
+/* Native window handle when the backend owns one, NULL otherwise. Escape hatch
+ * for shell integration; the ABI does not depend on it. */
+NOPEUI_API void* nopeui_window_native(nopeui_window window);
+
 NOPEUI_API nopeui_result nopeui_window_on_close(nopeui_window window,
                                                 nopeui_event_fn callback,
                                                 void* user);

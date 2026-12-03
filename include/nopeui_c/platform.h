@@ -66,10 +66,12 @@ typedef struct nopeui_surface_desc {
   double scale;        /* device pixels per DIP, 0 asks the backend */
   double width;        /* DIPs, 0 follows the parent */
   double height;
+  /* Window caption when the backend owns a native window; borrowed. */
+  nopeui_str title;
 } nopeui_surface_desc;
 
 #define NOPEUI_SURFACE_DESC_INIT \
-  { sizeof(nopeui_surface_desc), NULL, 0, 0.0, 0.0, 0.0 }
+  { sizeof(nopeui_surface_desc), NULL, 0, 0.0, 0.0, 0.0, { NULL, 0 } }
 
 #define NOPEUI_SURFACE_OFFSCREEN 0x01u /* no window, render to a buffer */
 #define NOPEUI_SURFACE_TRANSPARENT 0x02u
@@ -415,6 +417,10 @@ NOPEUI_API nopeui_result nopeui_platform_set(const nopeui_platform* platform,
 
 /* Returns the backend currently in use, or NULL after shutdown. */
 NOPEUI_API const nopeui_platform* nopeui_platform_current(void);
+
+/* Built-in backend by name: "offscreen" renders into a buffer, "win32" hosts a
+ * real window with its own input and popup layer. NULL when unknown. */
+NOPEUI_API const nopeui_platform* nopeui_platform_builtin(nopeui_str name);
 
 #ifdef __cplusplus
 } /* extern "C" */

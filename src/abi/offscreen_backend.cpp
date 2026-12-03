@@ -14,9 +14,7 @@
 
 #include "nopeui/graphics/offscreen.h"
 
-struct nopeui_surface_s {
-    std::unique_ptr<nopeui::graphics::OffscreenSurface> surface;
-};
+#include "surface_holder.h"
 
 namespace {
 
@@ -40,7 +38,7 @@ nopeui_result CreateSurface(void* /*backend*/, const nopeui_surface_desc* desc,
     if (holder == nullptr) {
         return NOPEUI_ERROR_OUT_OF_MEMORY;
     }
-    holder->surface = std::move(created.value());
+    holder->offscreen = std::move(created.value());
     *out = holder;
     return NOPEUI_OK;
 }
@@ -61,7 +59,7 @@ nopeui_result ResizeSurface(void* /*backend*/, nopeui_surface surface, double wi
     if (!recreated.ok()) {
         return NOPEUI_ERROR_INTERNAL;
     }
-    surface->surface = std::move(recreated.value());
+    surface->offscreen = std::move(recreated.value());
     return NOPEUI_OK;
 }
 
@@ -75,14 +73,14 @@ nopeui_result PresentSurface(void* /*backend*/, nopeui_surface /*surface*/,
 
 nopeui_result ReadPixels(void* /*backend*/, nopeui_surface surface, uint8_t* pixels,
                          size_t stride, uint32_t width, uint32_t height) {
-    if (surface == nullptr || surface->surface == nullptr || pixels == nullptr) {
+    if (surface == nullptr || surface->offscreen == nullptr || pixels == nullptr) {
         return NOPEUI_ERROR_INVALID_ARGUMENT;
     }
-    if (static_cast<int>(width) != surface->surface->Width() ||
-        static_cast<int>(height) != surface->surface->Height()) {
+    if (static_cast<int>(width) != surface->offscreen->Width() ||
+        static_cast<int>(height) != surface->offscreen->Height()) {
         return NOPEUI_ERROR_INVALID_ARGUMENT;
     }
-    IWICBitmap* bitmap = surface->surface->WicBitmap();
+    IWICBitmap* bitmap = surface->offscreen->WicBitmap();
     if (bitmap == nullptr) {
         return NOPEUI_ERROR_STATE;
     }
@@ -130,7 +128,7 @@ const nopeui_platform* BuiltinOffscreenPlatform() noexcept {
 }
 
 graphics::OffscreenSurface* OffscreenSurfaceOf(nopeui_surface surface) noexcept {
-    return surface == nullptr ? nullptr : surface->surface.get();
+    return surface == nullptr ? nullptr : surface->offscreen.get();
 }
 
 }  // namespace nopeui::abi

@@ -209,7 +209,38 @@ int main() {
     NOPEUI_CHECK(nopeui_platform_set(&broken, nullptr) == NOPEUI_ERROR_INVALID_ARGUMENT);
     NOPEUI_CHECK(nopeui_platform_set(nullptr, nullptr) == NOPEUI_ERROR_INVALID_ARGUMENT);
 
+    // The popup layer belongs to a window surface, so an offscreen window has
+    // none to dismiss and reports no native handle.
+    NOPEUI_CHECK(nopeui_window_close_popup(window) == NOPEUI_ERROR_NOT_SUPPORTED);
+    NOPEUI_CHECK(nopeui_window_native(window) == nullptr);
+
     NOPEUI_CHECK(nopeui_window_close(window) == NOPEUI_OK);
+
+    // A windowed backend is reachable by name and does not pretend to be
+    // offscreen. It builds its surface only when told to show, so the suite
+    // stays headless.
+    const nopeui_platform* native = nopeui_platform_builtin(Text(L"win32"));
+    NOPEUI_CHECK(native != nullptr);
+    NOPEUI_CHECK(native->name != nullptr && std::string(native->name) == "win32");
+    NOPEUI_CHECK((native->capabilities & NOPEUI_CAP_INPUT) != 0);
+    NOPEUI_CHECK(native->surface != nullptr);
+    NOPEUI_CHECK(nopeui_platform_builtin(Text(L"cocoa")) == nullptr);
+    NOPEUI_CHECK(nopeui_platform_set(native, nullptr) == NOPEUI_OK);
+
+    nopeui_window_desc native_desc = NOPEUI_WINDOW_DESC_INIT;
+    native_desc.title = Text(L"NopeUI ABI");
+    native_desc.width = 400.0;
+    native_desc.height = 300.0;
+    nopeui_window headless = nullptr;
+    NOPEUI_CHECK(nopeui_window_create(&native_desc, &headless) == NOPEUI_OK);
+    nopeui_node headless_label = nullptr;
+    NOPEUI_CHECK(nopeui_node_create(Text(L"label"), &headless_label) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_window_set_content(headless, headless_label) == NOPEUI_OK);
+    NOPEUI_CHECK(nopeui_window_render_png(headless, Text(L"unused.png")) ==
+                 NOPEUI_ERROR_NOT_SUPPORTED);
+    NOPEUI_CHECK(nopeui_window_native(headless) == nullptr);
+    NOPEUI_CHECK(nopeui_window_close(headless) == NOPEUI_OK);
+
     nopeui_shutdown();
     return 0;
 }
