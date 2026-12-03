@@ -272,6 +272,12 @@ add_executable(nopeui_c_abi_test abi/c_abi_test.cpp)
 target_link_libraries(nopeui_c_abi_test PRIVATE nopeui_c)
 nopeui_add_test(nopeui_c.c_abi_test nopeui_c_abi_test)
 
+# The generated wrapper is committed, so this compiles the generator's output and
+# runs it against the real exports.
+add_executable(nopeui_c_bindings_test abi/bindings_test.cpp)
+target_link_libraries(nopeui_c_bindings_test PRIVATE nopeui_c)
+nopeui_add_test(nopeui_c.bindings_test nopeui_c_bindings_test)
+
 # A second language proves the exports are usable as published, not just from
 # C++. The check is skipped when Python is not installed.
 find_program(NOPEUI_PYTHON_EXECUTABLE python)
@@ -289,6 +295,23 @@ if(NOPEUI_PYTHON_EXECUTABLE)
                 ${CMAKE_SOURCE_DIR}/tools/bindings/python/dump_schema.py
                 $<TARGET_FILE:nopeui_c_dll>)
     set_tests_properties(nopeui_c.schema_dump PROPERTIES TIMEOUT 120)
+
+    # The committed wrapper must match what the DLL reflects today.
+    add_test(NAME nopeui_c.bindings_in_sync
+        COMMAND ${NOPEUI_PYTHON_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tools/bindings/python/generate_bindings.py
+                $<TARGET_FILE:nopeui_c_dll>
+                ${CMAKE_SOURCE_DIR}/include/nopeui_c/nopeui_bindings.h
+                --check)
+    set_tests_properties(nopeui_c.bindings_in_sync PROPERTIES TIMEOUT 120)
+
+    # Every declared export must exist in the DLL: the header is the contract.
+    add_test(NAME nopeui_c.exports
+        COMMAND ${NOPEUI_PYTHON_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tools/scripts/check_exports.py
+                $<TARGET_FILE:nopeui_c_dll>
+                ${CMAKE_SOURCE_DIR}/include/nopeui_c)
+    set_tests_properties(nopeui_c.exports PROPERTIES TIMEOUT 120)
 endif()
 
 # Script driven checks live in tools/scripts next to the code they guard.
