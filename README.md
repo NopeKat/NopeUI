@@ -4,6 +4,23 @@ NopeUI is an open-source C++ desktop UI framework for Windows only. Its appearan
 
 The target platform is Windows 10 1809 and later, on x64 and ARM64. Windows and presentation use DWM and DirectComposition, text uses DirectWrite, and IME handling goes through a platform text input interface backed by IMM32; layout, painting, controls, shell, XAML, and the designer are all built by the framework itself. The width and height passed to `Window::Create` are treated as logical DIPs, and the window's pixel size scales with the DPI of the display it is on; a new DPI delivered through `WM_DPICHANGED` rebuilds the surface and repaints immediately instead of waiting for a display query after the move finishes.
 
+## Layers
+
+Each layer only sees the ones beneath it:
+
+- `base`: `Result` and `Error`, `Ref`, `Event`, geometry, strings, diagnostics.
+- `layout` and `theme`: the element tree, property store, styles and palette.
+- `controls`: the controls and their popups.
+- `platform`: Win32 windows, Direct3D, Direct2D, DirectWrite, the message loop.
+- `markup`: the XAML subset. Optional - `NOPEUI_BUILD_MARKUP=OFF` drops the
+  library, its tests and the tools that read XAML. It is C++ only, because a
+  document builds C++ elements directly.
+- `nopeui_c`: the C ABI and the shipped DLL. It links controls and platform,
+  never markup, so another language builds its tree through nodes.
+
+A backend sits below `nopeui_c`, behind the `nopeui_platform` packet in
+`include/nopeui_c/platform.h`; nothing above it names a native API.
+
 ## Current state
 
 The project is in P1, and the P0 loop covering `base`, `platform`, `layout`, `controls`, and accessibility is complete: `Result` and `Error`, `Ref`, `Event` and `Subscription`, the geometry types, UTF-8 and UTF-16 conversion, plus Win32 windows, the message loop, DirectComposition virtual surfaces, Direct2D drawing, and DirectWrite text. A window shows a placeholder scene by default - a light background, an accent strip along the top, and a single line of sample text; `Window::SetContent` attaches an element tree that covers the client area and takes over mouse hit testing. Windows enable area-aware async commit with 2-3 surfaces by default: 3 surfaces when the client area is at most `2560x1600`, and 2 for larger windows to keep video memory in check. `SetAsyncCommit(false)` falls back to synchronous commit, and `LastPresentedFrame()` and `AsyncCommitStats()` expose commit latency, queue depth, and dropped frames. During a resize, virtual surfaces are allocated with a margin of roughly one third for small windows and a fixed 256 pixels for larger ones, then compacted to the actual client size 300 ms after the resize stops, so the surface is not rebuilt on every step of a drag. Frame commits are throttled to the display refresh interval by default; `Window::Present()` commits immediately, and `Window::SetCommitThrottle(false)` turns throttling off. `Window::LastFrameMilliseconds()`, `Window::FrameCount()`, `Window::CommitCount()`, and `Window::RenderFrame()` read and drive frames; `nopeui_frame_benchmark` provides a 300-frame benchmark and `nopeui_resize_benchmark` a resize benchmark. The software fallback works: remote sessions switch to WIC software rasterization automatically, `Window::SetSoftwareRender(true)` switches manually, and software and hardware images match pixel for pixel in the golden images. Golden image baselines and tools: `nopeui_golden` renders, `nopeui_image_diff` compares, and `tools/scripts/golden.ps1` manages. `layout` provides a minimal element tree with Measure/Arrange/HitTest/Paint; `controls` has landed `Border`, `Grid`, `Label`, `Button`, `StackPanel`, `Canvas`, `DockPanel`, `FlexPanel`, `ScrollViewer`, `CheckBox`, `RadioButton`, `ToggleButton`, `ToggleSwitch`, `TextBox`, `ProgressBar`, `Slider`, `Image`, `MenuBar`, `ListBox`, and `ListView`, plus `ToolTip`, `Flyout`, and `ContextMenu` for popups; the default UI of `smoke_window` is a single form page assembled from `Grid` with a `MenuBar` on top, implemented in `samples/common/form_page.h`, and the `form` scene in the golden images uses the same tree. `Theme` defines light, dark, and high contrast palettes; windows follow the system app light/dark preference by default and `SetTheme` overrides it; elements inherit the theme along the parent chain, controls take their colors from it, and the placeholder scene's palette follows the theme as well. All 49 non-window unit tests pass under both `x64-debug` and `x64-release`, including real UI Automation clients that drive SelectionItem, Scroll `SetScrollPercent` and the incremental `Scroll` amounts, and read the column headers over hidden windows; the window suite is run separately.

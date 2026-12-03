@@ -25,6 +25,10 @@ if(NOPEUI_ANALYZE AND MSVC)
     add_compile_options(/analyze /WX-)
 endif()
 
+# The XAML layer is an optional C++ layer on top of controls: a host that builds
+# its tree in code can leave it out, and the C ABI never needs it.
+option(NOPEUI_BUILD_MARKUP "Build the XAML markup layer" ON)
+
 add_library(nopeui_base STATIC
     src/base/diagnostic.cpp
     src/base/diagnostic_crash.cpp
@@ -160,26 +164,28 @@ target_link_libraries(nopeui_controls
 )
 target_compile_features(nopeui_controls PUBLIC cxx_std_20)
 
-add_library(nopeui_markup STATIC
-    src/markup/xaml.cpp
-    src/markup/xaml_build.cpp
-    src/markup/xaml_events.cpp
-    src/markup/xaml_menu.cpp
-    src/markup/xaml_parser.cpp
-    src/markup/xaml_properties.cpp
-    src/markup/xaml_scalar.cpp
-    src/markup/xaml_resources.cpp
-    src/markup/xaml_source.cpp
-    src/markup/xaml_style.cpp
-    src/markup/xaml_template.cpp
-    src/markup/xaml_value.cpp
-)
+if(NOPEUI_BUILD_MARKUP)
+    add_library(nopeui_markup STATIC
+        src/markup/xaml.cpp
+        src/markup/xaml_build.cpp
+        src/markup/xaml_events.cpp
+        src/markup/xaml_menu.cpp
+        src/markup/xaml_parser.cpp
+        src/markup/xaml_properties.cpp
+        src/markup/xaml_scalar.cpp
+        src/markup/xaml_resources.cpp
+        src/markup/xaml_source.cpp
+        src/markup/xaml_style.cpp
+        src/markup/xaml_template.cpp
+        src/markup/xaml_value.cpp
+    )
 
-target_link_libraries(nopeui_markup
-    PUBLIC nopeui_base
-    PRIVATE nopeui_layout nopeui_theme nopeui_controls
-)
-target_compile_features(nopeui_markup PUBLIC cxx_std_20)
+    target_link_libraries(nopeui_markup
+        PUBLIC nopeui_base
+        PRIVATE nopeui_layout nopeui_theme nopeui_controls
+    )
+    target_compile_features(nopeui_markup PUBLIC cxx_std_20)
+endif()
 
 # The C ABI lives on top of everything: it is the only surface other languages
 # link against, so it depends on the public libraries and adds nothing below.
