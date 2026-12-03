@@ -22,11 +22,12 @@ int main() {
         field->Measure(nopeui::Size{300.0f, 100.0f});
         const float small_height = field->DesiredSize().height;
         nopeui::graphics::TextStyle style;
-        style.size = 20.0f;
+        style.size = 24.0f;
         field->SetTextStyle(style);
-        NOPEUI_CHECK(field->TextStyle().size == 20.0f);
+        NOPEUI_CHECK(field->TextStyle().size == 24.0f);
         field->Measure(nopeui::Size{300.0f, 100.0f});
         NOPEUI_CHECK(field->DesiredSize().height > small_height);
+        NOPEUI_CHECK(field->DesiredSize().height >= 40.0f);
     }
 
     auto text = nopeui::TextBox::Create();

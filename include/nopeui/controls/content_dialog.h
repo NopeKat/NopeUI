@@ -39,6 +39,15 @@ public:
     const graphics::TextStyle& MessageTextStyle() const noexcept {
         return message_style_;
     }
+    // The heading and the footer buttons can follow the page type as well.
+    void SetTitleTextStyle(graphics::TextStyle style) noexcept;
+    const graphics::TextStyle& TitleTextStyle() const noexcept {
+        return title_style_;
+    }
+    void SetButtonTextStyle(graphics::TextStyle style) noexcept;
+    const graphics::TextStyle& ButtonTextStyle() const noexcept {
+        return button_style_;
+    }
     // An empty text hides the button.
     void SetPrimaryButtonText(std::wstring text) noexcept;
     void SetSecondaryButtonText(std::wstring text) noexcept;
@@ -107,6 +116,8 @@ private:
     std::unique_ptr<graphics::TextRun> title_run_;
     std::unique_ptr<graphics::TextRun> message_run_;
     graphics::TextStyle message_style_{};
+    graphics::TextStyle title_style_{};
+    graphics::TextStyle button_style_{};
     std::function<void(ContentDialogResult)> result_handler_;
 
     std::vector<ButtonLayout> buttons_;

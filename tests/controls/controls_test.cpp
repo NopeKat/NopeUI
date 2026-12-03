@@ -178,6 +178,13 @@ int main() {
         e.InvokeAccessibility();
         e.SetEnabled(true);
 
+        // The caption type is a property here as well.
+        NOPEUI_CHECK(e.SetProperty(L"FontSize", nopeui::PropertyValue(16.0f)));
+        NOPEUI_CHECK(button->TextStyle().size == 16.0f);
+        NOPEUI_CHECK(e.SetProperty(L"FontBold", nopeui::PropertyValue(true)));
+        NOPEUI_CHECK(button->TextStyle().bold);
+        NOPEUI_CHECK(!e.SetProperty(L"FontSize", nopeui::PropertyValue(-1.0f)));
+
         nopeui::PropertyValue value;
         NOPEUI_CHECK(e.SetProperty(L"IsChecked", nopeui::PropertyValue(false)));
         button->SetChecked(true);
@@ -601,6 +608,16 @@ int main() {
         dialog->SetMessageTextStyle(body);
         NOPEUI_CHECK(dialog->MessageTextStyle().size == 18.0f);
         NOPEUI_CHECK(dialog->MessageTextStyle().wrap);
+        nopeui::graphics::TextStyle heading;
+        heading.size = 20.0f;
+        heading.bold = true;
+        dialog->SetTitleTextStyle(heading);
+        NOPEUI_CHECK(dialog->TitleTextStyle().size == 20.0f);
+        NOPEUI_CHECK(dialog->TitleTextStyle().bold);
+        nopeui::graphics::TextStyle footer;
+        footer.size = 12.0f;
+        dialog->SetButtonTextStyle(footer);
+        NOPEUI_CHECK(dialog->ButtonTextStyle().size == 12.0f);
         dialog->Measure(nopeui::Size{800.0f, 600.0f});
         dialog->Arrange(nopeui::Rect{0.0f, 0.0f, 800.0f, 600.0f});
     }
@@ -646,6 +663,17 @@ int main() {
         NOPEUI_CHECK(value.AsString(&label_text));
         NOPEUI_CHECK(trimmed_e.AccessibilityRole() == nopeui::AccessibleRole::Text);
         NOPEUI_CHECK(trimmed_e.AccessibilityName() == label_text);
+
+        // Markup can set the label type through the same properties.
+        plain->Measure(nopeui::Size{200.0f, 60.0f});
+        const float plain_width = plain->DesiredSize().width;
+        NOPEUI_CHECK(plain->SetProperty(L"FontSize", nopeui::PropertyValue(22.0f)));
+        NOPEUI_CHECK(plain->TextStyle().size == 22.0f);
+        plain->Measure(nopeui::Size{200.0f, 60.0f});
+        NOPEUI_CHECK(plain->DesiredSize().width > plain_width);
+        NOPEUI_CHECK(plain->SetProperty(L"FontBold", nopeui::PropertyValue(true)));
+        NOPEUI_CHECK(plain->TextStyle().bold);
+        NOPEUI_CHECK(!plain->SetProperty(L"FontSize", nopeui::PropertyValue(0.0f)));
     }
 
     // Border paints its variants and lays out a child.

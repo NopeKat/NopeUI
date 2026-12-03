@@ -28,9 +28,12 @@ Size TextBox::MeasureOverride(Size available) noexcept {
     if (run_ != nullptr) {
         text_height = run_->Measure().height;
     }
+    // The field floor follows the type, so a 20 DIP value still gets room for
+    // its ascenders instead of sitting in a 32 DIP box.
+    const float minimum = (std::max)(kMinHeight, style_.size + 16.0f);
     return Size{
         available.width,
-        std::min(std::max(text_height + kPaddingY * 2.0f, kMinHeight), available.height)};
+        std::min((std::max)(text_height + kPaddingY * 2.0f, minimum), available.height)};
 }
 
 void TextBox::EnsureCaretVisible() noexcept {

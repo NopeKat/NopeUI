@@ -22,6 +22,9 @@ public:
 
     void SetText(std::wstring text) noexcept;
     void SetTextStyle(graphics::TextStyle style) noexcept;
+    const graphics::TextStyle& TextStyle() const noexcept {
+        return style_;
+    }
 
     // Zero means the theme text color.
     void SetColor(std::uint32_t color) noexcept;

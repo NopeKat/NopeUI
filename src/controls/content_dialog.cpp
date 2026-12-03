@@ -60,6 +60,8 @@ graphics::TextStyle ButtonStyle() noexcept {
 Ref<ContentDialog> ContentDialog::Create() noexcept {
     Ref<ContentDialog> dialog(new ContentDialog());
     dialog->message_style_ = MessageStyle();
+    dialog->title_style_ = TitleStyle();
+    dialog->button_style_ = ButtonStyle();
     return dialog;
 }
 
@@ -84,6 +86,24 @@ void ContentDialog::SetMessageTextStyle(graphics::TextStyle style) noexcept {
     InvalidateLayout();
 }
 
+void ContentDialog::SetTitleTextStyle(graphics::TextStyle style) noexcept {
+    if (title_style_ == style) {
+        return;
+    }
+    title_style_ = std::move(style);
+    RebuildRuns();
+    InvalidateLayout();
+}
+
+void ContentDialog::SetButtonTextStyle(graphics::TextStyle style) noexcept {
+    if (button_style_ == style) {
+        return;
+    }
+    button_style_ = std::move(style);
+    // The footer runs are built while painting, so a relayout is enough.
+    InvalidateLayout();
+}
+
 void ContentDialog::SetPrimaryButtonText(std::wstring text) noexcept {
     primary_text_ = std::move(text);
     InvalidateLayout();
@@ -103,7 +123,7 @@ void ContentDialog::RebuildRuns() noexcept {
     title_run_.reset();
     message_run_.reset();
     if (!title_.empty()) {
-        auto run = graphics::TextRun::Create(title_, TitleStyle());
+        auto run = graphics::TextRun::Create(title_, title_style_);
         if (run.ok()) {
             title_run_ = std::move(run.value());
         }
@@ -152,7 +172,7 @@ void ContentDialog::AddButton(
     ButtonLayout layout;
     layout.result = result;
     layout.fallback = text;
-    auto run = graphics::TextRun::Create(text, ButtonStyle());
+    auto run = graphics::TextRun::Create(text, button_style_);
     if (run.ok()) {
         layout.run = std::move(run.value());
     }

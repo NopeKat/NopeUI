@@ -29,6 +29,10 @@ namespace {
 const PropertyMetadata kToggleButtonProperties[] = {
     {L"Text", PropertyValueType::String, PropertyFlags::None, PropertyValue(std::wstring())},
     {L"IsChecked", PropertyValueType::Bool, PropertyFlags::AffectsRender, PropertyValue(false)},
+    {L"FontSize", PropertyValueType::Float, PropertyFlags::AffectsMeasure,
+     PropertyValue(14.0f)},
+    {L"FontBold", PropertyValueType::Bool, PropertyFlags::AffectsMeasure,
+     PropertyValue(false)},
 };
 
 constexpr float kPaddingX = 16.0f;
@@ -251,21 +255,49 @@ bool ToggleButton::GetControlProperty(std::wstring_view name, PropertyValue* val
         *value = PropertyValue(checked_);
         return true;
     }
+    if (name == L"FontSize") {
+        *value = PropertyValue(text_style_.size);
+        return true;
+    }
+    if (name == L"FontBold") {
+        *value = PropertyValue(text_style_.bold);
+        return true;
+    }
     return false;
 }
 
 bool ToggleButton::SetControlProperty(
     std::wstring_view name,
     const PropertyValue& value) noexcept {
-    if (name != L"IsChecked") {
-        return false;
+    if (name == L"IsChecked") {
+        bool checked = false;
+        if (!value.AsBool(&checked)) {
+            return false;
+        }
+        SetChecked(checked);
+        return true;
     }
-    bool checked = false;
-    if (!value.AsBool(&checked)) {
-        return false;
+    if (name == L"FontSize") {
+        float size = 0.0f;
+        if (!value.AsFloat(&size) || size <= 0.0f) {
+            return false;
+        }
+        graphics::TextStyle style = text_style_;
+        style.size = size;
+        SetTextStyle(std::move(style));
+        return true;
     }
-    SetChecked(checked);
-    return true;
+    if (name == L"FontBold") {
+        bool bold = false;
+        if (!value.AsBool(&bold)) {
+            return false;
+        }
+        graphics::TextStyle style = text_style_;
+        style.bold = bold;
+        SetTextStyle(std::move(style));
+        return true;
+    }
+    return false;
 }
 
 AccessibleRole ToggleButton::AccessibilityRole() const noexcept {
