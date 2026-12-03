@@ -114,137 +114,131 @@ nopeui_result nopeui_node_apply(nopeui_node node, const nopeui_prop* props, uint
     if (props == nullptr && count != 0) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "properties are required");
     }
-    Element* element = ToElement(node);
     for (uint32_t index = 0; index < count; ++index) {
-        nopeui::PropertyValue value;
-        if (!ValueToProperty(props[index].value, &value)) {
-            return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "unsupported property value");
-        }
-        if (!element->SetProperty(Widen(props[index].name), value)) {
-            return Fail(NOPEUI_ERROR_NOT_FOUND, "unknown property");
+        const nopeui_result written = WriteProperty(node, props[index].name, props[index].value);
+        if (written != NOPEUI_OK) {
+            return written;
         }
     }
     return Succeed();
 }
 
 nopeui_result nopeui_node_set_str(nopeui_node node, nopeui_str name, nopeui_str value) {
-    nopeui_prop write{name, nopeui_value{NOPEUI_VALUE_TEXT, {}}};
-    write.value.as.text = value;
-    return nopeui_node_apply(node, &write, 1);
+    nopeui_value write{NOPEUI_VALUE_TEXT, {}};
+    write.as.text = value;
+    return WriteProperty(node, name, write);
 }
 
 nopeui_result nopeui_node_set_number(nopeui_node node, nopeui_str name, double value) {
-    nopeui_prop write{name, nopeui_value{NOPEUI_VALUE_NUMBER, {}}};
-    write.value.as.number = value;
-    return nopeui_node_apply(node, &write, 1);
+    nopeui_value write{NOPEUI_VALUE_NUMBER, {}};
+    write.as.number = value;
+    return WriteProperty(node, name, write);
 }
 
 nopeui_result nopeui_node_set_bool(nopeui_node node, nopeui_str name, int32_t value) {
-    nopeui_prop write{name, nopeui_value{NOPEUI_VALUE_BOOLEAN, {}}};
-    write.value.as.boolean = value;
-    return nopeui_node_apply(node, &write, 1);
+    nopeui_value write{NOPEUI_VALUE_BOOLEAN, {}};
+    write.as.boolean = value;
+    return WriteProperty(node, name, write);
 }
 
 nopeui_result nopeui_node_set_color(nopeui_node node, nopeui_str name, uint32_t argb) {
-    nopeui_prop write{name, nopeui_value{NOPEUI_VALUE_COLOR, {}}};
-    write.value.as.color = argb;
-    return nopeui_node_apply(node, &write, 1);
+    nopeui_value write{NOPEUI_VALUE_COLOR, {}};
+    write.as.color = argb;
+    return WriteProperty(node, name, write);
 }
 
 nopeui_result nopeui_node_set_thickness(nopeui_node node, nopeui_str name,
                                         double left, double top, double right,
                                         double bottom) {
-    nopeui_prop write{name, nopeui_value{NOPEUI_VALUE_THICKNESS, {}}};
-    write.value.as.thickness.left = left;
-    write.value.as.thickness.top = top;
-    write.value.as.thickness.right = right;
-    write.value.as.thickness.bottom = bottom;
-    return nopeui_node_apply(node, &write, 1);
+    nopeui_value write{NOPEUI_VALUE_THICKNESS, {}};
+    write.as.thickness.left = left;
+    write.as.thickness.top = top;
+    write.as.thickness.right = right;
+    write.as.thickness.bottom = bottom;
+    return WriteProperty(node, name, write);
 }
 
 nopeui_result nopeui_node_get_str(nopeui_node node, nopeui_str name, nopeui_str* value) {
-    if (node == nullptr || value == nullptr) {
+    if (value == nullptr) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "node and output are required");
     }
-    nopeui::PropertyValue property;
-    if (!ToElement(node)->GetProperty(Widen(name), &property)) {
-        return Fail(NOPEUI_ERROR_NOT_FOUND, "unknown property");
+    nopeui_value read{};
+    const nopeui_result result = ReadProperty(node, name, &read);
+    if (result != NOPEUI_OK) {
+        return result;
     }
-    std::wstring text;
-    if (!property.AsString(&text)) {
+    if (read.kind != NOPEUI_VALUE_TEXT) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "the property is not a string");
     }
-    *value = Borrow(std::move(text));
+    *value = read.as.text;
     return Succeed();
 }
 
 nopeui_result nopeui_node_get_number(nopeui_node node, nopeui_str name, double* value) {
-    if (node == nullptr || value == nullptr) {
+    if (value == nullptr) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "node and output are required");
     }
-    nopeui::PropertyValue property;
-    if (!ToElement(node)->GetProperty(Widen(name), &property)) {
-        return Fail(NOPEUI_ERROR_NOT_FOUND, "unknown property");
+    nopeui_value read{};
+    const nopeui_result result = ReadProperty(node, name, &read);
+    if (result != NOPEUI_OK) {
+        return result;
     }
-    nopeui_value converted{};
-    PropertyToValue(property, &converted);
-    if (converted.kind != NOPEUI_VALUE_NUMBER) {
+    if (read.kind != NOPEUI_VALUE_NUMBER) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "the property is not a number");
     }
-    *value = converted.as.number;
+    *value = read.as.number;
     return Succeed();
 }
 
 nopeui_result nopeui_node_get_bool(nopeui_node node, nopeui_str name, int32_t* value) {
-    if (node == nullptr || value == nullptr) {
+    if (value == nullptr) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "node and output are required");
     }
-    nopeui::PropertyValue property;
-    if (!ToElement(node)->GetProperty(Widen(name), &property)) {
-        return Fail(NOPEUI_ERROR_NOT_FOUND, "unknown property");
+    nopeui_value read{};
+    const nopeui_result result = ReadProperty(node, name, &read);
+    if (result != NOPEUI_OK) {
+        return result;
     }
-    bool flag = false;
-    if (!property.AsBool(&flag)) {
+    if (read.kind != NOPEUI_VALUE_BOOLEAN) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "the property is not a boolean");
     }
-    *value = flag ? 1 : 0;
+    *value = read.as.boolean;
     return Succeed();
 }
 
 nopeui_result nopeui_node_get_color(nopeui_node node, nopeui_str name, uint32_t* argb) {
-    if (node == nullptr || argb == nullptr) {
+    if (argb == nullptr) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "node and output are required");
     }
-    nopeui::PropertyValue property;
-    if (!ToElement(node)->GetProperty(Widen(name), &property)) {
-        return Fail(NOPEUI_ERROR_NOT_FOUND, "unknown property");
+    nopeui_value read{};
+    const nopeui_result result = ReadProperty(node, name, &read);
+    if (result != NOPEUI_OK) {
+        return result;
     }
-    std::uint32_t color = 0;
-    if (!property.AsColor(&color)) {
+    if (read.kind != NOPEUI_VALUE_COLOR) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "the property is not a color");
     }
-    *argb = color;
+    *argb = read.as.color;
     return Succeed();
 }
 
 nopeui_result nopeui_node_get_thickness(nopeui_node node, nopeui_str name, double* left,
                                         double* top, double* right, double* bottom) {
-    if (node == nullptr || left == nullptr || top == nullptr || right == nullptr ||
-        bottom == nullptr) {
+    if (left == nullptr || top == nullptr || right == nullptr || bottom == nullptr) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "node and outputs are required");
     }
-    nopeui::PropertyValue property;
-    if (!ToElement(node)->GetProperty(Widen(name), &property)) {
-        return Fail(NOPEUI_ERROR_NOT_FOUND, "unknown property");
+    nopeui_value read{};
+    const nopeui_result result = ReadProperty(node, name, &read);
+    if (result != NOPEUI_OK) {
+        return result;
     }
-    nopeui::Thickness thickness;
-    if (!property.AsThickness(&thickness)) {
+    if (read.kind != NOPEUI_VALUE_THICKNESS) {
         return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "the property is not a thickness");
     }
-    *left = thickness.left;
-    *top = thickness.top;
-    *right = thickness.right;
-    *bottom = thickness.bottom;
+    *left = read.as.thickness.left;
+    *top = read.as.thickness.top;
+    *right = read.as.thickness.right;
+    *bottom = read.as.thickness.bottom;
     return Succeed();
 }
 

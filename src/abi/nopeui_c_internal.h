@@ -476,6 +476,36 @@ inline void PropertyToValue(const nopeui::PropertyValue& property, nopeui_value*
     }
 }
 
+// The property tables own typing, so one read serves all the get_* calls: the
+// table name is resolved first and the stored value comes back as it lives.
+inline nopeui_result ReadProperty(nopeui_node node, nopeui_str name, nopeui_value* value) {
+    if (node == nullptr || value == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "node and output are required");
+    }
+    nopeui::PropertyValue property;
+    if (!ToElement(node)->GetProperty(Widen(name), &property)) {
+        return Fail(NOPEUI_ERROR_NOT_FOUND, "unknown property");
+    }
+    PropertyToValue(property, value);
+    return Succeed();
+}
+
+// The matching write path: build one value and hand it to the store, which is
+// the only place that decides whether the type fits the property.
+inline nopeui_result WriteProperty(nopeui_node node, nopeui_str name, const nopeui_value& value) {
+    if (node == nullptr) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "node must not be null");
+    }
+    nopeui::PropertyValue property;
+    if (!ValueToProperty(value, &property)) {
+        return Fail(NOPEUI_ERROR_INVALID_ARGUMENT, "unsupported property value");
+    }
+    if (!ToElement(node)->SetProperty(Widen(name), property)) {
+        return Fail(NOPEUI_ERROR_NOT_FOUND, "unknown property");
+    }
+    return Succeed();
+}
+
 inline void DumpNode(Element* element, int depth, std::wstring* out) {
     const nopeui::Rect bounds = element->Bounds();
     wchar_t line[160] = {};
