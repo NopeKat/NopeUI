@@ -278,7 +278,7 @@ Ref<Element> SectionPanels() {
     probe->UseSurfaceBackground(true);
     probe->SetPadding(Thickness{12.0f, 10.0f, 12.0f, 10.0f});
     auto probe_title = Label::Create(L"Container probe");
-    auto probe_status = Note(L"width pending");
+    auto probe_status = Note(L"size pending");
     auto probe_flow = FlexPanel::Create(8.0f);
     probe_flow->SetWrap(true);
     for (const wchar_t* text : {L"A", L"B", L"C"}) {
@@ -292,9 +292,12 @@ Ref<Element> SectionPanels() {
     probe_stack->Add(probe_status);
     probe_stack->Add(probe_flow);
     probe->SetChild(probe_stack);
-    probe->SetResizeLayout([probe_status](float width) {
+    // The size handler gets both axes, so the readout shows the pair; the band
+    // handler below only needs the width.
+    probe->SetSizeLayout([probe_status](float width, float height) {
         probe_status->SetText(
-            L"card " + std::to_wstring(static_cast<int>(width + 0.5f)) + L" DIP");
+            L"card " + std::to_wstring(static_cast<int>(width + 0.5f)) + L" x " +
+            std::to_wstring(static_cast<int>(height + 0.5f)) + L" DIP");
     });
     probe->SetTierLayout([probe_flow](samples::WidthTier width_tier) {
         probe_flow->SetDirection(width_tier == samples::WidthTier::Narrow
@@ -309,7 +312,8 @@ Ref<Element> SectionPanels() {
     probe_row->Add(probe);
     auto probe_note = Note(
         L"This card sits in a third of the row, so it goes narrow while the "
-        L"window stays wide. The chips stack once the card is under 320 DIP.");
+        L"window stays wide. The chips stack once the card is under 320 DIP, and "
+        L"the readout comes from a query that sees both sides of the card.");
     probe_note->SetAttachedProperty(GridColumnProperty(), PropertyValue(1));
     probe_row->Add(probe_note);
     column->Add(probe_row);
