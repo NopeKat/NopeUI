@@ -113,6 +113,25 @@ Ref<Label> Note(std::wstring text) {
     return label;
 }
 
+// Card headings follow the same idea one step down the type scale: their size
+// flows with the page width instead of sitting at one value.
+struct HeadingEntry {
+    Ref<Label> label;
+    graphics::TextStyle base;
+};
+
+std::vector<HeadingEntry>& HeadingEntries() {
+    static std::vector<HeadingEntry> entries;
+    return entries;
+}
+
+Ref<Label> Heading(std::wstring text) {
+    graphics::TextStyle style = HeadingStyle();
+    auto label = Label::Create(std::move(text), style);
+    HeadingEntries().push_back(HeadingEntry{label, style});
+    return label;
+}
+
 Ref<Border> Card(std::wstring title, Ref<Element> content) {
     auto card = Border::Create();
     card->UseSurfaceBackground(true);
@@ -120,7 +139,7 @@ Ref<Border> Card(std::wstring title, Ref<Element> content) {
     card->SetPadding(Thickness{16.0f, 14.0f, 16.0f, 14.0f});
 
     auto stack = StackPanel::Create(10.0f);
-    stack->Add(Label::Create(std::move(title), HeadingStyle()));
+    stack->Add(Heading(std::move(title)));
     stack->Add(std::move(content));
     card->SetChild(stack);
     return card;
@@ -640,6 +659,7 @@ struct Shell {
     samples::WidthTier tier = samples::WidthTier::Wide;
     float width_dip = 0.0f;
     float note_line_spacing = 0.0f;
+    float heading_size_dip = 0.0f;
     float pane_width = 240.0f;
     bool updating = false;
     bool built = false;
@@ -885,6 +905,14 @@ void Shell::ApplyWidth(float width) {
         entry.base.line_spacing = line_spacing;
         entry.label->SetTextStyle(entry.base);
     }
+
+    // Card headings follow the page title down one step of the type scale.
+    const float heading_size = nopeui::FluidValue(content_width, 520.0f, 1200.0f, 15.0f, 17.0f);
+    heading_size_dip = heading_size;
+    for (HeadingEntry& entry : HeadingEntries()) {
+        entry.base.size = heading_size;
+        entry.label->SetTextStyle(entry.base);
+    }
 }
 
 // Structural part: only the tier crossings need to hide the pane, swap in the
@@ -1008,6 +1036,9 @@ int RunGallerySelfTest() {
     // Body copy keeps one size but its line height flows with the width.
     Check(std::fabs(shell.note_line_spacing - 1.55f) < 0.01f,
           "a wide page sets the loose line height");
+    // Card headings step down from the title but flow the same way.
+    Check(std::fabs(shell.heading_size_dip - 17.0f) < 0.05f,
+          "a wide page tops the card heading at 17 DIP");
 
     Check(search_element->AccessibilityRole() == AccessibleRole::Edit,
           "search exposes the edit role");
@@ -1047,12 +1078,16 @@ int RunGallerySelfTest() {
     Check(!shell.compact_nav->IsVisible(), "medium layout hides the compact nav");
     Check(shell.note_line_spacing > 1.3f && shell.note_line_spacing < 1.55f,
           "the line height sits between the two ends in the middle");
+    Check(shell.heading_size_dip > 15.0f && shell.heading_size_dip < 17.0f,
+          "the card heading scales between the two ends");
 
     root->Measure(Size{520.0f, 900.0f});
     root->Arrange(Rect{0.0f, 0.0f, 520.0f, 900.0f});
     Check(shell.page->IsNarrow(), "a 520 DIP window renders the narrow layout");
     Check(std::fabs(shell.note_line_spacing - 1.3f) < 0.01f,
           "a narrow page sets the tight line height");
+    Check(std::fabs(shell.heading_size_dip - 15.0f) < 0.05f,
+          "a narrow page holds the card heading at 15 DIP");
     Check(shell.compact_nav->IsVisible(), "narrow layout shows the compact nav");
     Check(!shell.pane->IsVisible(), "narrow layout hides the navigation pane");
     Check(static_cast<Element*>(shell.compact_buttons[1].Get())->AccessibilityName() ==
