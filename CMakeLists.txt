@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.28)
 
-project(NopeUI VERSION 0.0.0.0 LANGUAGES CXX)
+project(NopeUI VERSION 0.0.0.0 LANGUAGES CXX C)
 
 # The shipped DLL must not need the VC++ redistributable, so every target links
 # the static CRT. Mixing runtimes across the static libraries and the DLL would
@@ -301,5 +301,6 @@ if(BUILD_TESTING)
 endif()
 
 add_subdirectory(samples)
+add_subdirectory(examples)
 add_subdirectory(tools)
 add_subdirectory(designer)
